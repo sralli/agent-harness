@@ -1,5 +1,6 @@
 """WP09 acceptance tests: step reuse, replay mismatch, clean recordings, mocked Claude."""
 
+import importlib.util
 import re
 from datetime import UTC, datetime
 from pathlib import Path
@@ -19,11 +20,14 @@ from harness.adapters.models import (
     UnsafeRecording,
 )
 from harness.adapters.models.claude import HAIKU, SONNET, anthropic_client_factory
-from harness.core.models import FakeEngine, ModelSwitch, RuleRegistry
-from harness.domain.decisions import RouteDecision
+from harness.adapters.postgres import Database, PgModelCallStore
+from harness.core.models import FakeEngine, ModelSwitch, RuleRegistry, SchemaMismatch
+from harness.domain.decisions import NextActionDecision, RouteDecision, SummarizeOut
 from harness.domain.errors import NotFound, ReplayMismatch
+from harness.domain.keys import model_call_key
 from harness.domain.results import ModelInputs
 from harness.domain.types import Purpose
+from harness.ports import ModelCallStore
 
 SECRET_PATTERN = re.compile(r"sk-ant-[A-Za-z0-9_-]{20,}|sk-[A-Za-z0-9]{32,}")
 
@@ -46,10 +50,10 @@ def _inputs(msg: str = "hello") -> ModelInputs:
     return ModelInputs(facts={"message": msg}, instructions="")
 
 
-def _switch(rule: _CountingRule, store: MemoryModelCallStore) -> ModelSwitch:
+def _switch(rule: _CountingRule, store: ModelCallStore) -> ModelSwitch:
     registry = RuleRegistry()
     registry.register(Purpose.ROUTE, rule)
-    return ModelSwitch(FakeEngine(registry), store, _Clock(), "fake", "fake")
+    return ModelSwitch(FakeEngine(registry), store, _Clock(), "fake", lambda _p: "fake")
 
 
 async def test_rerun_of_crashed_step_returns_identical_recorded_answer() -> None:
@@ -72,7 +76,7 @@ async def test_deliberate_retry_asks_again() -> None:
 async def test_unregistered_purpose_fails_loudly() -> None:
     with pytest.raises(NotFound):
         await FakeEngine(RuleRegistry()).decide(
-            Purpose.SUMMARIZE, _inputs(), RouteDecision, make_ctx()
+            Purpose.SUMMARIZE, _inputs(), SummarizeOut, make_ctx()
         )
 
 
@@ -93,14 +97,39 @@ def _switch_port() -> FakeEngine:
     return FakeEngine(registry)
 
 
-def test_recordings_never_contain_an_api_key(tmp_path: Path) -> None:
+def test_write_guard_refuses_key_shaped_content(tmp_path: Path) -> None:
     store = RecordingStore(tmp_path)
     store.write("k1", {"output": {"agent": "research"}})
     with pytest.raises(UnsafeRecording):
         store.write("k2", {"output": {"reason": "sk-ant-" + "a" * 30}})
-    for f in tmp_path.glob("*.json"):
-        assert not SECRET_PATTERN.search(f.read_text())
     assert not (tmp_path / "k2.json").exists()
+
+
+def _secret_patterns() -> dict[str, re.Pattern[str]]:
+    path = Path(__file__).resolve().parents[3] / "scripts" / "secret_scan.py"
+    spec = importlib.util.spec_from_file_location("secret_scan_for_test", path)
+    assert spec and spec.loader
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    patterns: dict[str, re.Pattern[str]] = mod.PATTERNS
+    return patterns
+
+
+async def test_recordings_never_contain_an_api_key(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-" + "Z9" * 20)
+    log: list[str] = []
+    live = RecordingModel(ClaudeModel(lambda m: _FakeChat(m, log)), RecordingStore(tmp_path))
+    await live.decide(Purpose.ROUTE, _inputs(), RouteDecision, make_ctx())
+    await live.decide(Purpose.NEXT_ACTION, _inputs(), NextActionDecision, make_ctx())
+    files = list(tmp_path.glob("*.json"))
+    assert len(files) == 2
+    for f in files:
+        text = f.read_text()
+        for name, pattern in _secret_patterns().items():
+            assert not pattern.search(text), f"{name} found in {f.name}"
+        assert "Z9Z9" not in text
 
 
 class _FakeChat:
@@ -114,6 +143,10 @@ class _FakeChat:
     async def ainvoke(self, messages: list[tuple[str, str]]) -> Any:
         self.log.append(self.model)
         if hasattr(self, "schema"):
+            if self.schema is NextActionDecision:
+                return self.schema.model_validate(
+                    {"action": {"kind": "finish_phase", "phase": "work"}}
+                )
             return self.schema.model_validate({"agent": "patent", "reason": "mock"})
         return type("R", (), {"content": "be careful"})()
 
@@ -123,7 +156,7 @@ async def test_claude_adapter_with_mocked_client_picks_models() -> None:
     claude = ClaudeModel(lambda m: _FakeChat(m, log))
     out = await claude.decide(Purpose.ROUTE, _inputs(), RouteDecision, make_ctx())
     assert out.agent == "patent"
-    await claude.decide(Purpose.NEXT_ACTION, _inputs(), RouteDecision, make_ctx())
+    await claude.decide(Purpose.NEXT_ACTION, _inputs(), NextActionDecision, make_ctx())
     assert log == [HAIKU, SONNET]
 
 
@@ -143,3 +176,44 @@ async def test_advisor_is_off_by_default_and_opt_in() -> None:
 def test_missing_key_raises_typed_error_and_key_only_from_env() -> None:
     with pytest.raises(MissingApiKey):
         anthropic_client_factory({})(SONNET)
+
+
+async def test_switch_rejects_schema_that_does_not_match_the_purpose() -> None:
+    store = MemoryModelCallStore()
+    with pytest.raises(SchemaMismatch):
+        await _switch(_CountingRule(), store).decide(
+            Purpose.NEXT_ACTION, _inputs(), RouteDecision, make_ctx()
+        )
+    assert await store.get(make_ctx().user_id, "anything") is None
+
+
+async def test_live_records_the_model_that_answered() -> None:
+    store = MemoryModelCallStore()
+    log: list[str] = []
+    sw = ModelSwitch(
+        ClaudeModel(lambda m: _FakeChat(m, log)), store, _Clock(), "live", ClaudeModel.model_for
+    )
+    await sw.decide(Purpose.ROUTE, _inputs(), RouteDecision, make_ctx())
+    await sw.decide(Purpose.NEXT_ACTION, _inputs(), NextActionDecision, make_ctx())
+    route = await store.get(
+        make_ctx().user_id, model_call_key(make_ctx(), Purpose.ROUTE, _inputs())
+    )
+    nxt = await store.get(
+        make_ctx().user_id, model_call_key(make_ctx(), Purpose.NEXT_ACTION, _inputs())
+    )
+    assert route and route.model == HAIKU
+    assert nxt and nxt.model == SONNET
+
+
+@pytest.mark.db
+async def test_crash_rerun_reuses_answer_from_postgres(database_url: str) -> None:
+    rule = _CountingRule()
+    first = await _switch(rule, PgModelCallStore(Database(database_url))).decide(
+        Purpose.ROUTE, _inputs(), RouteDecision, make_ctx()
+    )
+    # fresh switch and fresh store over the same database: only Postgres survived the crash
+    again = await _switch(rule, PgModelCallStore(Database(database_url))).decide(
+        Purpose.ROUTE, _inputs(), RouteDecision, make_ctx()
+    )
+    assert again == first
+    assert rule.calls == 1
