@@ -59,3 +59,7 @@ class MissingApiKey(HarnessError):
 
 class UnsafeRecording(HarnessError):
     """A model recording looked like it held a secret, so it was not written."""
+
+
+class MissingSetting(HarnessError):
+    """A required setting (for example HARNESS_JWT_SECRET) is not set in the environment."""
