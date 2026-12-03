@@ -5,92 +5,111 @@
       "keyword_id": "K-01",
       "keyword": "camera-free occupancy sensor",
       "geography": "US",
-      "monthly_searches": 1900,
+      "monthly_searches": {
+        "kind": "known",
+        "value": 1900
+      },
       "unit": "searches per month",
-      "period": "2026-05",
-      "volume_missing": false
+      "period": "2026-05"
     },
     {
       "keyword_id": "K-02",
       "keyword": "room occupancy sensor",
       "geography": "US",
-      "monthly_searches": 5400,
+      "monthly_searches": {
+        "kind": "known",
+        "value": 5400
+      },
       "unit": "searches per month",
-      "period": "2026-05",
-      "volume_missing": false
+      "period": "2026-05"
     },
     {
       "keyword_id": "K-03",
       "keyword": "desk booking occupancy",
       "geography": "US",
-      "monthly_searches": 3600,
+      "monthly_searches": {
+        "kind": "known",
+        "value": 3600
+      },
       "unit": "searches per month",
-      "period": "2026-05",
-      "volume_missing": false
+      "period": "2026-05"
     },
     {
       "keyword_id": "K-04",
       "keyword": "privacy occupancy sensor",
       "geography": "UK",
-      "monthly_searches": 720,
+      "monthly_searches": {
+        "kind": "known",
+        "value": 720
+      },
       "unit": "searches per month",
-      "period": "2026-05",
-      "volume_missing": false
+      "period": "2026-05"
     },
     {
       "keyword_id": "K-05",
       "keyword": "office headcount sensor",
       "geography": "UK",
-      "monthly_searches": 880,
+      "monthly_searches": {
+        "kind": "known",
+        "value": 880
+      },
       "unit": "searches per month",
-      "period": "2026-05",
-      "volume_missing": false
+      "period": "2026-05"
     },
     {
       "keyword_id": "K-06",
       "keyword": "mmwave occupancy sensor",
       "geography": "US",
-      "monthly_searches": null,
+      "monthly_searches": {
+        "kind": "unknown",
+        "reason": "volume not reported for this term"
+      },
       "unit": "searches per month",
-      "period": "2026-05",
-      "volume_missing": true
+      "period": "2026-05"
     },
     {
       "keyword_id": "K-07",
       "keyword": "meeting room utilisation",
       "geography": "UK",
-      "monthly_searches": 1300,
+      "monthly_searches": {
+        "kind": "known",
+        "value": 1300
+      },
       "unit": "searches per month",
-      "period": "2026-05",
-      "volume_missing": false
+      "period": "2026-05"
     },
     {
       "keyword_id": "K-08",
       "keyword": "wifi occupancy counting",
       "geography": "US",
-      "monthly_searches": 2100,
+      "monthly_searches": {
+        "kind": "known",
+        "value": 2100
+      },
       "unit": "searches per month",
-      "period": "2026-05",
-      "volume_missing": false
+      "period": "2026-05"
     },
     {
       "keyword_id": "K-09",
       "keyword": "badge swipe occupancy",
       "geography": "US",
-      "monthly_searches": 590,
+      "monthly_searches": {
+        "kind": "known",
+        "value": 590
+      },
       "unit": "searches per month",
-      "period": "2026-05",
-      "volume_missing": false
+      "period": "2026-05"
     },
     {
       "keyword_id": "K-10",
       "keyword": "radar presence sensor office",
       "geography": "UK",
-      "monthly_searches": 260,
+      "monthly_searches": {
+        "kind": "known",
+        "value": 260
+      },
       "unit": "searches per month",
-      "period": "2026-05",
-      "volume_missing": false
+      "period": "2026-05"
     }
-  ],
-  "note": "K-06 volume is missing: Unknown, not 0."
+  ]
 }
