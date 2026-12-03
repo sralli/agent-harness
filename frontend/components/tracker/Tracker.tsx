@@ -8,9 +8,18 @@ import {
 } from "./model";
 
 const GROUPS = ["table", "matrix", "form", "packet"];
-const KIND_LABELS: Record<string, string> = { table: "Tables", matrix: "Claim charts", form: "Forms", packet: "Packets" };
+// Readable labels for the kinds the skills save; a kind with no entry is shown as it came.
+const KIND_LABELS: Record<string, string> = {
+  "research-scope": "Research scope", "competitor-leads": "Competitor leads", "company-list": "Companies",
+  "page-check": "Page checks", "voice-of-customer": "Customer voice", "typed-findings": "Findings",
+  "competitor-matrix": "Competitor matrix", "partial-result-report": "Partial result report",
+  "gap-questions": "Gap questions", "prior-art-families": "Prior-art families", "feature-matrix": "Claim chart",
+  recommendations: "Recommendation", selection: "Selection", "field-validation": "Field checks",
+  counsel_packet: "Counsel packet", "handoff-request": "Handoff request",
+  table: "Tables", matrix: "Claim charts", form: "Forms", packet: "Packets",
+};
+const kindLabel = (k: string) => (k.startsWith("invention-record-") ? `Invention record ${k.slice("invention-record-".length).toUpperCase()}` : (KIND_LABELS[k] ?? k));
 const CALL_LIMIT = 20;
-const kindLabel = (k: string) => KIND_LABELS[k] ?? k;
 const H2 = "mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500";
 const PANEL = "rounded-lg border border-slate-200 bg-white p-4 shadow-sm";
 const LINK = "text-xs font-medium text-slate-600 underline hover:text-slate-900";
@@ -83,7 +92,7 @@ export function TrackerView({ state, onClaim }: { state: TrackerState; onClaim: 
       </section>
       <section aria-label="Activity" className={PANEL}>
         <h2 className={H2}>Activity</h2>
-        <p className="text-sm">Model mode: <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-xs">{act.mode ?? "Unknown"}</span></p>
+        <p className="text-sm">Model mode: <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-xs">{act.mode ?? "Unknown"}</span>{act.mode === null && <span className="ml-2 text-xs text-slate-500">(the API does not report it yet)</span>}</p>
         <p className="mt-1 text-xs text-slate-600">Skill: {act.currentSkill ?? "none"} · Code: {act.currentCodeHash ?? "none"}</p>
         <p className="mt-2 text-xs font-medium text-slate-700">
           {act.calls.length > CALL_LIMIT ? `Last ${CALL_LIMIT} of ${act.calls.length} calls` : `${act.calls.length} calls`}

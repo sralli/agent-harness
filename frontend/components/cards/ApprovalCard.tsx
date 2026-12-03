@@ -21,7 +21,7 @@ export function ApprovalCard(props: {
         <dt className="text-slate-500">Recipient</dt>
         <dd>{editing ? <input className={input} value={recipient} onChange={(e) => setRecipient(e.target.value)} /> : a.recipient}</dd>
         <dt className="text-slate-500">Packet</dt><dd>{a.packetId} version {a.packetVersion}</dd>
-        {Object.entries(args).map(([k, v]) => (
+        {Object.entries(args).filter(([, v]) => editing || !v.startsWith(a.packetId)).map(([k, v]) => (
           <div key={k} className="contents">
             <dt className="text-slate-500">{k}</dt>
             <dd>{editing ? <input className={input} value={v} onChange={(e) => setArgs({ ...args, [k]: e.target.value })} /> : v}</dd>
