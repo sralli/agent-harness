@@ -21,7 +21,9 @@ import os
 import shutil
 import sys
 import tempfile
-from collections.abc import Callable, Mapping
+import time
+from collections.abc import Awaitable, Callable, Iterator, Mapping
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, TextIO
@@ -77,6 +79,7 @@ from harness.core.loop import (
     ModuleGates,
     ParentLoop,
 )
+from harness.core.loop.tool_turns import ToolTurnRunner
 from harness.core.models import FakeEngine, ModelSwitch, RuleRegistry
 from harness.core.recovery import BootRecovery
 from harness.core.router import Router
@@ -94,6 +97,7 @@ from harness.domain.results import Limits
 from harness.domain.types import (
     ArtifactStatus,
     CodeRunStatus,
+    ExecutionMode,
     StepStatus,
     ToolOutcome,
     VersionRef,
@@ -207,8 +211,15 @@ class Index:
 class World:
     """Everything that survives a restart: the stores, the fixtures folder and the firm."""
 
-    def __init__(self, workdir: Path, out: TextIO) -> None:
+    def __init__(
+        self, workdir: Path, out: TextIO, mode: ExecutionMode = ExecutionMode.CODE
+    ) -> None:
         self.out = out
+        self.mode = mode
+        self.seconds: dict[str, float] = {}  # wall-clock per story section
+        self.processes: list[
+            Process
+        ] = []  # every process the story started, oldest first
         self.fixtures = workdir / "fixtures"
         shutil.copytree(BACKEND / "fixtures", self.fixtures)
         shutil.rmtree(self.fixtures / "changes")  # applied later, by hand
@@ -236,6 +247,14 @@ class World:
         self.recheck_log: list[str] = []
         self.approval_ids: list[str] = []
 
+    @contextmanager
+    def timed(self, section: str) -> Iterator[None]:
+        start = time.perf_counter()
+        try:
+            yield
+        finally:
+            self.seconds[section] = time.perf_counter() - start
+
     def say(self, text: str = "") -> None:
         print(text, file=self.out)
 
@@ -246,15 +265,18 @@ class Process:
     def __init__(self, world: World, model: ModelPort) -> None:
         w = world
         self.world = w
+        self.model = model
+        w.processes.append(self)
         self.approvals = ApprovalService(w.approvals, w.clock, w.ids)
         self.sender = SendOnce(w.approvals, w.artifacts, w.ledger, w.firm, w.clock)
+        self.tool_log = MemoryToolCallLog()
         door = self.door = Gateway(
             with_artifact_events(
                 backend_handlers(build_toolbox(w.fixtures, w.artifacts, w.clock)),
                 w.events,
                 w.clock,
             ),
-            MemoryToolCallLog(),
+            self.tool_log,
             CallBudget(1000),
             MemoryEvidenceStore(),
             w.clock,
@@ -274,6 +296,8 @@ class Process:
             clock=w.clock,
             gates=ModuleGates(w.agents_dir),
             phase_skills=PHASE_SKILLS,
+            mode=w.mode,
+            tools=door,
         )
         self.loop = ParentLoop(
             deps,
@@ -313,7 +337,18 @@ class Process:
             agent="patent",
             phase="prepare",
         )
-        out = await self.sandbox.run(ctx, code, SDK, SKILL_LIMITS, SKILL_TOOLS, scripts)
+        if (
+            self.world.mode is ExecutionMode.TOOLS
+        ):  # same skill, one tool call per model turn
+            turns = ToolTurnRunner(self.model, self.door)
+            skill = self.skills.load(name)
+            out = await turns.run(
+                ctx, code, SDK, SKILL_LIMITS, SKILL_TOOLS, skill, params
+            )
+        else:
+            out = await self.sandbox.run(
+                ctx, code, SDK, SKILL_LIMITS, SKILL_TOOLS, scripts
+            )
         if out.status is not CodeRunStatus.OK or out.result is None:
             raise RuntimeError(f"skill {name} ended {out.status.value}: {out.error}")
         result: Json = json.loads(out.result)
@@ -342,6 +377,7 @@ class Process:
                     user_id=USER,
                     agent="patent",
                     phase="packet",
+                    mode=w.mode,
                     status=StepStatus.DONE,
                     outputs=[ref],
                     started_at=w.clock.now(),
@@ -557,19 +593,28 @@ async def show_consequences(w: World, old: dict[str, VersionRef]) -> None:
     )
 
 
-async def story(model_for: Callable[[World], ModelPort], out: TextIO) -> StoryResult:
+async def story(
+    model_for: Callable[[World], ModelPort],
+    out: TextIO,
+    mode: ExecutionMode = ExecutionMode.CODE,
+    observe: Callable[[World], Awaitable[None]] | None = None,
+) -> StoryResult:
+    """The whole story. `observe` sees the world (stores, processes) before it is removed."""
     workdir = Path(tempfile.mkdtemp(prefix="harness-demo-"))
-    w = World(workdir, out)
+    w = World(workdir, out, mode)
     try:
         model = model_for(w)
         p = Process(w, model)
         await BootRecoveryBaseline(w, p).run()
-        statuses = await run_agents(p)
-        await approve_and_send(p)
+        with w.timed("1 agents"):
+            statuses = await run_agents(p)
+        with w.timed("2 selection, approval, send"):
+            await approve_and_send(p)
         old = dict(w.packets)
         table = add_change_files(w)
-        p2 = await restart_and_recover(w, model, table)
-        await show_consequences(w, old)
+        with w.timed("3 change, restart, recheck"):
+            p2 = await restart_and_recover(w, model, table)
+            await show_consequences(w, old)
         ctx = StepContext(
             user_id=USER,
             run_id="patent-run",
@@ -594,7 +639,10 @@ async def story(model_for: Callable[[World], ModelPort], out: TextIO) -> StoryRe
         w.say(
             "\nDone. Every number above comes from stored records, not from model prose."
         )
-        return await collect(w, old, statuses, blocked)
+        result = await collect(w, old, statuses, blocked)
+        if observe is not None:
+            await observe(w)
+        return result
     finally:
         shutil.rmtree(workdir, ignore_errors=True)
 

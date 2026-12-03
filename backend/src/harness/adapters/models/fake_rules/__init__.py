@@ -9,6 +9,7 @@ from harness.adapters.models.fake_rules.findings import type_finding_rule, verif
 from harness.adapters.models.fake_rules.next_action import MAX_SUBAGENTS, next_action_rule
 from harness.adapters.models.fake_rules.route import route_rule
 from harness.adapters.models.fake_rules.summarize import summarize_rule
+from harness.adapters.models.fake_rules.tool_call import tool_call_rule
 from harness.adapters.models.fake_rules.write_code import write_code_rule
 from harness.domain.context import StepContext
 from harness.domain.results import ModelInputs
@@ -33,6 +34,7 @@ RULES: Mapping[Purpose, Rule] = MappingProxyType(
         Purpose.VERIFY_RESULTS: verify_results_rule,
         Purpose.SUMMARIZE: summarize_rule,
         Purpose.WRITE_CODE: write_code_rule,
+        Purpose.TOOL_CALL: tool_call_rule(),
     }
 )
 

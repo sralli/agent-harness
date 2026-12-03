@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-from pydantic import BaseModel
+from typing import Annotated, Any, Literal
+
+from pydantic import BaseModel, Field
 
 from harness.domain.loop import GateResult, TurnAction
 from harness.domain.types import FindingKind, Purpose
@@ -46,6 +48,24 @@ class WriteCodeOut(BaseModel):
     sdk_modules: list[str]
 
 
+class CallTool(BaseModel):
+    kind: Literal["call_tool"] = "call_tool"
+    tool: str
+    args: dict[str, Any]  # Any: JSON arguments, validated by the tool door
+
+
+class FinishSkill(BaseModel):
+    kind: Literal["finish"] = "finish"
+    result: str = ""  # what the skill would hand back, as in code mode's finish()
+    error: str | None = None  # set when the job cannot be done; the step then fails
+
+
+class ToolCallDecision(BaseModel):
+    """Tool mode: one tool call, or finish."""
+
+    action: Annotated[CallTool | FinishSkill, Field(discriminator="kind")]
+
+
 OUTPUT_SCHEMAS: dict[Purpose, type[BaseModel]] = {
     Purpose.ROUTE: RouteDecision,
     Purpose.NEXT_ACTION: NextActionDecision,
@@ -54,4 +74,5 @@ OUTPUT_SCHEMAS: dict[Purpose, type[BaseModel]] = {
     Purpose.VERIFY_RESULTS: VerifyResultsOut,
     Purpose.SUMMARIZE: SummarizeOut,
     Purpose.WRITE_CODE: WriteCodeOut,
+    Purpose.TOOL_CALL: ToolCallDecision,
 }

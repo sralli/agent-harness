@@ -1,0 +1,299 @@
+"""`make compare-modes`: the demo story in code mode and in tool mode, on the fake model.
+
+Run from `backend/` with `PYTHONPATH=src:.`; the Makefile does that. Writes
+docs/evals/mode-comparison.md. Offline. Everything but the wall-clock numbers is deterministic.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import hashlib
+import io
+import sys
+from collections import Counter
+from dataclasses import dataclass, field
+from pathlib import Path
+
+import demo  # pyright: ignore[reportMissingImports]  # next to this script
+from harness.adapters.models.fake_rules import register_fake_rules
+from harness.core.models import FakeEngine, ModelSwitch, RuleRegistry
+from harness.domain.context import StepContext
+from harness.domain.results import ModelInputs
+from harness.domain.types import ExecutionMode, Purpose
+from harness.ports import ModelPort
+from pydantic import BaseModel
+
+OUT = Path(__file__).resolve().parents[1] / "docs" / "evals" / "mode-comparison.md"
+RUNS = ("research-run", "patent-run", "prep", "ask1", "ask2", "ask3")
+CODE, TOOLS = ExecutionMode.CODE, ExecutionMode.TOOLS
+
+
+class CountingModel:
+    """Counts each call that reaches the model; answers the switch reused are not counted."""
+
+    def __init__(self, inner: ModelPort, counts: Counter[str]) -> None:
+        self._inner = inner
+        self._counts = counts
+
+    async def decide[T: BaseModel](
+        self, purpose: Purpose, inputs: ModelInputs, schema: type[T], ctx: StepContext
+    ) -> T:
+        self._counts[purpose.value] += 1
+        return await self._inner.decide(purpose, inputs, schema, ctx)
+
+
+@dataclass
+class Measured:
+    mode: ExecutionMode
+    model_by_purpose: Counter[str] = field(default_factory=Counter)
+    story: demo.StoryResult | None = None
+    sections: dict[str, float] = field(default_factory=dict)  # story part -> seconds
+    phases: dict[str, float] = field(default_factory=dict)  # agent/phase -> seconds
+    step_calls: dict[str, list[str]] = field(default_factory=dict)  # step -> tool names
+    step_label: dict[str, str] = field(default_factory=dict)
+    run_modes: set[str] = field(default_factory=set)
+    step_modes: set[str] = field(default_factory=set)
+    artifacts: dict[str, list[str]] = field(
+        default_factory=dict
+    )  # kind -> content hashes
+    approvals: Counter[str] = field(default_factory=Counter)
+
+    @property
+    def tool_calls(self) -> int:
+        return sum(len(v) for v in self.step_calls.values())
+
+    @property
+    def model_calls(self) -> int:
+        return sum(self.model_by_purpose.values())
+
+
+async def measure(mode: ExecutionMode) -> Measured:
+    m = Measured(mode)
+
+    def model_for(world: demo.World) -> ModelPort:
+        registry = RuleRegistry()
+        register_fake_rules(registry)
+        counter = CountingModel(FakeEngine(registry), m.model_by_purpose)
+        return ModelSwitch(
+            counter, world.model_calls, world.clock, "fake", lambda _p: "fake"
+        )
+
+    async def observe(w: demo.World) -> None:
+        m.sections = dict(w.seconds)
+        for run_id in RUNS:
+            for p in w.processes:
+                for row in await p.tool_log.list_for_run(demo.USER, run_id):
+                    m.step_calls.setdefault(row.step_id, []).append(row.tool)
+        for run_id in ("research-run", "patent-run"):
+            run = await w.runs.get(demo.USER, run_id)
+            if run is not None:
+                m.run_modes.add(run.mode.value)
+            for s in await w.steps.list_for_run(demo.USER, run_id):
+                m.step_modes.add(s.mode.value)
+                m.step_label[s.step_id] = f"{s.agent}/{s.phase}"
+                if s.finished_at is not None:
+                    secs = (s.finished_at - s.started_at).total_seconds()
+                    key = f"{s.agent}/{s.phase}"
+                    m.phases[key] = m.phases.get(key, 0.0) + secs
+        for row in await w.artifacts.list_for_user(demo.USER):
+            digest = hashlib.sha256(row.content.encode()).hexdigest()[:8]
+            m.artifacts.setdefault(row.kind, []).append(digest)
+        for aid in w.approval_ids:
+            approval = await w.approvals.get(demo.USER, aid)
+            if approval is not None:
+                m.approvals[approval.status.value] += 1
+
+    m.story = await demo.story(model_for, io.StringIO(), mode, observe)
+    return m
+
+
+def _row(*cells: object) -> str:
+    return "| " + " | ".join(str(c) for c in cells) + " |"
+
+
+def _table(head: list[str], rows: list[list[object]]) -> list[str]:
+    return [_row(*head), _row(*["---"] * len(head)), *[_row(*r) for r in rows], ""]
+
+
+def _story_facts(m: Measured) -> dict[str, object]:
+    s = m.story
+    assert s is not None
+    return {
+        "research status": s.research_status,
+        "patent status": s.patent_status,
+        "deliveries (packets sent)": len(s.deliveries),
+        "old packet re-send": s.old_send.value,
+        "approvals cancelled by the change": len(s.cancelled),
+        "steps blocked on a changed contributor": len(s.blocked),
+        "stale artifact kinds": ", ".join(s.stale_kinds),
+        "artifacts left untouched": len(s.untouched),
+    }
+
+
+def differences(a: Measured, b: Measured) -> list[str]:
+    """Everything that is not the same in the two modes, apart from time."""
+    out: list[str] = []
+    for key, left in _story_facts(a).items():
+        right = _story_facts(b)[key]
+        if left != right:
+            out.append(f"{key}: code {left}, tools {right}")
+    for kind in sorted(set(a.artifacts) | set(b.artifacts)):
+        left, right = a.artifacts.get(kind, []), b.artifacts.get(kind, [])
+        if len(left) != len(right):
+            out.append(
+                f"artifacts of kind {kind}: code {len(left)}, tools {len(right)}"
+            )
+        elif sorted(left) != sorted(right):
+            out.append(f"artifacts of kind {kind}: {len(left)} each, content differs")
+    for step in sorted(set(a.step_calls) | set(b.step_calls)):
+        left, right = a.step_calls.get(step, []), b.step_calls.get(step, [])
+        if left != right:
+            out.append(
+                f"step {step}: tool calls differ (code {len(left)}, tools {len(right)})"
+            )
+    if a.approvals != b.approvals:
+        out.append(f"approvals: code {dict(a.approvals)}, tools {dict(b.approvals)}")
+    return out
+
+
+def report(code: Measured, tools: Measured) -> str:
+    both = (code, tools)
+    lines = [
+        "# Tool mode vs code mode: the demo story on the fake model",
+        "",
+        "Generated by `make compare-modes` (`scripts/compare_modes.py`). Same fixtures, same",
+        "prompts, same agents and skills; only the execution path differs. Code mode runs each",
+        "skill's script in the sandbox. Tool mode runs the same skill as single tool calls, one per",
+        "model turn, through the same tool door. The fake model is deterministic, so counts below",
+        "repeat exactly; wall-clock seconds are measured and change a little per run. A live",
+        "comparison (tokens, quality) needs `ANTHROPIC_API_KEY` and is not part of this report.",
+        "",
+        "## Mode recorded on the records",
+        "",
+        *_table(
+            ["mode", "run records", "step records"],
+            [
+                [
+                    m.mode.value,
+                    ", ".join(sorted(m.run_modes)),
+                    ", ".join(sorted(m.step_modes)),
+                ]
+                for m in both
+            ],
+        ),
+        "## Calls",
+        "",
+        *_table(
+            ["metric", "code", "tools"],
+            [
+                [
+                    "tool calls (whole story, loop and direct (not a loop step)s)",
+                    code.tool_calls,
+                    tools.tool_calls,
+                ],
+                ["model calls (whole story)", code.model_calls, tools.model_calls],
+                *[
+                    [
+                        f"  model calls: {p}",
+                        code.model_by_purpose[p],
+                        tools.model_by_purpose[p],
+                    ]
+                    for p in sorted(
+                        set(code.model_by_purpose) | set(tools.model_by_purpose)
+                    )
+                ],
+            ],
+        ),
+        "## Wall-clock per phase (seconds)",
+        "",
+        *_table(
+            ["story part", "code", "tools"],
+            [
+                [k, f"{code.sections.get(k, 0):.2f}", f"{tools.sections.get(k, 0):.2f}"]
+                for k in sorted(code.sections)
+            ],
+        ),
+        *_table(
+            ["loop phase (step records)", "code", "tools"],
+            [
+                [k, f"{code.phases.get(k, 0):.3f}", f"{tools.phases.get(k, 0):.3f}"]
+                for k in sorted(set(code.phases) | set(tools.phases))
+            ],
+        ),
+        "## Tool calls per step",
+        "",
+        *_table(
+            ["step", "phase", "code", "tools", "same calls in the same order"],
+            [
+                [
+                    s,
+                    code.step_label.get(s, "direct (not a loop step)"),
+                    len(code.step_calls.get(s, [])),
+                    len(tools.step_calls.get(s, [])),
+                    "yes"
+                    if code.step_calls.get(s) == tools.step_calls.get(s)
+                    else "NO",
+                ]
+                for s in sorted(set(code.step_calls) | set(tools.step_calls))
+            ],
+        ),
+        "## Artifacts saved",
+        "",
+        *_table(
+            ["kind", "code", "tools", "same content"],
+            [
+                [
+                    k,
+                    len(code.artifacts.get(k, [])),
+                    len(tools.artifacts.get(k, [])),
+                    "yes"
+                    if sorted(code.artifacts.get(k, []))
+                    == sorted(tools.artifacts.get(k, []))
+                    else "NO",
+                ]
+                for k in sorted(set(code.artifacts) | set(tools.artifacts))
+            ],
+        ),
+        "## Approvals and send-once",
+        "",
+        *_table(
+            ["result", "code", "tools"],
+            [[k, v, _story_facts(tools)[k]] for k, v in _story_facts(code).items()]
+            + [
+                [f"approvals {k}", code.approvals[k], tools.approvals[k]]
+                for k in sorted(set(code.approvals) | set(tools.approvals))
+            ],
+        ),
+        "## Differences",
+        "",
+    ]
+    diffs = differences(code, tools)
+    lines += (
+        [f"- {d}" for d in diffs]
+        if diffs
+        else ["None: apart from time, both modes ended in the same state."]
+    )
+    lines += [
+        "",
+        "## Reading this",
+        "",
+        "- Tool mode needs one model call per tool call plus one to finish each step, so model",
+        "  calls grow with tool calls; code mode needs one model call per step. On the fake model a",
+        "  model call is nearly free, so the time columns show loop overhead, not model latency.",
+        "- Quality is checked by the same acceptance tests in both modes (`pytest backend/tests`).",
+        "",
+    ]
+    return "\n".join(lines)
+
+
+def main() -> int:
+    code = asyncio.run(measure(CODE))
+    tools = asyncio.run(measure(TOOLS))
+    OUT.parent.mkdir(parents=True, exist_ok=True)
+    OUT.write_text(report(code, tools))
+    print(f"wrote {OUT}: {len(differences(code, tools))} differences")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

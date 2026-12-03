@@ -5,10 +5,11 @@ from __future__ import annotations
 import json
 import os
 from collections.abc import Callable, Mapping
-from typing import Any, Protocol
+from typing import Any, Protocol, cast
 
 from pydantic import BaseModel
 
+from harness.adapters.models.claude_tools import decision_from_reply, tool_definitions
 from harness.domain.context import StepContext
 from harness.domain.errors import MissingApiKey
 from harness.domain.results import ModelInputs
@@ -22,10 +23,15 @@ _Messages = list[tuple[str, str]]
 
 class _Reply(Protocol):
     content: Any  # Any: LangChain message content is str or a list of blocks
+    tool_calls: list[dict[str, Any]]  # Any: LangChain tool-use blocks: name and args
 
 
 class _Structured(Protocol):
     async def ainvoke(self, messages: _Messages) -> object: ...  # schema instance or dict
+
+
+class _Tooled(Protocol):
+    async def ainvoke(self, messages: _Messages) -> _Reply: ...
 
 
 class ChatClient(Protocol):
@@ -34,6 +40,12 @@ class ChatClient(Protocol):
     def with_structured_output(self, schema: type[BaseModel]) -> _Structured: ...
 
     async def ainvoke(self, messages: _Messages) -> _Reply: ...
+
+
+class ToolChatClient(ChatClient, Protocol):
+    """A chat client that can take tool definitions (ChatAnthropic can)."""
+
+    def bind_tools(self, tools: list[dict[str, Any]]) -> _Tooled: ...  # Any: tool definitions
 
 
 ClientFactory = Callable[[str], ChatClient]
@@ -72,6 +84,8 @@ class ClaudeModel:
         self, purpose: Purpose, inputs: ModelInputs, schema: type[T], ctx: StepContext
     ) -> T:
         facts = json.dumps(inputs.facts, sort_keys=True, default=str)
+        if purpose is Purpose.TOOL_CALL:
+            return await self._tool_turn(inputs, schema)
         messages: _Messages = [
             ("system", inputs.instructions or f"Decide for purpose {purpose.value}."),
             ("human", facts),
@@ -84,3 +98,16 @@ class ClaudeModel:
         if isinstance(result, BaseModel):
             return schema.model_validate(result.model_dump())
         return schema.model_validate(result)  # a dict from the client; validation rejects the rest
+
+    async def _tool_turn[T: BaseModel](self, inputs: ModelInputs, schema: type[T]) -> T:
+        """Tool mode: Claude tool use over the step's catalog tools plus `finish_skill`."""
+        facts = {k: v for k, v in inputs.facts.items() if k != "tools"}
+        messages: _Messages = [
+            ("system", inputs.instructions),
+            ("human", json.dumps(facts, sort_keys=True, default=str)),
+        ]
+        defs = tool_definitions(inputs.facts.get("tools", []))
+        client = cast(ToolChatClient, self._factory(SONNET))
+        reply = await client.bind_tools(defs).ainvoke(messages)
+        text = reply.content if isinstance(reply.content, str) else ""
+        return schema.model_validate(decision_from_reply(list(reply.tool_calls), text))

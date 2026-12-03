@@ -16,8 +16,8 @@ from harness.api.agui.seams import PendingInterrupt
 from harness.api.chat_cards import selection_card
 from harness.core.approvals import ApprovalService
 from harness.core.loop import LoopDeps
-from harness.core.loop.code_step import CodeStep
 from harness.core.loop.state import LoopState
+from harness.core.loop.steps import step_runner
 from harness.domain.context import StepContext
 from harness.domain.errors import CodeRunFailed, NotFound
 from harness.domain.loop import AgentManifest
@@ -53,7 +53,7 @@ class PatentHandoff:
         runs: RunStore,
     ) -> None:
         self._deps = deps
-        self._code = CodeStep(deps, manifest)
+        self._code = step_runner(deps, manifest)
         self._approvals = approvals
         self._artifacts = artifacts
         self._steps = steps
@@ -156,6 +156,7 @@ class PatentHandoff:
         base = StepRecord(
             step_id=ctx.step_id, run_id=run_id, thread_id=thread_id, user_id=user_id,
             agent=AGENT, phase=phase, status=StepStatus.RUNNING, started_at=self._deps.clock.now(),
+            mode=self._deps.mode,
         )  # fmt: skip
         await self._steps.append(base)
         code = (_SAVE_SELECTION, ["harness_sdk"]) if glue else None

@@ -38,6 +38,7 @@ class RunCloser:
                 input_versions=[ref_of(r) for r in refs],
                 outputs=[ref_of(r) for r in refs],
                 next_action=None,
+                mode=self._d.mode,
                 started_at=now,
                 finished_at=now,
             )

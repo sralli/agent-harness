@@ -26,6 +26,14 @@ class Purpose(StrEnum):
     VERIFY_RESULTS = "verify_results"
     SUMMARIZE = "summarize"
     WRITE_CODE = "write_code"
+    TOOL_CALL = "tool_call"  # tool mode: the next single tool call of a step, or finish
+
+
+class ExecutionMode(StrEnum):
+    """How a run does its work: skill code in the sandbox, or one tool call per model turn."""
+
+    CODE = "code"
+    TOOLS = "tools"
 
 
 class Profile(StrEnum):

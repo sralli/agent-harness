@@ -200,7 +200,7 @@ R1 to R50 are the brief's asks; R51 to R59 are ours. "(partial)" means the test 
 
 ## Screenshots
 
-Taken by `make screenshots` (real API on the fake model, the Next.js app, Chromium via Playwright, a local Postgres for logins). The change step runs the two change files through the change tracker over the same stores the API uses. `POST /agui` picks its model from `HARNESS_MODEL_MODE` (`fake` default, `replay` from `HARNESS_RECORDINGS_DIR`, `live` with `ANTHROPIC_API_KEY`).
+Taken by `make screenshots` (real API on the fake model, the Next.js app, Chromium via Playwright, a local Postgres for logins). The change step runs the two change files through the change tracker over the same stores the API uses. `POST /agui` picks its model from `HARNESS_MODEL_MODE` (`fake` default, `replay` from `HARNESS_RECORDINGS_DIR`, `live` with `ANTHROPIC_API_KEY`). `HARNESS_EXECUTION_MODE` picks how agents do their work: `code` (default, skill scripts in the sandbox) or `tools` (the same skills as single tool calls through the tool door); it is recorded on every run and step. `make compare-modes` runs the demo story both ways and writes `docs/evals/mode-comparison.md`.
 
 | | |
 |---|---|

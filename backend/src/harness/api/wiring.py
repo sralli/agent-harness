@@ -56,6 +56,7 @@ from harness.api.agui import RunEventBuffer
 from harness.api.approval_flow import ApprovalFlow
 from harness.api.chat_graph import ChatGraph
 from harness.api.patent_handoff import PatentHandoff
+from harness.api.settings import execution_mode
 from harness.core.approvals import ApprovalService, SendApprovalRaiser, SendOnce
 from harness.core.gateway import CallBudget, Gateway, backend_handlers, with_artifact_events
 from harness.core.loop import PHASE_SKILLS, LoopDeps, ModuleGates, ParentLoop
@@ -280,6 +281,8 @@ def build_chat(
         clock=clock,
         gates=ModuleGates(BACKEND / "agents"),
         phase_skills=PHASE_SKILLS,
+        mode=execution_mode(env),
+        tools=door,
     )
     saver: BaseCheckpointSaver[Any]  # Any: LangGraph's checkpoint type
     pool: AsyncConnectionPool[Any] | None = None  # Any: psycopg connection type

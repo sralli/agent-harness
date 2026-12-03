@@ -1,10 +1,14 @@
-"""REF2: the tool door raises the approval; the loop pauses on it and resumes with the decision."""
+"""REF2: the tool door raises the approval; the loop pauses on it and resumes with the decision.
+
+Runs in both execution modes (REF6): the door, not the mode, decides approvals."""
 
 from __future__ import annotations
 
+import sys
 from pathlib import Path
 from typing import Any
 
+import pytest
 from langgraph.checkpoint.memory import InMemorySaver
 from pydantic import BaseModel
 from tests.support import ALICE
@@ -20,6 +24,7 @@ from harness.adapters.memory import (
     MemoryToolCallLog,
     SystemClock,
 )
+from harness.adapters.models.fake_rules.tool_call import plan_next
 from harness.adapters.plugins import PluginSkills, YamlAgentRegistry
 from harness.adapters.subprocess_sandbox import SubprocessSandbox
 from harness.adapters.tools import build_toolbox
@@ -32,7 +37,14 @@ from harness.core.skills import SkillResolver
 from harness.domain.context import StepContext
 from harness.domain.decisions import NextActionDecision, RouteDecision
 from harness.domain.results import ModelInputs
-from harness.domain.types import ApprovalStatus, Purpose, StepStatus, ToolOutcome, VersionRef
+from harness.domain.types import (
+    ApprovalStatus,
+    ExecutionMode,
+    Purpose,
+    StepStatus,
+    ToolOutcome,
+    VersionRef,
+)
 
 BACKEND = Path(__file__).resolve().parents[3]
 SCRIPT = (
@@ -45,6 +57,14 @@ GATES = (
     "from harness_sdk.gates import GateInput, GateResult, GateStatus\n"
     "def g(i: GateInput) -> GateResult:\n    return GateResult(status=GateStatus.PASSED)\n"
 )
+
+
+MODE = ExecutionMode.CODE  # set per test by the fixture below
+
+
+@pytest.fixture(params=list(ExecutionMode), autouse=True)
+def _execution_mode(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(sys.modules[__name__], "MODE", request.param)
 
 
 class Ids:
@@ -62,6 +82,10 @@ class Model:
     ) -> T:
         if purpose is Purpose.ROUTE:
             return schema.model_validate(RouteDecision(agent="patent", reason="r").model_dump())
+        if purpose is Purpose.TOOL_CALL:
+            facts = inputs.facts
+            answer = plan_next(SCRIPT, "run.py", facts["params"], facts["history"])
+            return schema.model_validate(answer)
         todo = [s for s in inputs.facts["skills"] if s not in inputs.facts["done_skills"]]
         action: dict[str, Any] = (
             {"kind": "run_skill", "skill": todo[0]}
@@ -113,6 +137,8 @@ class Rig:
             gates=ModuleGates(agents),
             phase_skills={"patent": {"handoff": ("ask-send",)}},
             approvals=self.service,
+            mode=MODE,
+            tools=self.door,
         )
         self.deps, self.registry = deps, registry
         self.loop = ParentLoop(
