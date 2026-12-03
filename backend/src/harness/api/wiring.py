@@ -2,11 +2,16 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
+from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
+from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.checkpoint.memory import InMemorySaver
+from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
+from psycopg.rows import dict_row
+from psycopg_pool import AsyncConnectionPool
 
 from harness.adapters.fake_model import FakeModel
 from harness.adapters.memory import (
@@ -158,6 +163,27 @@ class ChatStack:
     ids: IdFactory
     clock: Clock
     model_mode: str
+    open: Callable[[], Awaitable[None]]  # run once in the serving event loop
+    close: Callable[[], Awaitable[None]]
+
+
+def opener(
+    pool: AsyncConnectionPool[Any] | None, saver: BaseCheckpointSaver[Any]
+) -> Callable[[], Awaitable[None]]:
+    async def open_() -> None:
+        if pool is not None and isinstance(saver, AsyncPostgresSaver):
+            await pool.open()
+            await saver.setup()
+
+    return open_
+
+
+def closer(pool: AsyncConnectionPool[Any] | None) -> Callable[[], Awaitable[None]]:
+    async def close() -> None:
+        if pool is not None:
+            await pool.close()
+
+    return close
 
 
 def _named(name: str) -> Callable[[Purpose], str]:
@@ -197,7 +223,8 @@ def build_chat(
     """The real parent loop, router, agents, skills, tool door, approvals and tracker events.
 
     Postgres-backed when a URL is given, in-memory otherwise (as `build` does). The LangGraph
-    checkpoint and the mock counsel firm are in memory in both cases.
+    checkpoint is on Postgres too (call `open` once in the serving loop). The mock counsel firm
+    is in memory.
     """
     clock, ids = SystemClock(), UuidIds()
     steps: StepStore
@@ -248,7 +275,18 @@ def build_chat(
         gates=ModuleGates(BACKEND / "agents"),
         phase_skills=PHASE_SKILLS,
     )
-    loop = ParentLoop(deps, registry, Router(model, registry), runs, InMemorySaver(), clock)
+    saver: BaseCheckpointSaver[Any]  # Any: LangGraph's checkpoint type
+    pool: AsyncConnectionPool[Any] | None = None  # Any: psycopg connection type
+    if database_url:
+        pool = AsyncConnectionPool(
+            database_url,
+            kwargs={"autocommit": True, "prepare_threshold": 0, "row_factory": dict_row},
+            open=False,
+        )
+        saver = AsyncPostgresSaver(pool)  # pyright: ignore[reportArgumentType]  # pool is accepted
+    else:
+        saver = InMemorySaver()
+    loop = ParentLoop(deps, registry, Router(model, registry), runs, saver, clock)
     service = ApprovalService(approvals, clock, ids)
     handoff = PatentHandoff(deps, registry.get("patent"), service, artifacts, steps, runs)
     sender = SendOnce(approvals, artifacts, ledger, firm, clock)
@@ -268,4 +306,6 @@ def build_chat(
         ids,
         clock,
         model_mode,
+        opener(pool, saver),
+        closer(pool),
     )

@@ -89,18 +89,62 @@ async def test_patent_run_select_then_approve_sends_once() -> None:
 async def test_patent_run_on_postgres_survives_a_new_process(database_url: str) -> None:
     """Approvals and the open selection are read from Postgres, so a rebuilt stack sees them."""
     first = Chat(database_url)
+    await first.stack.open()  # the Postgres checkpoint saver
     events = await first.say("t-pg", "Review our patent disclosures: which deserve counsel review?")
     card = interrupt_of(events)
+    await first.stack.close()
     reborn = Chat(database_url)  # a restart: new stores objects over the same database
+    await reborn.stack.open()
     assert await reborn.stack.graph.pending_interrupt(ALICE, "t-pg") is not None
     chosen = {"kind": "answer", "interruptId": card["id"], "answer": {"first": "INV-1"}}
     approval = interrupt_of(await reborn.resume("t-pg", card, chosen))
+    await reborn.stack.close()
     again = Chat(database_url)
+    await again.stack.open()
     waiting = await again.stack.graph.pending_interrupt(ALICE, "t-pg")
-    assert (
-        waiting is not None
-        and waiting.payload["approval_id"] == approval["metadata"]["approval_id"]
-    )
+    meta = approval["metadata"]
+    assert waiting is not None and waiting.payload["approval_id"] == meta["approval_id"]
+    decision = {
+        "kind": "approval",
+        "interruptId": approval["id"],
+        "approvalId": meta["approval_id"],
+        "fingerprint": meta["fingerprint"],
+        "decision": "approve",
+    }
+    await again.resume("t-pg", approval, decision)  # a third process finishes the work
+    done = await again.stack.approvals.get(ALICE, meta["approval_id"])
+    assert done is not None and done.status is ApprovalStatus.APPROVED
+    await again.stack.close()
+
+
+@pytest.mark.asyncio
+async def test_a_failed_handoff_step_brings_the_selection_card_back(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    chat = Chat()
+    first = await chat.say("t-f", "Review our patent disclosures: which deserve counsel review?")
+    card = interrupt_of(first)
+    handoff = chat.stack.graph._handoff  # pyright: ignore[reportPrivateUsage]
+    real = handoff._code.run  # pyright: ignore[reportPrivateUsage]
+    calls = {"n": 0}
+
+    async def flaky(
+        state: Any, ctx: Any, base: Any, skill: Any, glue: Any, params: Any = None
+    ) -> Any:  # noqa: ANN401, E501  # Any: wraps CodeStep.run
+        if skill == "validate-fields" and calls["n"] == 0:
+            calls["n"] += 1
+            failed = base.model_copy(update={"status": StepStatus.FAILED, "blocker": "boom"})
+            return failed, {}
+        return await real(state, ctx, base, skill, glue, params)
+
+    monkeypatch.setattr(handoff._code, "run", flaky)  # pyright: ignore[reportPrivateUsage]
+    chosen = {"kind": "answer", "interruptId": card["id"], "answer": {"first": "INV-1"}}
+    failed = await chat.resume("t-f", card, chosen)
+    assert failed[-1]["type"] == "RUN_ERROR"
+    back = await chat.stack.graph.pending_interrupt(ALICE, "t-f")
+    assert back is not None and back.interrupt_id == card["id"]  # the card is open again
+    retried = await chat.resume("t-f", card, chosen)
+    assert interrupt_of(retried)["reason"] == "approval"
 
 
 async def patent_story(chat: Chat) -> None:

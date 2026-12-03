@@ -31,6 +31,7 @@ AGENT = "patent"
 SELECT_GATE = "select_gate"  # the gate function in agents/patent/phases.py
 RECIPIENT = "counsel"
 SELECTION_STEP = "handoff-selection"
+PACKET_STEP = "packet"
 
 
 class Handoff:
@@ -75,8 +76,11 @@ class PatentHandoff:
         )
         for run in reversed(runs):
             steps = await self._steps.list_for_run(user_id, run.run_id)
-            if any(s.step_id.endswith(SELECTION_STEP) for s in steps):
-                return None
+            if any(
+                s.step_id == f"{run.run_id}-{PACKET_STEP}" and s.status is StepStatus.DONE
+                for s in steps
+            ):
+                return None  # the handoff finished; a failed one shows the card again
             blocked = any(
                 s.agent == AGENT and s.phase == "select" and s.status is StepStatus.BLOCKED
                 for s in steps
@@ -111,7 +115,7 @@ class PatentHandoff:
             user_id, thread_id, run_id, "prepare", "validate", "validate-fields", {"forms": forms}
         )
         built = await self._step(
-            user_id, thread_id, run_id, "packet", "packet", "build-counsel-packet", sel
+            user_id, thread_id, run_id, "packet", PACKET_STEP, "build-counsel-packet", sel
         )
         ctx = StepContext(
             user_id=user_id, run_id=run_id, thread_id=thread_id, step_id=f"{run_id}-handoff",
@@ -125,9 +129,10 @@ class PatentHandoff:
                 continue
             packet = VersionRef(id=p["packet_id"], version=p["version"])
             row = await self._artifacts.get(user_id, packet.id, packet.version)
-            inputs = (
-                row.inputs if row else []
-            )  # the approval binds to what the packet was built from
+            if row is None:
+                raise NotFound(f"packet {packet}")
+            # the approval binds to the versions the packet was built from
+            inputs = [i for i in row.inputs if isinstance(i, VersionRef)]
             record = await self._approvals.request_send(ctx, RECIPIENT, packet, inputs)
             ids.append(record.approval_id)
         return Handoff(ids, notes)
@@ -164,8 +169,14 @@ class PatentHandoff:
         await self._steps.append(record.model_copy(update={"finished_at": self._deps.clock.now()}))
         if record.status is not StepStatus.DONE:
             raise CodeRunFailed(f"{skill or 'selection'}: {record.blocker}")
-        code_run = await self._deps.code_runs.get(user_id, ctx.step_id, record.code_hash or "")
-        result: Json = json.loads(code_run.result) if code_run and code_run.result else {}
+        code_run = (
+            await self._deps.code_runs.get(user_id, ctx.step_id, record.code_hash)
+            if record.code_hash
+            else None
+        )
+        if code_run is None or code_run.result is None:
+            raise CodeRunFailed(f"step {ctx.step_id} has no stored result")
+        result: Json = json.loads(code_run.result)
         return result
 
 

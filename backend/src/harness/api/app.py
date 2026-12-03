@@ -36,14 +36,17 @@ def create_app(
     """`chat` lets a caller that must reach the stores (the screenshot script) pass its own."""
     sessions = UserSessions(settings.database_url)
 
-    @asynccontextmanager
-    async def lifespan(_: FastAPI) -> AsyncGenerator[None]:
-        yield
-        await sessions.dispose()
-
-    chat = chat or build_chat(
+    stack = chat or build_chat(
         settings.model_mode, os.environ if env is None else env, settings.database_url
     )
+
+    @asynccontextmanager
+    async def lifespan(_: FastAPI) -> AsyncGenerator[None]:
+        await stack.open()
+        yield
+        await stack.close()
+        await sessions.dispose()
+
     auth = Auth(
         sessions,
         PgThreadOwners(Database(settings.database_url)),
@@ -53,11 +56,11 @@ def create_app(
     app.include_router(auth.router())
     app.include_router(
         build_router(
-            AguiService(chat.graph, chat.steps, MemoryThreadOwners(), chat.buffer, chat.ids),
-            chat.steps,
-            chat.runs,
-            chat.tool_calls,
-            chat.artifacts,
+            AguiService(stack.graph, stack.steps, MemoryThreadOwners(), stack.buffer, stack.ids),
+            stack.steps,
+            stack.runs,
+            stack.tool_calls,
+            stack.artifacts,
             auth.current_user_id,
         )
     )
