@@ -11,7 +11,7 @@ from pydantic import BaseModel
 
 from harness.adapters.models.claude_tools import decision_from_reply, tool_definitions
 from harness.domain.context import StepContext
-from harness.domain.errors import MissingApiKey
+from harness.domain.errors import HarnessError, MissingApiKey
 from harness.domain.results import ModelInputs
 from harness.domain.types import Purpose
 
@@ -19,6 +19,15 @@ SONNET = "claude-sonnet-5-5"
 HAIKU = "claude-haiku-5-5"
 _CHEAP = frozenset({Purpose.ROUTE, Purpose.VERIFY_RESULTS})
 _Messages = list[tuple[str, str]]
+_REMINDER = (
+    "Reminder: you must call exactly one tool in this reply (a catalog tool or finish_skill). "
+    "Do not answer in plain text."
+)
+_ONE_TOOL = "Respond by calling exactly one tool."
+
+
+class NoToolCall(HarnessError):
+    """Claude replied without a tool call twice in a row on a tool turn."""
 
 
 class _Reply(Protocol):
@@ -37,7 +46,7 @@ class _Tooled(Protocol):
 class ChatClient(Protocol):
     """The slice of a LangChain chat model used here."""
 
-    def with_structured_output(self, schema: type[BaseModel]) -> _Structured: ...
+    def with_structured_output(self, schema: type[BaseModel], *, method: str) -> _Structured: ...
 
     async def ainvoke(self, messages: _Messages) -> _Reply: ...
 
@@ -49,7 +58,7 @@ class ToolChatClient(ChatClient, Protocol):
         self,
         tools: list[dict[str, Any]],  # Any: tool definitions
         *,
-        tool_choice: str,
+        tool_choice: dict[str, str],
         parallel_tool_calls: bool,
     ) -> _Tooled: ...
 
@@ -99,7 +108,9 @@ class ClaudeModel:
         if self._advisor_model is not None:
             advice = await self._factory(self._advisor_model).ainvoke(messages)
             messages.append(("human", f"Advisor note: {advice.content}"))
-        client = self._factory(self.model_for(purpose)).with_structured_output(schema)
+        client = self._factory(self.model_for(purpose)).with_structured_output(
+            schema, method="json_schema"
+        )
         result = await client.ainvoke(messages)
         if isinstance(result, BaseModel):
             return schema.model_validate(result.model_dump())
@@ -109,13 +120,17 @@ class ClaudeModel:
         """Tool mode: Claude tool use over the step's catalog tools plus `finish_skill`."""
         facts = {k: v for k, v in inputs.facts.items() if k != "tools"}
         messages: _Messages = [
-            ("system", inputs.instructions),
+            ("system", f"{inputs.instructions}\n\n{_ONE_TOOL}"),
             ("human", json.dumps(facts, sort_keys=True, default=str)),
         ]
         defs = tool_definitions(inputs.facts.get("tools", []))
         client = cast(ToolChatClient, self._factory(SONNET))
-        # a tool call every turn (a catalog tool or finish_skill), one at a time
-        tooled = client.bind_tools(defs, tool_choice="any", parallel_tool_calls=False)
+        # Sonnet 5.5 refuses forced tool_choice (any/tool): auto choice, strict tools, one at a time
+        tooled = client.bind_tools(defs, tool_choice={"type": "auto"}, parallel_tool_calls=False)
         reply = await tooled.ainvoke(messages)
+        if not reply.tool_calls:  # one retry with a reminder, then a typed error, never a finish
+            reply = await tooled.ainvoke([*messages, ("system", _REMINDER)])
+            if not reply.tool_calls:
+                raise NoToolCall("model made no tool call after a retry with a reminder")
         text = reply.content if isinstance(reply.content, str) else ""
         return schema.model_validate(decision_from_reply(list(reply.tool_calls), text))

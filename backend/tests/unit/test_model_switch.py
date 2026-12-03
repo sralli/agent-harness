@@ -134,7 +134,7 @@ class _FakeChat:
     def __init__(self, model: str, log: list[str]) -> None:
         self.model, self.log = model, log
 
-    def with_structured_output(self, schema: type[BaseModel]) -> "_FakeChat":
+    def with_structured_output(self, schema: type[BaseModel], **_: Any) -> "_FakeChat":
         self.schema = schema
         return self
 
