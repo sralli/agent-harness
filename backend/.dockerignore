@@ -1,0 +1,6 @@
+# Build context for the sandbox image (docker-compose.yml): only harness_sdk is copied in.
+.venv
+**/__pycache__
+.pytest_cache
+.ruff_cache
+recordings
