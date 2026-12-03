@@ -22,6 +22,8 @@ asks:
     tests:
       - test: backend/tests/unit/test_gateway.py::test_same_call_key_runs_once
         partial: true  # the door only; fixture tools and model switch come later
+      - test: backend/tests/unit/wp08/test_tools.py::test_same_inputs_give_same_outputs
+        partial: true  # tools run over fixtures; door and model switch come later
       - test: backend/tests/unit/test_model_switch.py::test_claude_adapter_with_mocked_client_picks_models
         partial: true  # model call via mocked Claude; tools in WP04, WP08
   - id: R6
@@ -78,11 +80,15 @@ asks:
   - id: R17
     ask: "Fetch pages; snippets are not evidence"
     packages: [WP16, WP08]
-    tests: []
+    tests:
+      - test: backend/tests/unit/wp08/test_tools.py::test_search_results_are_not_evidence
+        partial: true  # fetch tool and excerpt check only; the skill comes later
   - id: R18
     ask: "Keep source ids, dates, geography, units"
     packages: [WP17, WP10]
-    tests: []
+    tests:
+      - test: backend/tests/unit/wp08/test_tools.py::test_reviews_and_keywords_keep_ids_dates_geography_units
+        partial: true  # reviews carry ids, dates and regions; saving findings is WP10
   - id: R19
     ask: "Facts, vendor claims, inferences, unknowns; conflicts visible"
     packages: [WP17, WP10]
@@ -106,7 +112,9 @@ asks:
   - id: R24
     ask: "Independent claims, families, exact ids and statuses"
     packages: [WP18, WP08]
-    tests: []
+    tests:
+      - test: backend/tests/unit/wp08/test_tools.py::test_patent_ids_statuses_families_and_conflicts
+        partial: true  # patent tools only; the skills come later
   - id: R25
     ask: "Feature-by-reference matrix"
     packages: [WP18]
@@ -126,7 +134,9 @@ asks:
   - id: R29
     ask: "Fill disclosure and filing worksheet through a tool"
     packages: [WP19, WP08]
-    tests: []
+    tests:
+      - test: backend/tests/unit/wp08/test_tools.py::test_forms_and_packet_readiness_computed_in_code
+        partial: true  # tool side only; the skill comes later
   - id: R30
     ask: "Field states complete, missing, needs counsel"
     packages: [WP19]
@@ -194,7 +204,9 @@ asks:
   - id: R45
     ask: "No duplicate records or sends"
     packages: [WP14, WP21, WP08]
-    tests: []
+    tests:
+      - test: backend/tests/unit/wp08/test_firm.py::test_concurrent_sends_record_one_delivery_per_key
+        partial: true  # mock firm side only; ledger and recovery come later
   - id: R46
     ask: "No secrets in code or logs"
     packages: [WP24]
