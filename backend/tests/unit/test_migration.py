@@ -32,11 +32,11 @@ def _tables(conn: psycopg.Connection[tuple[object, ...]]) -> set[str]:
 
 
 @pytest.mark.db
-def test_migration_0000_creates_every_table_and_no_users_table(database_url: str) -> None:
+def test_migration_0000_creates_every_table(database_url: str) -> None:
     with psycopg.connect(database_url) as conn:
         found = _tables(conn)
     assert found >= TABLES
-    assert "users" not in found  # WP01 owns it (FastAPI Users)
+    # `users` is WP01's (migration 0101), which the shared database also has applied.
 
 
 @pytest.mark.db

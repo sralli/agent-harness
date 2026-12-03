@@ -194,7 +194,9 @@ asks:
   - id: R42
     ask: "Users kept separate"
     packages: [WP01]
-    tests: []
+    tests:
+      - test: backend/tests/unit/test_auth.py::test_user_b_gets_404_for_user_a_thread_artifact_approval_and_step
+        partial: true  # the guard and its 404 rule; the real thread, artifact, approval and step routes arrive with their packages
   - id: R43
     ask: "Documents are data"
     packages: [WP05, WP24]
@@ -258,7 +260,8 @@ asks:
   - id: R56
     ask: "Sign-up and login (ours)"
     packages: [WP01]
-    tests: []
+    tests:
+      - test: backend/tests/asks/test_r56_sign_up_and_login_ours.py::test_r56
   - id: R57
     ask: "Live tracker (ours)"
     packages: [WP02, WP23]
