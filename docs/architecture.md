@@ -48,51 +48,43 @@ No module in core may import an adapter. Dependencies are injected in `api/wirin
 
 ## 3. Ports (interfaces)
 
-Sketches; exact signatures are fixed in WP00.
+Exact signatures are fixed in WP00: see `backend/src/harness/ports/` (read it, do not copy it from here). Ports by group:
 
-```python
-class ModelPort(Protocol):
-    async def decide(self, purpose: Purpose, inputs: ModelInputs, schema: type[T], ctx: StepContext) -> T: ...
+* Runtime: `ModelPort`, `ToolPort` (the tool door), `SandboxPort`, `SkillsPort`, `AgentRegistry`, `EventSink`, `DeliveryPort` (the mock firm, idempotent by key), `Clock`, `IdFactory`.
+* Stores: `RunStore`, `StepStore` (append-only), `CodeRunStore`, `ToolCallLog`, `ModelCallStore`, `ArtifactStore`, `CollectionVersionStore`, `SubtaskStore`, `ApprovalStore`, `SendLedger`.
+* `CheckpointStore` exists for the thin path only and is removed in WP12 (LangGraph's saver replaces it).
 
-class ToolPort(Protocol):           # the tool door
-    async def call(self, ctx: StepContext, tool: str, args: dict) -> ToolResult: ...
+Rules the signatures carry:
+* Tool calls never raise: every call returns a `ToolResult` with a `ToolOutcome` (`ok | denied | failed | timeout | unknown | budget_exhausted | approval_required`) and its `call_key`.
+* `SandboxPort.run` never raises for bad code or limits: `CodeRunResult.status` is `ok | failed | limit_exceeded | rejected`, and `calls` keeps every call made before the run stopped. It also takes the run's tool view (`allowed_tools`), `close_run(run_id)` and `cleanup_orphans()`.
+* Every store read takes `user_id`. Only `RunStore.list_unfinished`, `SendLedger.list_by_status` (boot recovery) and `CollectionVersionStore` (shared fixtures) are system-wide.
 
-class SandboxPort(Protocol):
-    async def run(self, ctx: StepContext, code: str, sdk_modules: list[str], limits: Limits) -> CodeRunResult: ...
+`StepContext` carries `user_id` (a UUID), `run_id`, `thread_id`, `step_id`, `agent`, `phase`, `attempt`, `profile`, plus `call_site` (code hash and call position inside a code run), `parent_step_id`, `subtask_id`, and the tool view (`read_only`, `allowed_tools`) that the door enforces. It is passed explicitly everywhere; nothing reads globals.
 
-class SkillsPort(Protocol):
-    def index(self, agent: str) -> list[SkillSummary]: ...
-    def load(self, name: str) -> Skill: ...
-
-class StepStore(Protocol): ...      # StepRecord read/write
-class ArtifactStore(Protocol): ...  # versioned outputs with inputs
-class ApprovalStore(Protocol): ...
-class SendLedger(Protocol): ...     # intent, sent, unknown
-class Clock(Protocol): ...          # injected so replay is deterministic
-class IdFactory(Protocol): ...
-```
-
-`StepContext` carries `user_id`, `run_id`, `step_id`, `agent`, `attempt`, `profile`. It is passed explicitly everywhere; nothing reads globals.
+Loop contract types live in `harness.domain.loop` and `harness.domain.decisions`: `TurnAction` (`run_skill | run_code | spawn_checks | ask_user | finish_phase`), `AgentManifest`, `SubagentBrief`, and one output schema per model purpose (`OUTPUT_SCHEMAS`). Gate types (`GateInput`, `GateResult`, `GateStatus`) live in `harness_sdk.gates` so that `agents/<name>/phases.py` can import them; the domain re-exports them.
 
 ## 4. Records (Postgres, one database)
 
 | Record | Key fields | Written by |
 |---|---|---|
-| users | FastAPI Users table | auth |
+| users | FastAPI Users table; owned by WP01, not in migration 0000 | auth |
 | sessions | thread_id, user_id, agent | api, router |
-| step_records | step_id, run_id, user_id, phase, skill@version, status, blocker, input_versions, outputs, next_action | loop, sub-agents, changes, recovery |
-| code_runs | code_hash, step_id, code, calls[], result, error | sandbox |
-| tool_calls | call_key, step_id, tool, args_hash, outcome, attempt, error | gateway |
-| model_calls | call_key, step_id, purpose, mode, model, output | model switch |
-| artifacts | artifact_id, version, kind, user_id, content, content_hash, status, inputs[] | skills via SDK |
-| collection_versions | collection, version, members_hash | recovery, changes |
+| runs | run_id, thread_id, user_id, agent, status (running, paused, crashed, done, failed) | loop, recovery |
+| step_records | append-only; seq, step_id, run_id, thread_id, user_id, phase, skill@version, status, blocker, input_versions, outputs, next_action, attempt, started_at, finished_at, code_hash. A step's state is its latest row | loop, sub-agents, changes, recovery |
+| code_runs | code_hash, step_id, run_id, code, status, calls[], result, error | loop, via SandboxPort result |
+| tool_calls | call_key, run_id, step_id, tool, args_hash, outcome (enum), result, attempt, position, code_hash, error | gateway |
+| model_calls | call_key, run_id, step_id, attempt, purpose, inputs_hash, mode, model, output | model switch |
+| artifacts | artifact_id, version, kind, user_id, content, content_hash, status, stale_reason, inputs[] (VersionRef) | skills via SDK |
+| collection_versions | collection, version, members[] (id, hash), members_hash; shared, no user_id | recovery, changes |
 | sources, excerpts, findings | see docs/packages/WP10 | gateway, skills |
-| approvals | id, user_id, action, fingerprint, packet_ref, status | approvals |
-| send_records | send_key, approval_id, status (intent, sent, unknown), delivery_id | gateway |
-| selections, form_fields, counsel_packets | see WP19 | patent skills |
+| approvals | id, user_id, run_id, thread_id, step_id, agent, tool, recipient, packet_id, packet_version, input_versions, action, fingerprint, status, decided_by, decided_at, edited_args | approvals |
+| send_records | send_key, approval_id, packet_ref, status (intent, sent, unknown), delivery_id, created_at, updated_at | gateway |
+| subtasks | subtask_id (hash of the brief), run_id, parent_step_id, brief, status, result | loop |
+| selections, form_fields, counsel_packets | see WP19; form_fields is keyed by (form_id, packet_version, name); packet readiness is an enum | patent skills |
 | LangGraph checkpoints | AsyncPostgresSaver tables, durability="sync" | LangGraph |
+| run_checkpoints | thin path only; dropped in WP12 | spine |
 
-Every row that belongs to a person carries `user_id`. Every read filters by it. There is no query path without a user.
+Every row that belongs to a person carries `user_id` (uuid, indexed). Rows hold no foreign key to `users` until WP01 adds one. Every read filters by it. There is no query path without a user.
 
 Status values are fixed enums in `domain`: `StepStatus = done | running | blocked | stale | waiting | partial | failed`.
 Missing values are typed: a field is `Known[T] | Unknown | Unverified`. Nothing aggregates an Unknown as zero.
@@ -183,7 +175,7 @@ All model calls go through `ModelPort.decide(purpose, ...)`. Purposes: `route`, 
 | replay | returns a recorded answer by call key; a missing key raises `ReplayMismatch` |
 | live | Claude (Sonnet 5.5 for decisions, Haiku 5.5 for route and cheap checks); records if `--record` |
 
-Before calling any mode, the switch checks `model_calls` for this step and attempt. A step that reruns after a crash reuses its recorded answer, so it runs the same code again.
+Before calling any mode, the switch checks `model_calls` for the call key `(run, step, attempt, purpose, inputs_hash)`. `attempt` counts deliberate retries only: a step that reruns after a crash keeps its attempt, so the key matches and it reuses its recorded answer and runs the same code again. A deliberate retry bumps `attempt`, so it asks the model again. Tool calls use the same rule, with the call position in the code run in the key.
 
 ## 9. Recovery
 
