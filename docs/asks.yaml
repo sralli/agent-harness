@@ -79,6 +79,10 @@ asks:
     tests:
       - test: backend/tests/workflow/test_thin_path.py::test_killed_mid_run_then_restarted_finishes_with_one_artifact
         partial: true  # artifacts and checkpoint only; conversations and approvals come later
+      - test: backend/tests/unit/wp21/test_change_tracker.py::test_kill_during_send_then_restart_gives_one_delivery
+        partial: true  # approvals and send records settle on restart; conversations still come later
+      - test: backend/tests/unit/wp21/test_change_tracker.py::test_kill_during_form_write_then_restart_gives_one_form_and_one_done_step
+        partial: true  # a form write killed mid-step replays to one record
   - id: R12
     ask: "Agents define purpose, instructions, tools"
     packages: [WP03, WP17, WP19]
@@ -254,6 +258,8 @@ asks:
     tests:
       - test: frontend/components/tracker/__tests__/tracker.test.ts::stale and blocked marks appear within a second of the event
         partial: true  # tracker marks only; change tracker is WP21
+      - test: backend/tests/unit/wp21/test_change_tracker.py::test_closer_prior_art_marks_only_invention_one_work_stale
+        partial: true  # backend change tracker only; tracker marks are WP23
   - id: R38
     ask: "Partial results when evidence is thin"
     packages: [WP12, WP20]
@@ -312,6 +318,10 @@ asks:
         partial: true  # mock firm side only; ledger and recovery come later
       - test: backend/tests/unit/wp14/test_approvals.py::test_kill_before_acknowledgement_delivers_exactly_once
         partial: true  # send-once under kills; boot recovery is WP21
+      - test: backend/tests/unit/wp21/test_change_tracker.py::test_kill_during_send_then_restart_gives_one_delivery
+        partial: true  # boot recovery of sends
+      - test: backend/tests/unit/wp21/test_change_tracker.py::test_kill_during_form_write_then_restart_gives_one_form_and_one_done_step
+        partial: true  # boot recovery of form writes
   - id: R46
     ask: "No secrets in code or logs"
     packages: [WP24]
@@ -326,6 +336,8 @@ asks:
     tests:
       - test: backend/tests/unit/test_wp20_skills.py::test_explain_change_names_every_changed_field_and_its_input
         partial: true  # WP20 skill only; the demo is WP21 and WP25
+      - test: backend/tests/unit/wp21/test_change_tracker.py::test_boot_hashes_fixtures_and_a_new_member_reopens_affected_work
+        partial: true  # change tracker and boot recovery; the end-to-end demo is WP24 and WP25
   - id: R49
     ask: "Every run inspectable"
     packages: [WP23]
