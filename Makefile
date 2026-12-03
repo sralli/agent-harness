@@ -1,9 +1,9 @@
-# make setup | check | test | coverage | demo
+# make setup | check | test | test-fast | coverage | demo
 SHELL := /bin/bash
 UV := uv --project backend
 ADMIN_URL = $(shell scripts/ensure_postgres.sh)
 
-.PHONY: setup check test coverage demo lint types imports secrets frontend-check
+.PHONY: setup check test test-fast coverage demo lint types imports secrets frontend-check
 
 setup:
 	$(UV) sync
@@ -30,6 +30,9 @@ frontend-check:
 
 test:
 	HARNESS_DB_ADMIN_URL="$(ADMIN_URL)" $(UV) run pytest backend/tests -q
+
+test-fast:  # no Postgres needed: skips tests marked db
+	$(UV) run pytest backend/tests -q -m "not db"
 
 coverage:
 	@HARNESS_DB_ADMIN_URL="$(ADMIN_URL)" $(UV) run pytest backend/tests/asks -q \
