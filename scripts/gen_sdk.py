@@ -138,6 +138,8 @@ def render_catalog(groups: dict[str, list[ToolSpec]]) -> str:
     agents = sorted({a for s in CATALOG.values() for a in s.agents})
     lines = [
         HEADER + '"""Which SDK modules each agent may import."""\n',
+        "# Support modules every agent may import (the SDK's own plumbing).",
+        'ALWAYS_AVAILABLE: tuple[str, ...] = ("catalog", "client", "gates", "types", "view")\n',
         "AGENT_MODULES: dict[str, tuple[str, ...]] = {",
     ]
     for a in agents:

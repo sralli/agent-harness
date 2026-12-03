@@ -110,3 +110,22 @@ def test_module_imported_before_restrict_is_blocked_too() -> None:
         "except view.ModuleNotAllowed as e:\n    print(e)\n"
     )
     assert "harness_sdk.patents is not available" in _py(code=code).stdout
+
+
+def test_every_allowed_module_imports_and_others_do_not_under_each_agent_view() -> None:
+    from harness_sdk.catalog import AGENT_MODULES, ALL_MODULES
+
+    for agent, allowed in AGENT_MODULES.items():
+        code = (
+            "from harness_sdk import catalog, view\n"
+            f"view.restrict(catalog.AGENT_MODULES[{agent!r}])\n"
+            "import importlib\n"
+            f"for m in {list(allowed)!r}:\n    importlib.import_module('harness_sdk.' + m)\n"
+            f"for m in {[m for m in ALL_MODULES if m not in allowed]!r}:\n"
+            "    try:\n        importlib.import_module('harness_sdk.' + m)\n"
+            "    except view.ModuleNotAllowed:\n        continue\n"
+            "    raise SystemExit('importable: ' + m)\n"
+            "print('ok')"
+        )
+        done = _py(code=code)
+        assert done.stdout.strip() == "ok", (agent, done.stdout, done.stderr)

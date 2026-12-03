@@ -6,8 +6,10 @@ from importlib.abc import MetaPathFinder
 from importlib.machinery import ModuleSpec
 from types import ModuleType
 
+from harness_sdk.catalog import ALWAYS_AVAILABLE
+
 _PACKAGE = "harness_sdk"
-_ALWAYS = frozenset({"client", "view", "gates", "catalog"})
+_ALWAYS = frozenset(ALWAYS_AVAILABLE)
 
 
 class ModuleNotAllowed(ImportError):
