@@ -50,6 +50,15 @@ class PostgresCounselFirm:
             row = await cur.fetchone()
         return 0 if row is None else int(row["n"])
 
+    async def stored_count(self, key: str) -> int:
+        """Rows stored for this send key. Must be 1 after any number of sends."""
+        async with await self._db.connect() as conn:
+            cur = await conn.execute(
+                "SELECT count(*) AS n FROM firm_deliveries WHERE send_key = %s", (key,)
+            )
+            row = await cur.fetchone()
+        return 0 if row is None else int(row["n"])
+
     async def attempt_count(self, key: str) -> int:
         async with await self._db.connect() as conn:
             cur = await conn.execute(

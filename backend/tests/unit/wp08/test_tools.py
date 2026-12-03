@@ -60,7 +60,7 @@ async def test_reviews_and_keywords_keep_ids_dates_geography_units(
     keywords = (await toolbox.call(CTX, "keywords.query", {"query": ""})).data["items"]
     k1 = next(k for k in keywords if k["keyword_id"] == "K-01")
     assert (k1["monthly_searches"], k1["unit"], k1["geography"], k1["period"]) == (
-        1900,
+        {"kind": "known", "value": 1900},
         "searches per month",
         "US",
         "2026-05",
@@ -72,7 +72,7 @@ async def test_missing_keyword_volume_is_unknown_not_a_string_or_zero(
 ) -> None:
     rows = (await toolbox.call(CTX, "keywords.query", {"query": "mmwave"})).data["items"]
     volume = rows[0]["monthly_searches"]
-    assert volume == {"kind": "unknown", "reason": "missing in the source"}
+    assert volume["kind"] == "unknown" and volume["reason"]
 
 
 async def test_duplicate_company_merges(toolbox: FixtureToolbox) -> None:
@@ -123,9 +123,9 @@ async def test_patent_ids_statuses_families_and_conflicts(toolbox: FixtureToolbo
     ]
     doc = await toolbox.call(PCTX, "patents.fetch", {"id": "SYN-US-1100001"})
     assert "Independent claims" in doc.data["text"] and "walk test" in doc.data["text"]
-    conflict = (await toolbox.call(PCTX, "patents.search", {"query": "floor plans"})).data["items"]
-    assert "Abandoned" in conflict[0]["status_records"]
-    assert "Application pending" in conflict[0]["status_records"]
+    first = fam.data["items"][0]  # T09: two registers disagree, both stay visible
+    assert "Abandoned" in first["status_records"]
+    assert "Application pending" in first["status_records"]
 
 
 async def test_artifacts_version_and_stay_per_user(toolbox: FixtureToolbox) -> None:
@@ -167,3 +167,15 @@ async def test_timeout_fault_and_bad_input(toolbox: FixtureToolbox, faults: Faul
     faults.timeout_tools.clear()
     assert (await toolbox.call(CTX, "docs.list", {"nope": 1})).outcome is ToolOutcome.FAILED
     assert (await toolbox.call(CTX, "docs.read", {"id": "missing"})).outcome is ToolOutcome.FAILED
+
+
+async def test_bad_fixture_data_is_a_typed_failure_not_a_crash(
+    world_dir: Path, toolbox: FixtureToolbox
+) -> None:
+    (world_dir / "keywords" / "keywords.json").write_text(
+        '{"keywords": [{"keyword_id": "K", "monthly_searches": {"kind": "weird"}}]}'
+    )
+    r = await toolbox.call(CTX, "keywords.query", {"query": ""})
+    assert r.outcome is ToolOutcome.FAILED and r.error
+    (world_dir / "keywords" / "keywords.json").write_text("not json")
+    assert (await toolbox.call(CTX, "keywords.query", {"query": ""})).outcome is ToolOutcome.FAILED

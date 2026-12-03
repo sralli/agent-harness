@@ -1,20 +1,31 @@
-"""Typed table rows: a value missing in the source is Unknown, never "", 0 or "None"."""
+"""Typed table rows. A value is a plain scalar, or typed as Known, Unknown or Unverified as the
+fixtures write it. A missing value is never "", 0 or "None"."""
 
 from __future__ import annotations
 
 from pydantic import BaseModel, ConfigDict
 
-from harness.domain.types import Unknown
+from harness.domain.errors import ToolFailure
+from harness.domain.types import Known, Unknown, Unverified
 
-type Cell = str | int | float | bool | Unknown
+type Scalar = str | int | float | bool
+type Cell = Scalar | Known[Scalar] | Unknown | Unverified
 
 
-def to_cell(value: object) -> Cell:  # any JSON scalar from a fixture
-    if value is None:
-        return Unknown(reason="missing in the source")
+def to_cell(value: object) -> Cell:  # any JSON value from a fixture
     if isinstance(value, (str, int, float, bool)):
         return value
-    raise ValueError(f"not a scalar fixture value: {type(value).__name__}")
+    if isinstance(value, dict):
+        kind = value.get("kind")  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
+        reason = str(value.get("reason", ""))  # pyright: ignore[reportUnknownMemberType, reportUnknownArgumentType]
+        inner = value.get("value")  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
+        if kind == "known" and isinstance(inner, (str, int, float, bool)):
+            return Known[Scalar](value=inner)
+        if kind == "unknown":
+            return Unknown(reason=reason)
+        if kind == "unverified":
+            return Unverified(reason=reason)
+    raise ToolFailure(f"fixture value is not a scalar or a typed value: {value!r}")
 
 
 class RowsOut(BaseModel):

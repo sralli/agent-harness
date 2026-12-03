@@ -65,6 +65,8 @@ class FixtureToolbox:
             return _result(tool, key, ToolOutcome.FAILED, error=f"bad input: {exc.error_count()}")
         except ToolTimeout as exc:
             return _result(tool, key, ToolOutcome.TIMEOUT, error=str(exc))
+        except ValueError as exc:  # bad fixture data (JSON, schema): a typed failure, not a crash
+            return _result(tool, key, ToolOutcome.FAILED, error=f"bad fixture data: {exc}")
         except (ToolFailure, NotFound) as exc:
             return _result(tool, key, ToolOutcome.FAILED, error=str(exc))
         return _result(tool, key, ToolOutcome.OK, data=data)
