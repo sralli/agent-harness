@@ -77,7 +77,9 @@ def build(database_url: str | None, hook: Hook | None = None) -> Wired:
     clock = SystemClock()
     events = MemoryEventSink()
     path = ThinPath(
-        model=RecordingModel(FakeModel(preferred_skill="demo-echo"), model_calls, clock, mode="fake"),
+        model=RecordingModel(
+            FakeModel(preferred_skill="demo-echo"), model_calls, clock, mode="fake"
+        ),
         sandbox=SubprocessSandbox(StubGateway(artifacts, tool_calls, clock, events)),
         skills=FilesystemSkills(BACKEND / "skills"),
         steps=steps,
