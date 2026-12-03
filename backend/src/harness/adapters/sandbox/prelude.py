@@ -18,49 +18,54 @@ from harness.adapters.sandbox.checker import ALLOWED_STDLIB
 from harness.domain.results import Limits
 
 _PRELUDE = """
-import json, os, resource, sys, tempfile
-P = json.loads({payload!r})
-resource.setrlimit(resource.RLIMIT_CPU, (P["cpu"], P["cpu"]))
-if P["as_limit"]:
-    resource.setrlimit(resource.RLIMIT_AS, (P["as_limit"], P["as_limit"]))
-sys.path[:0] = P["paths"]
-root = tempfile.mkdtemp()
-for rel, text in P["scripts"].items():
-    dest = os.path.join(root, rel)
-    os.makedirs(os.path.dirname(dest), exist_ok=True)
-    with open(dest, "w") as fh:
-        fh.write(text)
-if P["scripts"]:
-    sys.path.insert(0, root)
-for name in P["preload"]:
-    __import__(name)
-import linecache, traceback  # so a traceback can be printed after the hook is on
-if P["guard"]:
-    ok = tuple(os.path.realpath(p) + os.sep for p in
-               [*sys.path, sys.prefix, sys.base_prefix, sys.exec_prefix, root] if p)
-    deny = ("socket.", "subprocess.", "os.system", "os.exec", "os.fork", "os.posix_spawn",
-            "os.spawn", "os.remove", "os.rename", "os.mkdir", "os.rmdir", "os.chmod", "os.chown",
-            "os.truncate", "os.symlink", "os.link", "os.utime", "os.kill", "os.putenv",
-            "shutil.", "ctypes.", "pty.", "fcntl.", "mmap.", "webbrowser.", "urllib.Request",
-            "glob.glob", "os.startfile", "os.add_dll_directory", "resource.setrlimit")
-    writing = os.O_WRONLY | os.O_RDWR | os.O_CREAT | os.O_APPEND | os.O_TRUNC
-    def readable(path):
-        if isinstance(path, int):
-            return True
-        real = os.path.realpath(os.fsdecode(path)) + os.sep
-        return real.startswith(ok)
-    def hook(event, args):
-        if event.startswith(deny):
-            raise OSError("blocked by the sandbox: " + event)
-        if event == "open":
-            flags = args[2] if isinstance(args[2], int) else 0
-            if flags & writing or not readable(args[0]):
-                raise OSError("blocked by the sandbox: open")
-        elif event in ("os.listdir", "os.scandir") and args[0] is not None:
-            if not readable(args[0]):
+def _main():
+    import json, os, resource, sys, tempfile
+    P = json.loads({payload!r})
+    resource.setrlimit(resource.RLIMIT_CPU, (P["cpu"], P["cpu"]))
+    if P["as_limit"]:
+        resource.setrlimit(resource.RLIMIT_AS, (P["as_limit"], P["as_limit"]))
+    sys.path[:0] = P["paths"]
+    root = tempfile.mkdtemp()
+    for rel, text in P["scripts"].items():
+        dest = os.path.join(root, rel)
+        os.makedirs(os.path.dirname(dest), exist_ok=True)
+        with open(dest, "w") as fh:
+            fh.write(text)
+    if P["scripts"]:
+        sys.path.insert(0, root)
+    for name in P["preload"]:
+        __import__(name)
+    import linecache, traceback  # so a traceback can be printed after the hook is on
+    if P["guard"]:
+        # All hook state is immutable and lives in this function's closure, not in module globals.
+        ok = tuple(os.path.realpath(p) + os.sep for p in
+                   [*sys.path, sys.prefix, sys.base_prefix, sys.exec_prefix, root] if p)
+        deny = ("socket.", "subprocess.", "os.system", "os.exec", "os.fork", "os.posix_spawn",
+                "os.spawn", "os.remove", "os.rename", "os.mkdir", "os.rmdir", "os.chmod",
+                "os.chown", "os.truncate", "os.symlink", "os.link", "os.utime", "os.kill",
+                "os.putenv", "shutil.", "ctypes.", "pty.", "fcntl.", "mmap.", "os.startfile",
+                "resource.setrlimit")
+        writing = os.O_WRONLY | os.O_RDWR | os.O_CREAT | os.O_APPEND | os.O_TRUNC
+        realpath, fsdecode, sep = os.path.realpath, os.fsdecode, os.sep
+        def readable(path):
+            if isinstance(path, int):
+                return True
+            return (realpath(fsdecode(path)) + sep).startswith(ok)
+        def hook(event, args):
+            if event.startswith(deny):
                 raise OSError("blocked by the sandbox: " + event)
-    sys.addaudithook(hook)
-exec(compile(P["code"], "<sandbox>", "exec"), {{"__name__": "__main__"}})
+            if event == "open":
+                flags = args[2] if isinstance(args[2], int) else 0
+                if flags & writing or not readable(args[0]):
+                    raise OSError("blocked by the sandbox: open")
+            elif event in ("os.listdir", "os.scandir") and args[0] is not None:
+                if not readable(args[0]):
+                    raise OSError("blocked by the sandbox: " + event)
+        sys.addaudithook(hook)
+    return compile(P["code"], "<sandbox>", "exec")
+_code = _main()
+del _main
+exec(_code, {{"__name__": "__main__"}})
 """
 
 

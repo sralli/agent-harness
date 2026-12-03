@@ -14,6 +14,7 @@ from harness.adapters.memory import (
     SystemClock,
 )
 from harness.adapters.sandbox import DockerSandbox, build_image
+from harness.adapters.sandbox.checker import Checker
 from harness.adapters.sandbox.docker_runner import container_name, create_args, exec_args
 from harness.adapters.stub_gateway import StubGateway
 from harness.domain.results import Limits
@@ -27,7 +28,7 @@ def _permissive(code: str, modules: list[str], extra: frozenset[str]) -> None:
     """Skips the static check so runtime locks are tested on their own."""
 
 
-def _box(checker=_permissive) -> DockerSandbox:  # type: ignore[no-untyped-def]
+def _box(checker: Checker = _permissive) -> DockerSandbox:
     gateway = StubGateway(
         MemoryArtifactStore(), MemoryToolCallLog(), SystemClock(), MemoryEventSink()
     )

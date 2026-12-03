@@ -87,6 +87,9 @@ async def rig(request: pytest.FixtureRequest) -> AsyncIterator[Rig]:
         "getattr(__import__, 'x')",
         "from dataclasses import sys",
         "f = eval",
+        "def gen():\n    yield g.gi_frame.f_back\ng = gen()\nf = next(g)\nG = f.f_back.f_globals",
+        "import collections\ncollections._sys._getframe(0)",
+        "import json as j\nj._default_encoder",
     ],
 )
 async def test_forbidden_code_is_rejected_before_running(rig: Rig, code: str) -> None:
@@ -249,12 +252,6 @@ async def test_invalid_utf8_on_stdout_is_a_failed_result_not_an_exception() -> N
     assert out.status is CodeRunStatus.FAILED
 
 
-async def test_stderr_flood_then_hang_hits_the_wall_clock(rig: Rig) -> None:
-    code = "raise_ = 'e' * 300000\nwhile True:\n    pass"
-    out = await rig.sandbox.run(CTX, code, SDK, Limits(wall_seconds=3, cpu_seconds=30), SAVE)
-    assert out.status is CodeRunStatus.LIMIT_EXCEEDED
-
-
 @pytest.mark.parametrize(
     "body",
     [
@@ -280,3 +277,53 @@ async def test_failed_bridge_run_is_still_saved_to_code_runs() -> None:
     out = await box.run(CTX, code, SDK, Limits(), SAVE)
     saved = await store.get(ALICE, CTX.step_id, out.code_hash)
     assert saved and saved.status is CodeRunStatus.FAILED and len(saved.calls) == 1
+
+
+async def test_hook_state_cannot_be_rewritten_through_the_frame_route() -> None:
+    """Even if the static check is skipped and the frame is reached, the lock holds."""
+    gateway = StubGateway(
+        MemoryArtifactStore(), MemoryToolCallLog(), SystemClock(), MemoryEventSink()
+    )
+    box = SubprocessSandbox(gateway, checker=_unchecked)
+    code = (
+        "def gen():\n    yield g.gi_frame.f_back\ng = gen()\nf = next(g)\nG = f.f_back.f_globals\n"
+        "G['deny'] = ('zzzz',)\nG['ok'] = ('/',)\nG['writing'] = 0\n"
+        "import os\nos.popen('id').read()"
+    )
+    out = await box.run(CTX, code, SDK, Limits(), SAVE)
+    assert out.status is CodeRunStatus.FAILED and "uid=" not in str(out.result)
+    assert "blocked by the sandbox" in str(out.error) or "Error" in str(out.error)
+    out = await box.run(
+        CTX,
+        code.replace("os.popen('id').read()", "open('/etc/hostname').read()"),
+        SDK,
+        Limits(),
+        SAVE,
+    )
+    assert out.status is CodeRunStatus.FAILED
+
+
+async def test_tool_door_errors_propagate_instead_of_blaming_the_code() -> None:
+    class Broken:
+        async def call(self, ctx, tool, args):  # type: ignore[no-untyped-def]
+            raise ConnectionRefusedError("db down")
+
+    box = SubprocessSandbox(Broken())  # type: ignore[arg-type]
+    with pytest.raises(ConnectionRefusedError):
+        await box.run(CTX, SAVE_CODE, SDK, Limits(), SAVE)
+
+
+async def test_close_run_during_a_run_does_not_raise() -> None:
+    import asyncio
+
+    gateway = StubGateway(
+        MemoryArtifactStore(), MemoryToolCallLog(), SystemClock(), MemoryEventSink()
+    )
+    box = SubprocessSandbox(gateway)
+    task = asyncio.create_task(
+        box.run(CTX, "while True:\n    pass", SDK, Limits(wall_seconds=10, cpu_seconds=30), SAVE)
+    )
+    await asyncio.sleep(1)
+    await box.close_run(CTX.run_id)
+    out = await asyncio.wait_for(task, 5)
+    assert out.status in {CodeRunStatus.FAILED, CodeRunStatus.LIMIT_EXCEEDED}

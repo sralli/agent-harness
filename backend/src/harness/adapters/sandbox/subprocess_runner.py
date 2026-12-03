@@ -8,13 +8,15 @@ runtime. It is NOT a security boundary against hostile code; the real sandbox is
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import hashlib
+import os
+import signal
 import sys
 import tempfile
-from collections.abc import Callable
 from pathlib import Path
 
-from harness.adapters.sandbox.checker import check_code, check_scripts, script_modules
+from harness.adapters.sandbox.checker import Checker, check_code, check_scripts, script_modules
 from harness.adapters.sandbox.prelude import build_prelude
 from harness.domain.context import StepContext
 from harness.domain.errors import SandboxViolation
@@ -24,8 +26,6 @@ from harness.ports import ToolPort
 from harness.sdk_runtime import bridge
 
 _BACKEND = Path(__file__).resolve().parents[4]  # backend/, which holds harness_sdk/
-
-Checker = Callable[[str, list[str], frozenset[str]], None]
 
 
 class SubprocessSandbox:
@@ -68,21 +68,28 @@ class SubprocessSandbox:
                 stderr=asyncio.subprocess.PIPE,
                 cwd=cwd,
                 env={},
+                start_new_session=True,  # own process group, so a child cannot outlive the run
             )
             self._procs.setdefault(ctx.run_id, set()).add(proc)
+
+            async def end_group() -> None:
+                _kill_group(proc)
+
             try:
-                return await bridge.drive(self._tools, view, proc, code_hash, limits, _noop)
+                return await bridge.drive(self._tools, view, proc, code_hash, limits, end_group)
             finally:
-                self._procs[ctx.run_id].discard(proc)
+                _kill_group(proc)
+                self._procs.get(ctx.run_id, set()).discard(proc)
 
     async def close_run(self, run_id: str) -> None:
         for proc in list(self._procs.pop(run_id, ())):
-            if proc.returncode is None:
-                proc.kill()
+            _kill_group(proc)
 
     async def cleanup_orphans(self) -> int:
         return 0  # a subprocess dies with its parent; nothing outlives a restart
 
 
-async def _noop() -> None:
-    """Nothing beyond killing the process is needed when the wall-clock limit hits."""
+def _kill_group(proc: asyncio.subprocess.Process) -> None:
+    """Kill the child and anything it started."""
+    with contextlib.suppress(ProcessLookupError):  # already gone
+        os.killpg(proc.pid, signal.SIGKILL)

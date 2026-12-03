@@ -19,6 +19,7 @@ from collections.abc import Awaitable, Callable
 from typing import Any
 
 from harness.domain.context import CallSite, StepContext
+from harness.domain.errors import CodeRunFailed
 from harness.domain.results import CodeRunResult, Limits, SdkCall, ToolResult
 from harness.domain.types import CodeRunStatus
 from harness.ports import ToolPort
@@ -30,7 +31,7 @@ _EXIT_CPU = {-signal.SIGXCPU, 128 + signal.SIGXCPU}  # killed by the CPU rlimit 
 _EXIT_KILLED = {-signal.SIGKILL, 128 + signal.SIGKILL}  # kernel OOM kill (local, docker)
 
 
-class ProtocolError(Exception):
+class ProtocolError(CodeRunFailed):
     """The code wrote something that is not a valid bridge line."""
 
 
@@ -72,6 +73,21 @@ async def _drain(stream: asyncio.StreamReader) -> bytes:
     return tail
 
 
+async def _readline(stream: asyncio.StreamReader) -> bytes:
+    try:
+        return await stream.readline()
+    except ValueError as exc:  # a line longer than the stream limit
+        raise ProtocolError("output line too long") from exc
+
+
+async def _write(stream: asyncio.StreamWriter, text: str) -> None:
+    try:
+        stream.write(text.encode())
+        await stream.drain()
+    except OSError as exc:  # the code closed its end
+        raise ProtocolError("code stopped reading replies") from exc
+
+
 async def _serve(
     tools: ToolPort,
     ctx: StepContext,
@@ -83,7 +99,7 @@ async def _serve(
 ) -> CodeRunResult:
     assert proc.stdin is not None and proc.stdout is not None
     result: str | None = None
-    while line := await proc.stdout.readline():
+    while line := await _readline(proc.stdout):
         text = line.decode("utf-8", errors="replace")
         if text.startswith(DONE):
             try:
@@ -99,8 +115,7 @@ async def _serve(
             )
             outcome = await tools.call(site, tool, args)
             calls.append(SdkCall(position=len(calls), tool=tool, args=args, result=outcome))
-            proc.stdin.write((_reply(outcome) + "\n").encode())
-            await proc.stdin.drain()
+            await _write(proc.stdin, _reply(outcome) + "\n")
     code = await proc.wait()
     tail = (await stderr).decode("utf-8", errors="replace")
     if code == 0:
@@ -135,7 +150,7 @@ async def drive(
     except TimeoutError:
         await on_limit()
         return stopped(code_hash, calls, "wall-clock limit")
-    except (ProtocolError, ValueError, OSError) as exc:  # bad lines, line too long, broken pipe
+    except ProtocolError as exc:  # what the code wrote; tool door errors are not caught here
         return _failed(code_hash, calls, f"bridge error: {exc}")
     finally:
         if proc.returncode is None:

@@ -14,9 +14,8 @@ import hashlib
 import re
 from pathlib import Path
 
-from harness.adapters.sandbox.checker import check_code, check_scripts, script_modules
+from harness.adapters.sandbox.checker import Checker, check_code, check_scripts, script_modules
 from harness.adapters.sandbox.prelude import build_prelude
-from harness.adapters.sandbox.subprocess_runner import Checker
 from harness.domain.context import StepContext
 from harness.domain.errors import CodeRunFailed, SandboxViolation
 from harness.domain.results import CodeRunResult, Limits
@@ -120,7 +119,9 @@ class DockerSandbox:
             raise CodeRunFailed(f"docker ps failed: {err.strip()}")
         ids = out.split()
         if ids:
-            await _docker("rm", "-f", *ids)
+            code, _, err = await _docker("rm", "-f", *ids)
+            if code != 0:
+                raise CodeRunFailed(f"could not remove sandbox containers: {err.strip()}")
         self._containers.clear()
         return len(ids)
 
@@ -129,7 +130,9 @@ class DockerSandbox:
         async with lock:
             if run_id not in self._containers:
                 name = container_name(run_id)
-                await _docker("rm", "-f", name)  # a stale one with the same name, if any
+                # Best effort on purpose: usually nothing to remove, so a failure here is expected;
+                # a real problem shows up as the create below failing.
+                await _docker("rm", "-f", name)
                 code, _, err = await _docker(*create_args(name, self._image, limits))
                 if code != 0:
                     raise CodeRunFailed(f"could not start the sandbox container: {err.strip()}")
@@ -138,8 +141,13 @@ class DockerSandbox:
 
     async def _remove(self, run_id: str) -> None:
         name = self._containers.pop(run_id, None)
-        if name is not None:
-            await _docker("rm", "-f", name)
+        self._locks.pop(run_id, None)
+        if name is None:
+            return
+        code, _, err = await _docker("rm", "-f", name)
+        if code != 0:
+            self._containers[run_id] = name  # still there: keep tracking it
+            raise CodeRunFailed(f"could not remove sandbox container {name}: {err.strip()}")
 
 
 async def _docker(*args: str) -> tuple[int, str, str]:
