@@ -45,7 +45,7 @@ class PhaseGate:
             }
         )
         outcome = Outcome.PARTIAL if partial else Outcome.BLOCKED
-        return record, {"outcome": outcome.value, "reason": reason}
+        return record, {"outcome": outcome.value, "reason": reason, "gate": phase.gate}
 
     async def _input(self, state: LoopState, ctx: StepContext) -> GateInput:
         records = await self._d.steps.list_for_run(ctx.user_id, ctx.run_id)

@@ -3,9 +3,10 @@
 Run it with `uvicorn --factory harness.api.app:create_app_from_env`; there is no module-level
 app object.
 
-Mounted now: /auth/register, /auth/login and GET /runs/{run_id}/history. POST /agui is not
-mounted: it needs a `RootGraph` from WP12 (parent loop), and a stand-in would invent behaviour.
-When WP12 lands, swap `build_history_router` for `build_router` here.
+Mounted: /auth/register, /auth/login, POST /agui (the real parent loop, router, agents, skills,
+tool door, approvals and tracker events; model by HARNESS_MODEL_MODE: fake, replay or live) and
+GET /runs/{run_id}/history. The chat stack keeps runs, steps and artifacts in memory, so they
+are lost on restart; logins live in Postgres.
 
 Users live in Postgres (FastAPI Users on SQLAlchemy), so a database URL is required; there is
 no in-memory user store to fall back to.
@@ -14,7 +15,7 @@ no in-memory user store to fall back to.
 from __future__ import annotations
 
 import os
-from collections.abc import AsyncGenerator
+from collections.abc import AsyncGenerator, Mapping
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
@@ -22,21 +23,30 @@ from fastapi import FastAPI
 from harness.adapters.auth.ownership import PgThreadOwners
 from harness.adapters.auth.users import UserSessions
 from harness.adapters.postgres import Database
-from harness.api.agui import build_history_router
+from harness.api.agui import AguiService, build_router
 from harness.api.auth_routes import Auth
+from harness.api.owners import MemoryThreadOwners
 from harness.api.settings import Settings
-from harness.api.wiring import build
+from harness.api.wiring import ChatStack, build_chat
 
 
-def create_app(settings: Settings) -> FastAPI:
+def create_app(
+    settings: Settings, env: Mapping[str, str] | None = None, chat: ChatStack | None = None
+) -> FastAPI:
+    """`chat` lets a caller that must reach the stores (the screenshot script) pass its own."""
     sessions = UserSessions(settings.database_url)
+
+    stack = chat or build_chat(
+        settings.model_mode, os.environ if env is None else env, settings.database_url
+    )
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncGenerator[None]:
+        await stack.open()
         yield
+        await stack.close()
         await sessions.dispose()
 
-    wired = build(settings.database_url)
     auth = Auth(
         sessions,
         PgThreadOwners(Database(settings.database_url)),
@@ -45,8 +55,13 @@ def create_app(settings: Settings) -> FastAPI:
     app = FastAPI(lifespan=lifespan)
     app.include_router(auth.router())
     app.include_router(
-        build_history_router(
-            wired.steps, wired.runs, wired.tool_calls, wired.artifacts, auth.current_user_id
+        build_router(
+            AguiService(stack.graph, stack.steps, MemoryThreadOwners(), stack.buffer, stack.ids),
+            stack.steps,
+            stack.runs,
+            stack.tool_calls,
+            stack.artifacts,
+            auth.current_user_id,
         )
     )
     return app

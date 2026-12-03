@@ -3,7 +3,7 @@ SHELL := /bin/bash
 UV := uv --project backend
 ADMIN_URL = $(shell scripts/ensure_postgres.sh)
 
-.PHONY: setup check test test-fast coverage demo record demo-crash lint types imports secrets frontend-check eval-routing
+.PHONY: screenshots setup check test test-fast coverage demo record demo-crash lint types imports secrets frontend-check eval-routing
 
 setup:
 	$(UV) sync
@@ -44,6 +44,9 @@ demo:  # the whole story on the fake model: offline, no database, a few seconds
 
 record:  # the same story on live Claude; needs ANTHROPIC_API_KEY in your shell; see docs/recording.md
 	cd backend && PYTHONPATH=src:. uv run python ../scripts/demo.py --live ../recordings/claude_run.json
+
+screenshots:  # real API + Next.js + Playwright; writes docs/screenshots/*.png (needs Postgres)
+	cd backend && PYTHONPATH=src:. uv run python ../scripts/screenshots.py
 
 demo-crash:  # the older thin-path crash demo; needs Postgres
 	@export HARNESS_DATABASE_URL="$$(echo '$(ADMIN_URL)' | sed 's#/postgres$$#/harness_demo#')"; \

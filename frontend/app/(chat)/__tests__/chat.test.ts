@@ -186,3 +186,11 @@ test("sign-in refuses a 200 with no access_token", async () => {
   const { signIn } = await import("../lib/client");
   await assert.rejects(signIn("", async () => Response.json({}), "a@b.c", "pw"), /no token/);
 });
+
+test("a competitor table event becomes a card; a malformed one is dropped", () => {
+  const table = { columns: ["Domains"], rows: [{ key: "A", label: "A", cells: [{ state: "unknown" }] }] };
+  const ok = reduce(initialState, { type: "CUSTOM", name: "table.competitors", value: table });
+  assert.deepEqual(ok.competitors?.rows[0].key, "A");
+  const bad = reduce(initialState, { type: "CUSTOM", name: "table.competitors", value: { columns: ["x"], rows: [{ key: "A", label: "A", cells: [] }] } });
+  assert.equal(bad.competitors, null);
+});

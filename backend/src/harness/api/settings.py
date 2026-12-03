@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, SecretStr
 
@@ -10,6 +11,7 @@ from harness.domain.errors import MissingSetting
 
 JWT_SECRET_VAR = "HARNESS_JWT_SECRET"
 DATABASE_URL_VAR = "HARNESS_DATABASE_URL"
+MODEL_MODE_VAR = "HARNESS_MODEL_MODE"
 
 
 class Settings(BaseModel):
@@ -17,6 +19,7 @@ class Settings(BaseModel):
 
     jwt_secret: SecretStr
     database_url: str
+    model_mode: Literal["fake", "replay", "live"] = "fake"
 
     @classmethod
     def from_env(cls, environ: Mapping[str, str]) -> Settings:
@@ -27,4 +30,5 @@ class Settings(BaseModel):
         url = environ.get(DATABASE_URL_VAR, "").strip()
         if not url:
             raise MissingSetting(f"{DATABASE_URL_VAR} is not set")
-        return cls(jwt_secret=SecretStr(secret), database_url=url)
+        mode = environ.get(MODEL_MODE_VAR, "").strip() or "fake"
+        return cls.model_validate({"jwt_secret": secret, "database_url": url, "model_mode": mode})
