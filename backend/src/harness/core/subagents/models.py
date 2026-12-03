@@ -44,6 +44,7 @@ class VerifiedClaim(BaseModel):
 class OutcomeStatus(StrEnum):
     DONE = "done"
     FAILED = "failed"
+    SKIPPED = "skipped"
 
 
 class DoneOutcome(BaseModel):
@@ -59,7 +60,17 @@ class FailedOutcome(BaseModel):
     error: str
 
 
-type SubtaskOutcome = Annotated[DoneOutcome | FailedOutcome, Field(discriminator="status")]
+class SkippedOutcome(BaseModel):
+    """A brief beyond the four-check limit. It did not run, and the record says so."""
+
+    subtask_id: str
+    status: Literal[OutcomeStatus.SKIPPED] = OutcomeStatus.SKIPPED
+    reason: str
+
+
+type SubtaskOutcome = Annotated[
+    DoneOutcome | FailedOutcome | SkippedOutcome, Field(discriminator="status")
+]
 OUTCOME: TypeAdapter[SubtaskOutcome] = TypeAdapter(SubtaskOutcome)
 
 

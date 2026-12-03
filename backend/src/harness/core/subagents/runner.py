@@ -11,12 +11,13 @@ from typing import Annotated, Any, TypedDict
 from langgraph.graph import END, START, StateGraph
 from langgraph.types import Send
 
-from harness.core.subagents.briefs import normalise
+from harness.core.subagents.briefs import MAX_CHECKS, split_briefs
 from harness.core.subagents.models import (
     OUTCOME,
     DoneOutcome,
     FailedOutcome,
     MergedChecks,
+    SkippedOutcome,
     SubtaskOutcome,
 )
 from harness.core.subagents.verify import ExcerptLookup, verify_claims
@@ -68,12 +69,19 @@ class GraphSubagentRunner:
         self._graph = graph.compile()
 
     async def run(self, ctx: StepContext, briefs: list[SubagentBrief]) -> list[VersionRef]:
-        ordered = normalise(briefs)
+        ordered, extra = split_briefs(briefs)
         state: Any = await self._graph.ainvoke(  # Any: graph state dict
             {"ctx": ctx, "briefs": ordered, "outcomes": []}
         )
-        merged = MergedChecks(outcomes=sorted(state["outcomes"], key=lambda o: o.subtask_id))
-        return [await self._save(ctx, merged)]
+        skipped = [
+            SkippedOutcome(
+                subtask_id=b.subtask_id, reason=f"more than {MAX_CHECKS} checks; did not run"
+            )
+            for b in extra
+        ]
+        outcomes: list[SubtaskOutcome] = [*state["outcomes"], *skipped]
+        merged = MergedChecks(outcomes=sorted(outcomes, key=lambda o: o.subtask_id))
+        return [await self._save(ctx, merged, [*ordered, *extra])]
 
     async def _fan_out(self, state: _State) -> list[Send]:
         # Each worker skips a subtask that is already saved as done (resume).
@@ -111,8 +119,12 @@ class GraphSubagentRunner:
         await self._emit(ctx, EventKind.SUBAGENT_FINISHED, brief.subtask_id)
         return {"outcomes": [outcome]}
 
-    async def _save(self, ctx: StepContext, merged: MergedChecks) -> VersionRef:
+    async def _save(
+        self, ctx: StepContext, merged: MergedChecks, briefs: list[SubagentBrief]
+    ) -> VersionRef:
         content = merged.model_dump_json()
+        pairs = sorted({(r.id, r.version) for b in briefs for r in b.inputs})
+        inputs = [VersionRef(id=i, version=v) for i, v in pairs]
         ident = f"checks-{stable_hash([o.subtask_id for o in merged.outcomes])[:16]}"
         existing = await self._artifacts.get(ctx.user_id, ident)
         version = 1 if existing is None else existing.version + 1
@@ -126,6 +138,7 @@ class GraphSubagentRunner:
                 user_id=ctx.user_id,
                 content=content,
                 content_hash=stable_hash(content),
+                inputs=inputs,
                 created_at=self._clock.now(),
             )
         )

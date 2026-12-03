@@ -9,6 +9,7 @@ from harness.core.subagents.models import (
     FailedOutcome,
     MergedChecks,
     OutcomeStatus,
+    SkippedOutcome,
     SubtaskOutcome,
     VerifiedClaim,
 )
@@ -29,6 +30,7 @@ __all__ = [
     "MergedChecks",
     "ModelCheckExecutor",
     "OutcomeStatus",
+    "SkippedOutcome",
     "SafeWorker",
     "SubtaskOutcome",
     "VerifiedClaim",

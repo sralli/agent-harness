@@ -15,10 +15,16 @@ def subtask_id(brief: SubagentBrief) -> str:
     return stable_hash([brief.result_schema, brief.objective, refs])
 
 
-def normalise(briefs: list[SubagentBrief]) -> list[SubagentBrief]:
-    """Re-id every brief, collapse duplicates, sort by id, keep at most four."""
+def split_briefs(briefs: list[SubagentBrief]) -> tuple[list[SubagentBrief], list[SubagentBrief]]:
+    """Re-id every brief, collapse duplicates, sort by id; (the first four, the rest)."""
     unique: dict[str, SubagentBrief] = {}
     for brief in briefs:
         sid = subtask_id(brief)
         unique.setdefault(sid, brief.model_copy(update={"subtask_id": sid}))
-    return [unique[sid] for sid in sorted(unique)][:MAX_CHECKS]
+    ordered = [unique[sid] for sid in sorted(unique)]
+    return ordered[:MAX_CHECKS], ordered[MAX_CHECKS:]
+
+
+def normalise(briefs: list[SubagentBrief]) -> list[SubagentBrief]:
+    """The briefs that will run."""
+    return split_briefs(briefs)[0]

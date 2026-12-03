@@ -23,6 +23,7 @@ from harness.core.subagents import (
     GraphSubagentRunner,
     MergedChecks,
     SafeWorker,
+    SkippedOutcome,
     normalise,
 )
 from harness.core.subagents.worker import worker_context
@@ -170,7 +171,10 @@ async def test_at_most_four_checks_run_in_parallel() -> None:
 
     art = MemoryArtifactStore()
     out = await merged(build(Parallel(), artifacts=art), art, [brief(str(i)) for i in range(6)])
-    assert len(out.outcomes) == 4 and all(isinstance(o, DoneOutcome) for o in out.outcomes)
+    done = [o for o in out.outcomes if isinstance(o, DoneOutcome)]
+    skipped = [o for o in out.outcomes if isinstance(o, SkippedOutcome)]
+    assert len(done) == 4 and len(skipped) == 2  # the extra two are recorded, not dropped
+    assert all("did not run" in o.reason for o in skipped)
     assert len(normalise([brief(str(i)) for i in range(6)])) == 4
 
 
@@ -188,3 +192,13 @@ async def test_a_worker_context_is_refused_by_the_door_for_a_send_and_nothing_is
         assert result.outcome is ToolOutcome.DENIED
     assert await artifacts.list_for_user(ALICE) == []  # the save did not happen either
     assert {r.outcome for r in await log.list_for_run(ALICE, "r1")} == {ToolOutcome.DENIED}
+
+
+async def test_the_merged_artifact_records_the_briefs_inputs_so_it_can_go_stale() -> None:
+    art = MemoryArtifactStore()
+    a, b = VersionRef(id="art_a", version=2), VersionRef(id="art_b", version=1)
+    runner = build(Scripted(), artifacts=art)
+    (ref,) = await runner.run(make_ctx(), [brief("x", [b, a]), brief("y", [a])])
+    row = await art.get(ALICE, ref.id, ref.version)
+    assert row is not None and row.inputs == [a, b]
+    assert [r.artifact_id for r in await art.dependents(ALICE, a)] == [ref.id]
