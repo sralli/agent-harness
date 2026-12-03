@@ -383,20 +383,16 @@ async def approve_and_send(p: Process) -> None:
     pending = await p.approvals.request_send(ctx, "second-counsel", packet, [])
     w.approval_ids.append(pending.approval_id)
     w.say(f"also pending, unanswered: {pending.approval_id} -> second-counsel")
+    one = await p.sender.send(USER, again.approval_id)
+    two = await p.sender.send(USER, again.approval_id)
     w.say(
-        "INV-1 v1 is approved but not sent yet (the person is waiting for counsel's calendar)"
-    )
-    other = w.packets["INV-4"]
-    req = await p.approvals.request_send(ctx, "counsel", other, [])
-    w.approval_ids.append(req.approval_id)
-    await p.approvals.decide(USER, req.approval_id, req.fingerprint, Decision.APPROVE)
-    one = await p.sender.send(USER, req.approval_id)
-    two = await p.sender.send(USER, req.approval_id)
-    w.say(
-        f"INV-4 {other} approved; send #1: {one.state.value} {one.delivery_id}; send #2: {two.state.value} {two.delivery_id}"
+        f"send #1: {one.state.value} {one.delivery_id}; send #2: {two.state.value} {two.delivery_id}"
     )
     w.say(
         f"send-once: one delivery for the packet: {one.delivery_id == two.delivery_id}"
+    )
+    w.say(
+        f"INV-4 is a draft (readiness {built['packets'][1]['readiness']}): request-handoff makes no request for it"
     )
 
 
@@ -538,9 +534,21 @@ async def story(model_for: Callable[[World], ModelPort], out: TextIO) -> StoryRe
         table = add_change_files(w)
         p2 = await restart_and_recover(w, model, table)
         await show_consequences(w, old)
-        blocked = await p2.sender.send(USER, w.approval_ids[1])
+        ctx = StepContext(
+            user_id=USER,
+            run_id="patent-run",
+            thread_id="t-patent",
+            step_id="handoff-late",
+            agent="patent",
+            phase="handoff",
+        )
+        late = await p2.approvals.request_send(ctx, "third-counsel", old["INV-1"], [])
+        await p2.approvals.decide(
+            USER, late.approval_id, late.fingerprint, Decision.APPROVE
+        )
+        blocked = await p2.sender.send(USER, late.approval_id)
         w.say(
-            f"the approved v1 can no longer be sent -> {blocked.state.value}: {blocked.reason}"
+            f"a late request to send the superseded v1 again -> {blocked.state.value}: {blocked.reason}"
         )
         w.say(
             "\nDone. Every number above comes from stored records, not from model prose."

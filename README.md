@@ -24,9 +24,9 @@ make record       # the same story on live Claude; the owner runs it, see docs/r
 
 1. Both agents run through the parent loop and the router: Research ends `partial` (see Limitations), Patent stops at the `select` gate, where only a person may choose candidates.
 2. The person selects INV-1 and INV-4. Forms, field checks and counsel packets are built.
-3. The first request to send INV-1's packet to counsel is **rejected**: nothing is sent. The second is **approved** (v1). INV-4's packet is approved and sent; calling send twice still gives one delivery.
+3. The first request to send INV-1's packet to counsel is **rejected**: nothing is sent. The second is **approved** (v1). INV-1's v1 is sent to counsel; calling send twice still gives one delivery. INV-4 is a draft, so no request is made for it (as `request-handoff` does).
 4. The two change files are added to the fixtures (closer prior art; an outside contributor).
-5. The process restarts. Boot recovery hashes the fixtures, sees the change and prints what became **stale**, what approval was **cancelled**, and what is **blocked** until counsel answers. INV-4 is untouched. The recheck builds packet v2. The old approval of v1 can no longer send.
+5. The process restarts. Boot recovery hashes the fixtures, sees the change and prints what became **stale**, what approval was **cancelled**, and what is **blocked** until counsel answers. INV-4 is untouched. The recheck builds packet v2. A late request to send the superseded v1 again is blocked.
 
 ## Architecture
 
