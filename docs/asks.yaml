@@ -11,7 +11,9 @@ asks:
   - id: R2
     ask: "Pick an agent or route the request"
     packages: [WP13]
-    tests: []
+    tests:
+      - test: backend/tests/unit/test_wp13_router.py::test_three_prompts_route_to_research_patent_and_a_question
+        partial: true  # routing only; choosing an agent by hand is the endpoint (WP02)
   - id: R3
     ask: "Show which agent handles it"
     packages: [WP11, WP23]
@@ -21,7 +23,9 @@ asks:
   - id: R4
     ask: "Clarify when unclear"
     packages: [WP13]
-    tests: []
+    tests:
+      - test: backend/tests/unit/test_wp13_router.py::test_three_prompts_route_to_research_patent_and_a_question
+      - test: backend/tests/unit/test_wp13_router.py::test_unknown_agent_or_empty_question_still_asks_one_question
   - id: R5
     ask: "Call the model and run tools"
     packages: [WP04, WP08, WP09]
@@ -53,6 +57,8 @@ asks:
     tests:
       - test: backend/tests/unit/test_gateway.py::test_denied_tool_has_no_effect_is_logged_and_readable
         partial: true  # tool-call log only; tracker comes later
+      - test: frontend/components/tracker/__tests__/tracker.test.ts::after a restart the tracker shows what resumed and settled from history
+        partial: true  # tracker view; page wiring pending
   - id: R10
     ask: "Approval before mock sends"
     packages: [WP14, WP11]
@@ -71,6 +77,8 @@ asks:
     tests:
       - test: backend/tests/unit/test_wp03_runtime.py::test_scaffolded_third_agent_loads_and_runs_without_harness_changes
         partial: true  # manifest loading only; the real agents come in WP17 and WP19
+      - test: backend/tests/unit/wp17/test_research_skills_b.py::test_research_agent_loads_with_phases_skills_and_tools
+        partial: true  # research agent only; the patent agent comes in WP19
   - id: R13
     ask: "All fictional inputs included"
     packages: [WP07]
@@ -82,53 +90,78 @@ asks:
   - id: R15
     ask: "Segment, geography, boundary"
     packages: [WP16]
-    tests: []
+    tests:
+      - test: backend/tests/asks/test_r15_segment_geography_boundary.py::test_r15
   - id: R16
     ask: "Competitors and manual alternatives, duplicates resolved"
     packages: [WP16, WP15]
-    tests: []
+    tests:
+      - test: backend/tests/unit/wp16/test_research_skills_a.py::test_duplicate_company_becomes_one_row
+        partial: true  # the skills only; the check phase fan-out is WP15
   - id: R17
     ask: "Fetch pages; snippets are not evidence"
     packages: [WP16, WP08]
     tests:
       - test: backend/tests/unit/wp08/test_tools.py::test_search_results_are_not_evidence
         partial: true  # fetch tool and excerpt check only; the skill comes later
+      - test: backend/tests/unit/wp16/test_research_skills_a.py::test_failing_page_is_unverified_never_a_fact
+        partial: true  # the skills only; findings from excerpts come in WP17
+      - test: backend/tests/unit/wp16/test_research_skills_a.py::test_snippets_never_become_findings
+        partial: true  # the skills only; findings from excerpts come in WP17
   - id: R18
     ask: "Keep source ids, dates, geography, units"
     packages: [WP17, WP10]
     tests:
       - test: backend/tests/unit/wp08/test_tools.py::test_reviews_and_keywords_keep_ids_dates_geography_units
         partial: true  # reviews carry ids, dates and regions; saving findings is WP10
+      - test: backend/tests/unit/test_evidence.py::test_excerpt_text_matches_source_byte_for_byte
+        partial: true  # WP10 store side only
+      - test: backend/tests/unit/wp17/test_research_skills_b.py::test_reviews_keep_ids_dates_regions_and_text_as_written
+      - test: backend/tests/unit/wp17/test_research_skills_b.py::test_missing_keyword_volume_stays_unknown
   - id: R19
     ask: "Facts, vendor claims, inferences, unknowns; conflicts visible"
     packages: [WP17, WP10]
-    tests: []
+    tests:
+      - test: backend/tests/unit/test_evidence.py::test_findings_need_excerpts_and_conflicts_show_both_ways
+        partial: true  # WP10 store side only
+      - test: backend/tests/unit/wp17/test_research_skills_b.py::test_findings_are_typed_and_every_fact_has_a_saved_excerpt
+      - test: backend/tests/unit/wp17/test_research_skills_b.py::test_conflicting_price_shows_both_values_with_sources
   - id: R20
     ask: "Competitor table and linked source list"
     packages: [WP17, WP10]
-    tests: []
+    tests:
+      - test: backend/tests/unit/test_evidence.py::test_excerpt_text_matches_source_byte_for_byte
+        partial: true  # WP10 store side only
+      - test: backend/tests/unit/wp17/test_research_skills_b.py::test_every_matrix_cell_has_an_excerpt_or_says_unknown
+      - test: backend/tests/unit/wp17/test_research_skills_b.py::test_research_run_matches_the_golden_output
   - id: R21
     ask: "One experiment with proposal thresholds"
     packages: [WP17]
-    tests: []
+    tests:
+      - test: backend/tests/unit/wp17/test_research_skills_b.py::test_experiment_is_one_proposal_with_labelled_thresholds
   - id: R22
     ask: "Extract each invention"
     packages: [WP18]
-    tests: []
+    tests:
+      - test: backend/tests/workflow/test_wp18_patent_skills_a.py::test_intake_extracts_all_four_inventions
   - id: R23
     ask: "Ask about missing technical detail"
     packages: [WP18]
-    tests: []
+    tests:
+      - test: backend/tests/workflow/test_wp18_patent_skills_a.py::test_gap_question_not_invented
   - id: R24
     ask: "Independent claims, families, exact ids and statuses"
     packages: [WP18, WP08]
     tests:
       - test: backend/tests/unit/wp08/test_tools.py::test_patent_ids_statuses_families_and_conflicts
         partial: true  # patent tools only; the skills come later
+      - test: backend/tests/workflow/test_wp18_patent_skills_a.py::test_two_member_family_stays_one_with_both_statuses
+        partial: true  # source URLs are not exposed by the patents tools (WP08), so not recorded
   - id: R25
     ask: "Feature-by-reference matrix"
     packages: [WP18]
-    tests: []
+    tests:
+      - test: backend/tests/workflow/test_wp18_patent_skills_a.py::test_no_cell_says_absent_without_a_reviewed_scope
   - id: R26
     ask: "One next action per candidate with tradeoffs"
     packages: [WP19]
@@ -136,7 +169,9 @@ asks:
   - id: R27
     ask: "Use research by id and version"
     packages: [WP19, WP10]
-    tests: []
+    tests:
+      - test: backend/tests/unit/test_evidence.py::test_changed_content_makes_next_version_unchanged_returns_same
+        partial: true  # WP10 store side only
   - id: R28
     ask: "Ask and save the selection"
     packages: [WP19]
@@ -154,7 +189,9 @@ asks:
   - id: R31
     ask: "Versioned counsel packet"
     packages: [WP19, WP10]
-    tests: []
+    tests:
+      - test: backend/tests/unit/test_evidence.py::test_changed_content_makes_next_version_unchanged_returns_same
+        partial: true  # WP10 store side only
   - id: R32
     ask: "Separate approval before handoff"
     packages: [WP14, WP19]
@@ -170,7 +207,9 @@ asks:
   - id: R35
     ask: "Tool results drive the next step"
     packages: [WP12, WP22]
-    tests: []
+    tests:
+      - test: backend/tests/unit/test_fake_rules.py::test_one_item_does_not_spawn_and_skills_run_in_order
+        partial: true  # fake next_action rule reads facts; the loop that feeds it is WP12
   - id: R36
     ask: "Pause and resume"
     packages: [WP12, WP02]
@@ -180,7 +219,9 @@ asks:
   - id: R37
     ask: "Changed inputs mark work stale and recheck"
     packages: [WP21, WP23]
-    tests: []
+    tests:
+      - test: frontend/components/tracker/__tests__/tracker.test.ts::stale and blocked marks appear within a second of the event
+        partial: true  # tracker marks only; change tracker is WP21
   - id: R38
     ask: "Partial results when evidence is thin"
     packages: [WP12, WP20]
@@ -191,6 +232,8 @@ asks:
     tests:
       - test: backend/tests/unit/test_model_switch.py::test_replay_with_changed_input_fails_loudly
         partial: true  # replay and framework; fake rules in WP22
+      - test: backend/tests/unit/test_fake_rules.py::test_thin_path_runs_offline_on_the_fake_rules
+        partial: true  # the thin path runs on these rules offline; the full demo is WP12 and WP24
   - id: R40
     ask: "Call limits, timeouts, bounded retries"
     packages: [WP04]
@@ -238,7 +281,9 @@ asks:
   - id: R49
     ask: "Every run inspectable"
     packages: [WP23]
-    tests: []
+    tests:
+      - test: frontend/components/tracker/__tests__/tracker.test.ts::activity shows running skill and code, SDK calls, sub-agent lanes and the model mode
+        partial: true  # tracker panel; page wiring pending
   - id: R50
     ask: "Repo, README, fixtures, demo, limitations"
     packages: [WP25, WP00]
@@ -272,7 +317,9 @@ asks:
   - id: R55
     ask: "Routing eval against Opus labels (ours)"
     packages: [WP13]
-    tests: []
+    tests:
+      - test: backend/tests/unit/test_wp13_router.py::test_the_eval_runs_offline_from_recorded_labels
+        partial: true  # labels.json is hand-written until `python -m evals.routing.label` records real Opus labels (needs a key)
   - id: R56
     ask: "Sign-up and login (ours)"
     packages: [WP01]
@@ -284,6 +331,8 @@ asks:
     tests:
       - test: backend/tests/unit/test_agui.py::test_history_returns_same_steps_as_stream
         partial: true  # history and stream only; tracker UI is WP23
+      - test: frontend/components/tracker/__tests__/tracker.test.ts::a run's tracker after reload matches the one seen live
+        partial: true  # tracker components and model; page wiring comes with the integrator
   - id: R58
     ask: "Code mode by default (ours)"
     packages: [WP05, WP06]
