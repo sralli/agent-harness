@@ -13,6 +13,17 @@ from harness.domain.results import Limits
 from harness.domain.tools import CATALOG
 
 
+class LimitsFile(BaseModel):
+    """The limits block of agent.yaml. Every field is required: no silent defaults."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    cpu_seconds: int
+    memory_mb: int
+    wall_seconds: float
+    max_sdk_calls: int
+
+
 class AgentFile(BaseModel):
     """Shape of agent.yaml. Unknown keys are rejected so typos fail loudly."""
 
@@ -23,7 +34,7 @@ class AgentFile(BaseModel):
     phases: list[PhaseSpec]
     tools: list[str]
     skills: list[str]
-    limits: Limits  # required: a silent default would hide a missing budget
+    limits: LimitsFile
 
 
 class YamlAgentRegistry:
@@ -80,5 +91,5 @@ class YamlAgentRegistry:
             phases=raw.phases,
             tools=raw.tools,
             skills=raw.skills,
-            limits=raw.limits,
+            limits=Limits(**raw.limits.model_dump()),
         )

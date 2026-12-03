@@ -63,8 +63,10 @@ class PluginSkills:
         meta, body = split_front_matter(path)
         nested = meta.get("metadata")
         if "version" not in meta and isinstance(nested, dict):
-            meta = {**meta, "version": cast(dict[str, object], nested).get("version")}
-        if "version" in meta:
+            inner = cast(dict[str, object], nested).get("version")
+            if inner is not None:
+                meta = {**meta, "version": inner}
+        if meta.get("version") is not None:
             meta = {**meta, "version": str(meta["version"])}
         try:
             front = SkillFront.model_validate(meta)

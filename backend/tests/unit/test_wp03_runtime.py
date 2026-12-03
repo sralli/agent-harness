@@ -31,6 +31,7 @@ from harness.core.thin_path import ThinPath
 from harness.domain.errors import ManifestInvalid, NotFound, PermissionDenied
 from harness.domain.types import CodeRunStatus, StepStatus, ToolOutcome
 
+LIMITS = "limits: {cpu_seconds: 5, memory_mb: 256, wall_seconds: 10, max_sdk_calls: 5}\n"
 REPO = Path(__file__).resolve().parents[3]
 
 
@@ -127,10 +128,20 @@ def test_agent_tool_the_catalog_does_not_grant_is_rejected_at_load(tmp_path: Pat
         YamlAgentRegistry(agents, skills)
 
 
-def test_missing_limits_fail_loudly(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    "limits",
+    [
+        "",
+        "limits: {}\n",
+        "limits: {cpu_seconds: 5}\n",
+    ],
+)
+def test_missing_limits_fail_loudly(limits: str, tmp_path: Path) -> None:
     d = tmp_path / "agents" / "a"
     d.mkdir(parents=True)
-    (d / "agent.yaml").write_text("name: a\ndescription: d\ntools: []\nskills: []\nphases: []\n")
+    (d / "agent.yaml").write_text(
+        "name: a\ndescription: d\ntools: []\nskills: []\nphases: []\n" + limits
+    )
     (d / "SKILL.md").write_text("x")
     with pytest.raises(ManifestInvalid):
         YamlAgentRegistry(tmp_path / "agents", tmp_path / "skills")
@@ -242,10 +253,10 @@ def test_unknown_skill_for_agent_is_denied_and_unknown_agent_not_found(tmp_path:
     "yaml_text",
     [
         "name: a\n",  # missing fields
-        "name: a\ndescription: d\ntools: [no.such.tool]\nskills: []\nphases: []\nlimits: {}\n",
-        "name: a\ndescription: d\ntools: []\nskills: [ghost]\nphases: []\nlimits: {}\n",
-        "name: other\ndescription: d\ntools: []\nskills: []\nphases: []\nlimits: {}\n",  # noqa: E501
-        "name: a\ndescription: d\ntools: []\nskills: []\nphases: []\nlimits: {}\nsurprise: 1\n",
+        "name: a\ndescription: d\ntools: [no.such.tool]\nskills: []\nphases: []\n" + LIMITS,
+        "name: a\ndescription: d\ntools: []\nskills: [ghost]\nphases: []\n" + LIMITS,
+        "name: other\ndescription: d\ntools: []\nskills: []\nphases: []\n" + LIMITS,
+        "name: a\ndescription: d\ntools: []\nskills: []\nphases: []\n" + LIMITS + "surprise: 1\n",
         ": : not yaml [",
     ],
 )
@@ -261,6 +272,8 @@ def test_bad_agent_manifest_fails_loudly(tmp_path: Path, yaml_text: str) -> None
     "front",
     [
         "name: s\ndescription: d\ntools: []",  # no version
+        "name: s\ndescription: d\nmetadata: {author: x}\ntools: []",  # metadata, no version
+        "name: s\ndescription: d\nversion:\ntools: []",  # empty version
         "name: wrong\ndescription: d\nversion: '1'\ntools: []",  # name != folder
         "name: s\nversion: '1'\ntools: []",  # no description
         "name: s\ndescription: d\nversion: '1'\ntools: [no.such.tool]",
