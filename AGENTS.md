@@ -43,3 +43,6 @@ Rules for every agent (builder, reviewer, integrator) working in this repo. Read
 Every session uses the same GitHub account, so GitHub approvals are impossible. Reviewers post their verdict as a PR comment whose first line is exactly one of: `SPEC APPROVED`, `CODE APPROVED`, `SPEC CHANGES REQUESTED`, `CODE CHANGES REQUESTED`, followed by the numbered list. A verdict applies to the commit that was the PR head when it was posted; a new push needs a new verdict.
 
 See `docs/team/process.md`. Short version: merge only when spec review and code review pass, `make check` passes on a branch rebased on main, and you hold the merge lock. If anything breaks, do not merge and do not revert: label the PR `needs-owner`, write what broke and the options, and wait.
+
+## Shared-file conflicts on merge (owner rule, 3 Dec, D29)
+An `docs/asks.yaml` rebase conflict where both sides only added entries is resolved by keeping both; verdicts carry over and `make check` must pass. Every other shared-file conflict holds for the owner (merge-with-lock skill).
