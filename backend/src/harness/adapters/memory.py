@@ -64,6 +64,9 @@ class MemoryRunStore:
     async def list_for_thread(self, user_id: UUID, thread_id: str) -> list[RunRecord]:
         return [r for r in self._rows.values() if r.user_id == user_id and r.thread_id == thread_id]
 
+    async def list_all(self) -> list[RunRecord]:
+        return list(self._rows.values())
+
     async def list_unfinished(self) -> list[RunRecord]:
         return [
             r for r in self._rows.values() if r.status in (RunStatus.RUNNING, RunStatus.CRASHED)

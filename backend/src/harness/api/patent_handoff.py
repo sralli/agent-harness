@@ -111,6 +111,7 @@ class PatentHandoff:
             user_id, thread_id, run_id, "prepare", "fill", "fill-disclosure-forms", sel
         )
         forms = {f["candidate"]: f["form_ids"] for f in filled["forms"]}
+        await self._list_forms(user_id, run_id, forms)
         await self._step(
             user_id, thread_id, run_id, "prepare", "validate", "validate-fields", {"forms": forms}
         )
@@ -136,6 +137,18 @@ class PatentHandoff:
             record = await self._approvals.request_send(ctx, RECIPIENT, packet, inputs)
             ids.append(record.approval_id)
         return Handoff(ids, notes)
+
+    async def _list_forms(self, user_id: UUID, run_id: str, forms: dict[str, list[str]]) -> None:
+        """The forms are saved by a tool, not by the step's own code, so the fill step does not
+        list them; add them as outputs so the tracker (and a change) can see them."""
+        rows = await self._steps.list_for_run(user_id, run_id)
+        fill = next((s for s in reversed(rows) if s.step_id == f"{run_id}-fill"), None)
+        if fill is None:
+            return
+        refs = [VersionRef(id=i, version=1) for ids in forms.values() for i in ids]
+        await self._steps.append(
+            fill.model_copy(update={"outputs": [*fill.outputs, *refs], "seq": None})
+        )
 
     async def _step(
         self,

@@ -19,6 +19,7 @@ from harness.api.agui.seams import (
     TextReply,
 )
 from harness.api.approval_flow import ApprovalFlow, BadAnswer
+from harness.api.change_command import ChangeCommand
 from harness.api.chat_cards import question_card
 from harness.api.chat_tables import competitor_table
 from harness.api.patent_handoff import AGENT, SELECT_GATE, PatentHandoff
@@ -51,7 +52,9 @@ class ChatGraph:
         artifacts: ArtifactStore,
         runs: RunStore,
         ids: IdFactory,
+        changes: ChangeCommand,
     ) -> None:
+        self._changes = changes
         self._loop = loop
         self._handoff = handoff
         self._approvals = approvals
@@ -70,6 +73,9 @@ class ChatGraph:
     async def start(
         self, user_id: UUID, thread_id: str, run_id: str, message: str
     ) -> AsyncIterator[GraphSignal]:
+        if self._changes.matches(message):
+            yield self._say(await self._changes.apply(user_id, thread_id, run_id))
+            return
         result = await self._loop.start(user_id, thread_id, run_id, message)
         async for signal in self._after_loop(user_id, thread_id, run_id, result):
             yield signal
@@ -78,6 +84,14 @@ class ChatGraph:
         self, user_id: UUID, pending: PendingInterrupt, answer: JsonValue
     ) -> AsyncIterator[GraphSignal]:
         thread_id = await self._thread_of(user_id, pending)
+        if isinstance(answer, str) and self._changes.matches(answer):
+            # The command does not answer the open card; the card is shown again unless the
+            # change cancelled it.
+            yield self._say(await self._changes.apply(user_id, thread_id, pending.run_id))
+            still = await self.pending_interrupt(user_id, thread_id)
+            if still is not None:
+                yield AskInterrupt(interrupt=still)
+            return
         if pending.reason == "approval":
             async for signal in self._approvals.decide(user_id, pending, answer):
                 yield signal

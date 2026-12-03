@@ -38,6 +38,10 @@ class RunStore(Protocol):
 
     async def list_for_thread(self, user_id: UUID, thread_id: str) -> list[RunRecord]: ...
 
+    async def list_all(self) -> list[RunRecord]:
+        """System-wide, for the change tracker only: every run of every user."""
+        ...
+
     async def list_unfinished(self) -> list[RunRecord]:
         """System-wide, for boot recovery only: runs in RUNNING (they crashed) or CRASHED."""
         ...

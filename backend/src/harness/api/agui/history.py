@@ -42,12 +42,38 @@ class RunHistoryReader:
     """Reads one run's history from ports. Every read takes `user_id`."""
 
     def __init__(
-        self, steps: StepStore, tool_calls: ToolCallLog, artifacts: ArtifactStore, runs: RunStore
+        self,
+        steps: StepStore,
+        tool_calls: ToolCallLog,
+        artifacts: ArtifactStore,
+        runs: RunStore,
+        mode: str | Unknown = MODE_UNKNOWN,
     ) -> None:
+        self._mode = mode
         self._steps = steps
         self._runs = runs
         self._tool_calls = tool_calls
         self._artifacts = artifacts
+
+    async def read_thread(self, user_id: UUID, run_ids: list[str], as_run: str) -> RunHistory:
+        """One view over several runs, read only: no record is copied. Used for the run that
+        carries a change command, so the tracker shows the thread's work as the change left it."""
+        parts = [await self.read(user_id, r) for r in run_ids]
+        seen: set[tuple[str, int]] = set()
+        artifacts: list[ArtifactView] = []
+        for part in parts:
+            for a in part.artifacts:
+                if (a.artifact_id, a.version) not in seen:
+                    seen.add((a.artifact_id, a.version))
+                    artifacts.append(a)
+        return RunHistory(
+            run_id=as_run,
+            steps={k: v for p in parts for k, v in p.steps.items()},
+            tool_calls=[c for p in parts for c in p.tool_calls],
+            artifacts=artifacts,
+            mode=self._mode,
+            execution_mode=parts[0].execution_mode if parts else EXECUTION_MODE_UNKNOWN,
+        )
 
     async def read(self, user_id: UUID, run_id: str) -> RunHistory:
         rows = await self._steps.list_for_run(user_id, run_id)
@@ -78,6 +104,6 @@ class RunHistoryReader:
             steps={s.step_id: step_view(s) for s in rows},
             tool_calls=[ToolCallView(call_key=c.call_key, tool=c.tool) for c in calls],
             artifacts=artifacts,
-            mode=MODE_UNKNOWN,
+            mode=self._mode,
             execution_mode=run.mode.value if run is not None else EXECUTION_MODE_UNKNOWN,
         )

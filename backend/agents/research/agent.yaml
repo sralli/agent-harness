@@ -36,4 +36,4 @@ limits:
   cpu_seconds: 20
   memory_mb: 512
   wall_seconds: 30
-  max_sdk_calls: 60
+  max_sdk_calls: 200

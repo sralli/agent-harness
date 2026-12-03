@@ -1,6 +1,6 @@
 // Playwright driver for scripts/screenshots.py. Usage: node screenshots.mjs <phase> <outdir> <state.json>
 // phase "run":    login, Research chat, Patent chat, approval card; saves the browser state.
-// phase "change": reload the saved session after the change files and shoot the stale view.
+// phase "change": reload the saved session, type the change command, shoot the stale view.
 import { createRequire } from "node:module";
 import fs from "node:fs";
 const require = createRequire(import.meta.url);
@@ -53,6 +53,10 @@ try {
     await ctx.storageState({ path: stateFile });
   } else {
     await page.goto(`${base}/chat`);
+    await page.waitForTimeout(3000);
+    await send("apply the change files"); // the app applies CH-1 and CH-2 and marks work stale
+    await page.waitForTimeout(3000);
+    await page.reload(); // the tracker reads the thread's work as the change left it
     await page.waitForTimeout(3000);
     await page.setViewportSize({ width: 1280, height: 2600 }); // show the whole tracker, not its scrolled top
     await page.waitForTimeout(500);
