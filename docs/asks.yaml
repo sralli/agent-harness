@@ -60,7 +60,9 @@ asks:
   - id: R12
     ask: "Agents define purpose, instructions, tools"
     packages: [WP03, WP17, WP19]
-    tests: []
+    tests:
+      - test: backend/tests/unit/test_wp03_runtime.py::test_scaffolded_third_agent_loads_and_runs_without_harness_changes
+        partial: true  # manifest loading only; the real agents come in WP17 and WP19
   - id: R13
     ask: "All fictional inputs included"
     packages: [WP07]
@@ -237,6 +239,8 @@ asks:
     tests:
       - test: backend/tests/unit/test_sdk_generator.py::test_agent_views_match_the_catalog
         partial: true  # tools plug-in: the SDK is generated from the catalog and viewed per agent; agents and model come with WP03/WP09
+      - test: backend/tests/unit/test_wp03_runtime.py::test_scaffolded_third_agent_loads_and_runs_without_harness_changes
+        partial: true  # agents plug in; tools (WP06) and model (WP09) later
   - id: R53
     ask: "AG-UI chat with generative cards (ours)"
     packages: [WP02, WP11]
@@ -270,4 +274,6 @@ asks:
   - id: R59
     ask: "Skills drive the work (ours)"
     packages: [WP03]
-    tests: []
+    tests:
+      - test: backend/tests/unit/test_wp03_runtime.py::test_every_step_that_ran_a_skill_stores_name_at_version
+        partial: true  # runtime only; the real skills come in WP16 to WP20
