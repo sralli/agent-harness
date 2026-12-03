@@ -31,7 +31,11 @@ asks:
   - id: R8
     ask: "Errors, timeouts, execution limits"
     packages: [WP04, WP05, WP12]
-    tests: []
+    tests:
+      - test: backend/tests/unit/test_sandbox_contract.py::test_wall_clock_limit_gives_a_partial_result
+        partial: true  # sandbox limits only; tool timeouts are WP04, loop handling WP12
+      - test: backend/tests/unit/test_sandbox_contract.py::test_sdk_call_limit_gives_a_partial_result
+        partial: true  # sandbox limits only
   - id: R9
     ask: "Record what happened"
     packages: [WP04, WP23]
@@ -173,7 +177,9 @@ asks:
   - id: R43
     ask: "Documents are data"
     packages: [WP05, WP24]
-    tests: []
+    tests:
+      - test: backend/tests/unit/test_sandbox_contract.py::test_forbidden_code_is_rejected_before_running
+        partial: true  # code cannot import network or process modules; fetched-text handling is WP24
   - id: R44
     ask: "Exact action; reject does nothing; edits re-approved"
     packages: [WP14, WP11]
@@ -233,7 +239,9 @@ asks:
   - id: R58
     ask: "Code mode by default (ours)"
     packages: [WP05, WP06]
-    tests: []
+    tests:
+      - test: backend/tests/unit/test_sandbox_contract.py::test_sdk_call_runs_through_the_door_with_the_step_id
+        partial: true  # sandbox and bridge only; SDK generation is WP06
   - id: R59
     ask: "Skills drive the work (ours)"
     packages: [WP03]

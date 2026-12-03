@@ -1,0 +1,182 @@
+"""One SandboxPort contract suite, run against both adapters.
+
+The subprocess adapter runs everywhere. The Docker adapter runs only where a daemon exists (the
+`docker` marker); the owner runs it on a machine with Docker before merge.
+"""
+
+from __future__ import annotations
+
+from collections.abc import AsyncIterator
+from pathlib import Path
+
+import pytest
+from tests.support import ALICE, make_ctx
+
+from harness.adapters.memory import (
+    MemoryArtifactStore,
+    MemoryCodeRunStore,
+    MemoryEventSink,
+    MemoryToolCallLog,
+    SystemClock,
+)
+from harness.adapters.sandbox import DockerSandbox, RecordingSandbox, SubprocessSandbox, build_image
+from harness.adapters.stub_gateway import StubGateway
+from harness.domain.results import Limits
+from harness.domain.types import CodeRunStatus, ToolOutcome
+from harness.ports import SandboxPort
+
+ROOT = Path(__file__).resolve().parents[3]
+SDK = ["harness_sdk"]
+SAVE = ("artifacts.save",)
+CTX = make_ctx()
+SAVE_CODE = (
+    "from harness_sdk import artifacts, finish\n"
+    "r = artifacts.save('k', 'c')\nfinish(r['artifact_id'])"
+)
+
+
+class Rig:
+    def __init__(self, sandbox: SandboxPort, log: MemoryToolCallLog) -> None:
+        self.sandbox = sandbox
+        self.log = log
+
+
+@pytest.fixture(scope="session")
+async def docker_image() -> str:
+    await build_image(ROOT / "backend" / "harness_sdk", ROOT / "docker" / "sandbox" / "Dockerfile")
+    return "harness-sandbox:latest"
+
+
+@pytest.fixture(
+    params=["subprocess", pytest.param("docker", marks=pytest.mark.docker)],
+)
+async def rig(request: pytest.FixtureRequest) -> AsyncIterator[Rig]:
+    log = MemoryToolCallLog()
+    gateway = StubGateway(MemoryArtifactStore(), log, SystemClock(), MemoryEventSink())
+    sandbox: SandboxPort
+    if request.param == "docker":
+        image: str = await request.getfixturevalue("docker_image")
+        sandbox = DockerSandbox(gateway, image)
+    else:
+        sandbox = SubprocessSandbox(gateway)
+    yield Rig(sandbox, log)
+    await sandbox.close_run(CTX.run_id)
+
+
+@pytest.mark.parametrize(
+    "code",
+    [
+        "import socket",
+        "import urllib.request\nurllib.request.urlopen('http://example.com')",
+        "import subprocess",
+        "import threading",
+        "import asyncio",
+        "import os",
+        "from os import path",
+        "exec('1')",
+        "open('/etc/passwd')",
+        "__import__('os')",
+        "async def f():\n    pass",
+        "def (",
+    ],
+)
+async def test_forbidden_code_is_rejected_before_running(rig: Rig, code: str) -> None:
+    out = await rig.sandbox.run(CTX, code, SDK, Limits(), SAVE)
+    assert out.status is CodeRunStatus.REJECTED and out.calls == [] and out.error
+
+
+async def test_sdk_call_runs_through_the_door_with_the_step_id(rig: Rig) -> None:
+    out = await rig.sandbox.run(CTX, SAVE_CODE, SDK, Limits(), SAVE)
+    assert out.status is CodeRunStatus.OK and out.result
+    logged = await rig.log.list_for_run(ALICE, CTX.run_id)
+    assert [(r.tool, r.step_id, r.position, r.code_hash) for r in logged] == [
+        ("artifacts.save", CTX.step_id, 0, out.code_hash)
+    ]
+
+
+async def test_every_call_is_logged_in_order(rig: Rig) -> None:
+    code = "from harness_sdk import artifacts\nfor i in range(3):\n    artifacts.save('k', str(i))"
+    out = await rig.sandbox.run(CTX, code, SDK, Limits(), SAVE)
+    assert [c.position for c in out.calls] == [0, 1, 2]
+    logged = await rig.log.list_for_run(ALICE, CTX.run_id)
+    assert sorted(r.position or 0 for r in logged) == [0, 1, 2]
+    assert {r.step_id for r in logged} == {CTX.step_id}
+
+
+async def test_tool_outside_the_runs_tool_view_is_denied(rig: Rig) -> None:
+    code = "from harness_sdk import artifacts\nartifacts.save('k', 'c')"
+    out = await rig.sandbox.run(CTX, code, SDK, Limits(), ())
+    assert out.status is CodeRunStatus.FAILED
+    assert out.calls[0].result.outcome is ToolOutcome.DENIED
+
+
+async def test_read_only_step_cannot_write(rig: Rig) -> None:
+    code = "from harness_sdk import artifacts\nartifacts.save('k', 'c')"
+    out = await rig.sandbox.run(make_ctx(read_only=True), code, SDK, Limits(), SAVE)
+    assert out.calls[0].result.outcome is ToolOutcome.DENIED
+
+
+async def test_code_that_raises_fails_with_its_calls_kept(rig: Rig) -> None:
+    code = "from harness_sdk import artifacts\nartifacts.save('k', 'c')\nraise ValueError('x')"
+    out = await rig.sandbox.run(CTX, code, SDK, Limits(), SAVE)
+    assert (
+        out.status is CodeRunStatus.FAILED
+        and len(out.calls) == 1
+        and "ValueError" in str(out.error)
+    )
+
+
+async def test_wall_clock_limit_gives_a_partial_result(rig: Rig) -> None:
+    code = "from harness_sdk import artifacts\nartifacts.save('k', 'c')\nwhile True:\n    pass"
+    out = await rig.sandbox.run(CTX, code, SDK, Limits(wall_seconds=3, cpu_seconds=30), SAVE)
+    assert out.status is CodeRunStatus.LIMIT_EXCEEDED
+    assert len(out.calls) == 1  # the call made before the limit is kept
+
+
+async def test_cpu_limit_gives_a_partial_result(rig: Rig) -> None:
+    code = "from harness_sdk import artifacts\nartifacts.save('k', 'c')\nwhile True:\n    pass"
+    out = await rig.sandbox.run(CTX, code, SDK, Limits(wall_seconds=20, cpu_seconds=1), SAVE)
+    assert out.status is CodeRunStatus.LIMIT_EXCEEDED and len(out.calls) == 1
+
+
+async def test_sdk_call_limit_gives_a_partial_result(rig: Rig) -> None:
+    code = "from harness_sdk import artifacts\nfor i in range(5):\n    artifacts.save('k', str(i))"
+    out = await rig.sandbox.run(CTX, code, SDK, Limits(max_sdk_calls=2), SAVE)
+    assert out.status is CodeRunStatus.LIMIT_EXCEEDED and len(out.calls) == 2
+
+
+async def test_memory_limit_gives_a_partial_result(rig: Rig) -> None:
+    code = "x = bytearray(2 * 1024 * 1024 * 1024)"
+    out = await rig.sandbox.run(CTX, code, SDK, Limits(memory_mb=128), SAVE)
+    assert out.status is CodeRunStatus.LIMIT_EXCEEDED
+
+
+async def test_skill_scripts_are_importable(rig: Rig, tmp_path: Path) -> None:
+    (tmp_path / "helper.py").write_text("def double(n):\n    return n * 2\n")
+    code = "from helper import double\nfrom harness_sdk import finish\nfinish(str(double(21)))"
+    out = await rig.sandbox.run(CTX, code, SDK, Limits(), (), tmp_path)
+    assert out.status is CodeRunStatus.OK and out.result == "42"
+
+
+async def test_skill_script_with_a_forbidden_import_is_rejected(rig: Rig, tmp_path: Path) -> None:
+    (tmp_path / "helper.py").write_text("import socket\n")
+    out = await rig.sandbox.run(CTX, "import helper", SDK, Limits(), (), tmp_path)
+    assert out.status is CodeRunStatus.REJECTED
+
+
+async def test_close_run_and_cleanup_are_safe_when_idle(rig: Rig) -> None:
+    await rig.sandbox.close_run("nothing")
+    assert await rig.sandbox.cleanup_orphans() >= 0
+
+
+async def test_runs_are_saved_to_code_runs() -> None:
+    log, store = MemoryToolCallLog(), MemoryCodeRunStore()
+    gateway = StubGateway(MemoryArtifactStore(), log, SystemClock(), MemoryEventSink())
+    box = RecordingSandbox(SubprocessSandbox(gateway), store, SystemClock())
+    ok = await box.run(CTX, SAVE_CODE, SDK, Limits(), SAVE)
+    bad = await box.run(make_ctx(step_id="s2"), "import socket", SDK, Limits(), SAVE)
+    saved = await store.get(ALICE, CTX.step_id, ok.code_hash)
+    assert saved and saved.code == SAVE_CODE and saved.status is CodeRunStatus.OK
+    assert saved.result == ok.result and saved.calls[0]["tool"] == "artifacts.save"
+    rejected = await store.get(ALICE, "s2", bad.code_hash)
+    assert rejected and rejected.status is CodeRunStatus.REJECTED and rejected.error

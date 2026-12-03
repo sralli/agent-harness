@@ -1,0 +1,73 @@
+"""Static check run before any code runs (architecture section 6).
+
+Only `harness_sdk`, the skill's own scripts and an allow-listed standard library may be imported.
+No threads, subprocesses, sockets or async. Pure functions; no I/O.
+"""
+
+from __future__ import annotations
+
+import ast
+from pathlib import Path
+
+from harness.domain.errors import SandboxViolation
+
+ALLOWED_STDLIB = frozenset(
+    {"json", "math", "re", "datetime", "hashlib", "collections", "typing", "dataclasses"}
+    | {"itertools", "functools", "textwrap", "decimal", "statistics"}
+)
+BANNED_CALLS = frozenset({"eval", "exec", "compile", "open", "__import__", "input", "breakpoint"})
+
+
+def check_code(
+    code: str, allowed_modules: list[str], extra_modules: frozenset[str] = frozenset()
+) -> None:
+    """Raise SandboxViolation unless `code` only uses allowed imports and calls.
+
+    `allowed_modules` are the SDK modules; `extra_modules` are the skill's own script modules.
+    A syntax error is a violation too: code that cannot be parsed cannot be vetted.
+    """
+    try:
+        tree = ast.parse(code)
+    except SyntaxError as exc:
+        raise SandboxViolation(f"syntax error: {exc.msg}") from exc
+    allowed = [*allowed_modules, *extra_modules, *ALLOWED_STDLIB]
+    for node in ast.walk(tree):
+        if isinstance(node, ast.AsyncFunctionDef | ast.Await | ast.AsyncFor | ast.AsyncWith):
+            raise SandboxViolation("async code is not allowed")
+        for name in _imported(node):
+            if not any(name == m or name.startswith(m + ".") for m in allowed):
+                raise SandboxViolation(f"import not allowed: {name}")
+        if (
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Name)
+            and node.func.id in BANNED_CALLS
+        ):
+            raise SandboxViolation(f"call not allowed: {node.func.id}")
+
+
+def script_modules(scripts_dir: Path | None) -> frozenset[str]:
+    """Top-level module names a skill's scripts folder provides."""
+    if scripts_dir is None:
+        return frozenset()
+    return frozenset(
+        p.stem if p.is_file() else p.name
+        for p in scripts_dir.iterdir()
+        if (p.suffix == ".py" and p.is_file()) or (p.is_dir() and not p.name.startswith("."))
+    )
+
+
+def check_scripts(scripts_dir: Path | None, allowed_modules: list[str]) -> None:
+    """Skill scripts run in the sandbox too, so they pass the same check."""
+    if scripts_dir is None:
+        return
+    own = script_modules(scripts_dir)
+    for path in sorted(scripts_dir.rglob("*.py")):
+        check_code(path.read_text(), allowed_modules, own)
+
+
+def _imported(node: ast.AST) -> list[str]:
+    if isinstance(node, ast.Import):
+        return [a.name for a in node.names]
+    if isinstance(node, ast.ImportFrom):
+        return [node.module or ""] if node.level == 0 else [""]  # relative import: unvetted
+    return []
