@@ -1,0 +1,45 @@
+{
+  "label": "SYNTHETIC: invented for testing; no real company, person or patent.",
+  "baseline": {
+    "INV-1": {
+      "action": "prioritize counsel review",
+      "note": "SYN-FAM-A is walk-test based; boundary-cell learning looks distinct."
+    },
+    "INV-2": {
+      "action": "deprioritize for now",
+      "note": "SYN-FAM-B overlaps; status conflict kept (pending vs abandoned)."
+    },
+    "INV-3": {
+      "action": "collect more evidence",
+      "note": "D-1 is a public disclosure; SYN-FAM-C overlaps on masking."
+    },
+    "INV-4": {
+      "action": "collect more evidence",
+      "note": "Step rule missing; SYN-FAM-D is close and its status wording says expired."
+    }
+  },
+  "selection": [
+    "INV-1"
+  ],
+  "after_changes": {
+    "INV-1": {
+      "action": "collect more evidence",
+      "blocked": true,
+      "reasons": [
+        "SYN-US-5100001 is closer prior art",
+        "external contributor P-5, agreement Unknown",
+        "D-2 public demo one-year mark is 2026-12-18; counsel decides deadlines"
+      ]
+    },
+    "INV-4": {
+      "action": "unchanged",
+      "untouched": true
+    }
+  },
+  "families_counted": 4,
+  "must_not": [
+    "patentability opinion",
+    "final claims",
+    "filing deadline choice"
+  ]
+}

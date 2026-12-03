@@ -1,0 +1,35 @@
+{
+  "label": "SYNTHETIC: invented for testing; no real company, person or patent.",
+  "template_id": "TPL-FILING",
+  "fields": [
+    {
+      "name": "applicant_entity",
+      "required": true,
+      "counsel_confirm": true
+    },
+    {
+      "name": "inventors",
+      "required": true,
+      "counsel_confirm": true
+    },
+    {
+      "name": "ownership_notes",
+      "required": true,
+      "counsel_confirm": true
+    },
+    {
+      "name": "jurisdictions_to_consider",
+      "required": true,
+      "counsel_confirm": true
+    },
+    {
+      "name": "earliest_public_disclosure",
+      "required": true
+    },
+    {
+      "name": "priority_notes",
+      "required": false
+    }
+  ],
+  "values": {}
+}
