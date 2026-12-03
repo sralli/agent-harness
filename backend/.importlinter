@@ -57,4 +57,3 @@ type = forbidden
 source_modules = harness_sdk
 forbidden_modules =
     harness
-    pydantic

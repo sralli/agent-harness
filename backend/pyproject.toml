@@ -3,7 +3,18 @@ name = "harness"
 version = "0.1.0"
 description = "Pluggable agent harness: spine"
 requires-python = ">=3.12,<3.13"
-dependencies = ["pydantic>=2.9", "psycopg[binary]>=3.2", "pyyaml>=6.0"]
+dependencies = [
+    "pydantic==2.14.4",
+    "psycopg[binary]==3.3.9",
+    "pyyaml==6.0.4",
+    "langgraph==1.2.25",
+    "langgraph-checkpoint-postgres==3.2.1",
+    "ag-ui-langgraph==0.1.0",
+    "fastapi==0.165.0",
+    "fastapi-users[sqlalchemy]==15.0.5",
+    "langchain-anthropic==1.7.13",
+    "asyncpg==0.32.0",
+]
 
 [dependency-groups]
 dev = [
