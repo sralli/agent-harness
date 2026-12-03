@@ -5,9 +5,11 @@ import socket
 from pathlib import Path
 
 import pytest
+from evals.routing.label import label_all
 from evals.routing.run import (
     EvalError,
     EvalPrompt,
+    LabelFile,
     format_report,
     load_labels,
     load_prompts,
@@ -129,3 +131,11 @@ async def test_the_eval_refuses_unlabeled_prompts_and_empty_input() -> None:
         await run_eval(FakeModel(), [], labels)
     with pytest.raises(EvalError):
         await run_eval(FakeModel(), [EvalPrompt(id="zz", prompt="hi")], labels)
+
+
+async def test_labelling_writes_one_label_per_prompt(tmp_path: Path) -> None:
+    path = tmp_path / "labels.json"
+    labels = await label_all(FakeModel(), path)
+    written = LabelFile.model_validate_json(path.read_text())
+    assert written.labels == labels
+    assert set(labels) == {p.id for p in load_prompts()}

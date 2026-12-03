@@ -6,44 +6,33 @@ Run once: `cd backend && PYTHONPATH=src:. uv run python -m evals.routing.label`
 from __future__ import annotations
 
 import asyncio
-import json
 import os
 from datetime import UTC, datetime
-
-from pydantic import BaseModel
+from pathlib import Path
 
 from evals.routing.run import HERE, LabelFile, load_prompts, route_all
-from harness.adapters.models.claude import anthropic_client_factory
-from harness.domain.context import StepContext
-from harness.domain.results import ModelInputs
-from harness.domain.types import Purpose
+from harness.adapters.models.claude import ClaudeModel, anthropic_client_factory
+from harness.ports import ModelPort
 
 OPUS = "claude-opus-5-5"
 
 
-class OpusModel:
-    """A ModelPort that sends every call to Opus."""
+async def label_all(model: ModelPort, path: Path = HERE / "labels.json") -> dict[str, str]:
+    """Route every prompt with `model` and write the answers as labels.
 
-    def __init__(self) -> None:
-        self._factory = anthropic_client_factory(os.environ)
-
-    async def decide[T: BaseModel](
-        self, purpose: Purpose, inputs: ModelInputs, schema: type[T], ctx: StepContext
-    ) -> T:
-        messages = [
-            ("system", inputs.instructions),
-            ("human", json.dumps(inputs.facts, sort_keys=True)),
-        ]
-        result = await self._factory(OPUS).with_structured_output(schema).ainvoke(messages)
-        if isinstance(result, BaseModel):
-            return schema.model_validate(result.model_dump())
-        return schema.model_validate(result)
+    Answers go through `Router`, so an unknown agent name or empty question from the model is
+    stored as `clarify`, the router's fallback, not as the raw answer.
+    """
+    labels = await route_all(model, load_prompts())
+    out = LabelFile(labeler="opus", recorded=datetime.now(UTC).date().isoformat(), labels=labels)
+    path.write_text(out.model_dump_json(indent=2) + "\n")
+    return labels
 
 
 def main() -> None:
-    labels = asyncio.run(route_all(OpusModel(), load_prompts()))
-    out = LabelFile(labeler="opus", recorded=datetime.now(UTC).date().isoformat(), labels=labels)
-    (HERE / "labels.json").write_text(out.model_dump_json(indent=2) + "\n")
+    base = anthropic_client_factory(os.environ)  # key from the environment only
+    model = ClaudeModel(factory=lambda _name: base(OPUS))  # Opus for every purpose
+    labels = asyncio.run(label_all(model))
     print(f"wrote {len(labels)} labels from {OPUS}")
 
 
