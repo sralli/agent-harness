@@ -3,7 +3,7 @@
 Edited only by the integrator, from PR state. Last checked 2026-12-03 12:50 UTC.
 
 - **Merged:** WP00, WP01, WP02, WP03, WP04, WP06, WP07, WP08, WP09, WP11 (10 of 12 in waves 0-1; WP02 and WP11 landed 12:30).
-- **In review:** wave 1: WP05 (#8, code approved, spec changes requested), WP10 (#7, changes requested). Wave 2 opened: WP13 (#20), WP16 (#19, code approved), WP18 (#21), WP23 (#18), all in their first review round. INT #14, #15, #16, #22 await code review.
+- **In review:** wave 1: WP05 (#8, code approved, spec changes requested), WP10 (#7, changes requested). Wave 2 opened: WP13 (#20), WP16 (#19, code approved), WP18 (#21), WP23 (#18), all in their first review round. INT #14, #15, #16, #22, #23 await code review.
 - **Blocked:** WP20 (#17, draft, `needs-owner`) waits on INT #22 (FakeModel `preferred_skill`); no owner action needed. WP05 needs the owner's Docker run (D28). WP10's builder has not pushed since 11:12; it gates WP12, WP14, WP17, WP19, WP21.
 
 **Wave 2 ready to start (all dependencies merged): WP13, WP16, WP18, WP20, WP23.** Everything else waits on WP10 and/or WP05.
@@ -47,7 +47,7 @@ Edited only by the integrator, from PR state. Last checked 2026-12-03 12:50 UTC.
 | WP20 #17 | `partial: true` entries in `docs/asks.yaml` for R33, R38, R48 | Builder adds them (AGENTS.md: builders edit asks.yaml for their own tests). |
 | WP13 #20 | `Makefile` target `eval-routing` | after WP13 merges |
 | WP13 #20 | Optional `question` field on `RouteDecision` (replaces `"clarify"` sentinel) | after WP13 merges; domain change, small INT PR |
-| WP11 #12, WP23 #18 | `frontend/package.json` `test` script run by `make frontend-check` | WP11 merged: INT PR now |
+| WP11 #12, WP23 #18 | `frontend/package.json` `test` script run by `make frontend-check` | [INT PR #23](https://github.com/sralli/agent-harness/pull/23), awaiting code review |
 | WP23 #18 | Mount `<Tracker>` beside the chat page; `TrackerSource` adapter on `ChatController` events | after WP23 merges |
 | WP23 #18 | `GET /runs/{id}/history` also returns `tool_calls`, `artifacts`, `mode`, `recovery` | after WP23 merges; check against `docs/architecture.md` (history shape) — if it changes the contract, `needs-owner` |
 | WP16 #19, WP18 #21 | Skills take no arguments, so each re-runs its searches instead of taking the previous skill's artifact | Design question on the skill invocation contract (architecture): owner decides. Not started. |
