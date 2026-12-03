@@ -65,7 +65,7 @@ class MockClient:
     def __init__(self, model: str, seen: list[str], leak: str | None) -> None:
         self._model, self._seen, self._leak = model, seen, leak
 
-    def with_structured_output(self, schema: type[BaseModel]) -> MockStructured:
+    def with_structured_output(self, schema: type[BaseModel], *, method: str) -> MockStructured:
         self._seen.append(f"{self._model}:{schema.__name__}")
         return MockStructured(schema, self._leak)
 

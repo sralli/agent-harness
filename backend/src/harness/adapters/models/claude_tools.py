@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Iterable
-from typing import Any
+from typing import Any, cast
 
 from harness.domain.errors import NotFound
 from harness.domain.tools import CATALOG
@@ -26,6 +26,19 @@ def catalog_name(wire: str) -> str:
     return wire.replace(_SEP, ".")
 
 
+def _strict(node: object) -> object:
+    """Close every object schema (additionalProperties false, required present) for strict tools."""
+    if isinstance(node, dict):
+        out = {str(k): _strict(v) for k, v in cast(dict[object, object], node).items()}
+        if out.get("type") == "object" and "properties" in out:  # not a map (additionalProperties)
+            out["additionalProperties"] = False
+            out.setdefault("required", [])
+        return out
+    if isinstance(node, list):
+        return [_strict(v) for v in cast(list[object], node)]
+    return node
+
+
 def tool_definitions(names: Iterable[str]) -> list[ToolDef]:
     """One definition per named catalog tool (description, JSON schema from its input model),
     then `finish_skill`. Raises NotFound for a name the catalog does not have."""
@@ -38,12 +51,14 @@ def tool_definitions(names: Iterable[str]) -> list[ToolDef]:
             {
                 "name": wire_name(name),
                 "description": spec.description,
-                "input_schema": spec.input_model.model_json_schema(),
+                "strict": True,
+                "input_schema": _strict(spec.input_model.model_json_schema()),
             }
         )
     defs.append(
         {
             "name": FINISH,
+            "strict": True,
             "description": "End the step. Give the result text, or `error` if it cannot be done.",
             "input_schema": {
                 "type": "object",
