@@ -72,7 +72,8 @@ export async function signIn(base: string, f: FetchLike, email: string, password
     body: new URLSearchParams({ username: email, password }).toString(),
   });
   if (!res.ok) throw new HttpError(res.status, "Sign-in failed. Check your email and password.");
-  const body = (await res.json()) as { access_token: string };
+  const body = (await res.json()) as { access_token?: unknown };
+  if (typeof body.access_token !== "string" || body.access_token === "") throw new HttpError(res.status, "Sign-in failed. The server sent no token.");
   return body.access_token;
 }
 

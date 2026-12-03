@@ -1,4 +1,5 @@
-import type { SavedSession, SessionStore } from "./controller";
+import type { SessionStore } from "./controller";
+import { parseSession } from "./session";
 
 export const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "";
 const TOKEN_KEY = "harness.token";
@@ -10,7 +11,7 @@ export const setToken = (t: string): void => window.localStorage.setItem(TOKEN_K
 export const sessionStore: SessionStore = {
   load() {
     const raw = window.localStorage.getItem(SESSION_KEY);
-    return raw === null ? null : (JSON.parse(raw) as SavedSession);
+    return raw === null ? null : parseSession(raw);
   },
   save(v) {
     window.localStorage.setItem(SESSION_KEY, JSON.stringify(v));

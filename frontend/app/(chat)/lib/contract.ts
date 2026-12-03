@@ -61,6 +61,38 @@ export interface JsonSchemaObject {
   required?: string[];
 }
 
+const SCALARS = new Set(["string", "number", "integer", "boolean"]);
+
+/** Accept only an object schema whose properties we can draw; anything else is refused, not guessed. */
+export function parseSchema(v: unknown): JsonSchemaObject | null {
+  if (typeof v !== "object" || v === null) return null;
+  const s = v as { type?: unknown; properties?: unknown; required?: unknown };
+  if (s.type !== "object" || typeof s.properties !== "object" || s.properties === null) return null;
+  const required = s.required;
+  if (required !== undefined && !(Array.isArray(required) && required.every((r) => typeof r === "string"))) return null;
+  const properties: Record<string, JsonSchemaProperty> = {};
+  for (const [name, p] of Object.entries(s.properties)) {
+    if (typeof p !== "object" || p === null) return null;
+    const prop = p as { type?: unknown; title?: unknown; enum?: unknown };
+    if (typeof prop.type !== "string" || !SCALARS.has(prop.type)) return null;
+    if (prop.title !== undefined && typeof prop.title !== "string") return null;
+    if (prop.enum !== undefined && !(Array.isArray(prop.enum) && prop.enum.every((e) => typeof e === "string"))) return null;
+    properties[name] = { type: prop.type as JsonSchemaProperty["type"], title: prop.title as string | undefined, enum: prop.enum as string[] | undefined };
+  }
+  return { type: "object", properties, required: required as string[] | undefined };
+}
+
+/** A map whose every value is a string, or null (missing or mixed values are refused). */
+export function parseStringMap(v: unknown): Record<string, string> | null {
+  if (typeof v !== "object" || v === null || Array.isArray(v)) return null;
+  const out: Record<string, string> = {};
+  for (const [k, val] of Object.entries(v)) {
+    if (typeof val !== "string") return null;
+    out[k] = val;
+  }
+  return out;
+}
+
 /**
  * Turn a server interrupt into a card. Card fields are read from `metadata` (snake_case, as the
  * Python side writes them). Returns null when required fields are missing; the UI then shows an
@@ -70,16 +102,16 @@ export function toInterrupt(raw: RawInterrupt): Interrupt | null {
   const m = raw.metadata ?? {};
   const str = (k: string): string | null => (typeof m[k] === "string" ? (m[k] as string) : null);
   if (raw.reason === "question") {
-    const schema = m.response_schema;
-    if (typeof schema !== "object" || schema === null || raw.message == null) return null;
-    return { id: raw.id, type: "question", question: raw.message, responseSchema: schema as JsonSchemaObject };
+    const schema = parseSchema(m.response_schema);
+    if (schema === null || raw.message == null) return null;
+    return { id: raw.id, type: "question", question: raw.message, responseSchema: schema };
   }
   if (raw.reason === "approval") {
     const [approvalId, fingerprint, tool, recipient, packetId] = ["approval_id", "fingerprint", "tool", "recipient", "packet_id"].map(str);
     const version = m.packet_version;
-    const args = m.args;
-    if (!approvalId || !fingerprint || !tool || !recipient || !packetId || typeof version !== "number") return null;
-    return { id: raw.id, type: "approval", approvalId, fingerprint, tool, recipient, packetId, packetVersion: version, args: (args ?? {}) as Record<string, string> };
+    const args = parseStringMap(m.args);
+    if (args === null || !approvalId || !fingerprint || !tool || !recipient || !packetId || typeof version !== "number") return null;
+    return { id: raw.id, type: "approval", approvalId, fingerprint, tool, recipient, packetId, packetVersion: version, args };
   }
   return null;
 }

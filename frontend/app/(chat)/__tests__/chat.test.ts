@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { AgUiClient } from "../lib/client";
 import { ChatController, type SavedSession, type SessionStore } from "../lib/controller";
 import { ROUTES, toInterrupt, type ApprovalInterrupt, type QuestionInterrupt, type RawInterrupt } from "../lib/contract";
+import { parseSession } from "../lib/session";
 import { reduce, initialState } from "../lib/chatState";
 import { buildAnswer, fieldsFromSchema } from "../lib/resume";
 import { cellText } from "../../../components/cards/tables";
@@ -143,4 +144,45 @@ test("missing table values show as Unknown or Unverified, never blank", () => {
   assert.equal(cellText({ state: "unknown" }), "Unknown");
   assert.equal(cellText({ state: "unverified" }), "Unverified");
   assert.equal(cellText({ state: "known", text: "60 GHz" }), "60 GHz");
+});
+
+const withMeta = (m: Record<string, unknown>): RawInterrupt => ({ id: "q", reason: "question", message: "Q?", metadata: m });
+for (const [name, schema] of [
+  ["no properties", {}],
+  ["a non-object schema", { type: "string" }],
+  ["an anyOf property", { type: "object", properties: { a: { anyOf: [{ type: "string" }, { type: "null" }] } } }],
+  ["an array property", { type: "object", properties: { a: { type: "array" } } }],
+  ["a property without type", { type: "object", properties: { a: {} } }],
+  ["a non-string enum", { type: "object", properties: { a: { type: "string", enum: [1] } } }],
+  ["a non-string required list", { type: "object", properties: {}, required: [1] }],
+] as const) {
+  test(`toInterrupt refuses a response_schema with ${name}`, () => {
+    assert.equal(toInterrupt(withMeta({ response_schema: schema })), null);
+  });
+}
+
+test("toInterrupt refuses approval args that are missing or not all strings", () => {
+  const ok = rawApproval.metadata as Record<string, unknown>;
+  assert.ok(toInterrupt({ ...rawApproval, metadata: ok }));
+  const noArgs = Object.fromEntries(Object.entries(ok).filter(([k]) => k !== "args"));
+  assert.equal(toInterrupt({ ...rawApproval, metadata: noArgs }), null);
+  assert.equal(toInterrupt({ ...rawApproval, metadata: { ...ok, args: { n: 1 } } }), null);
+  assert.equal(toInterrupt({ ...rawApproval, metadata: { ...ok, args: { o: {} } } }), null);
+});
+
+test("an unreadable saved session becomes an error in state, not a silent empty chat", async () => {
+  const store: SessionStore = { load() { return parseSession("{not json"); }, save() {} };
+  const c = new ChatController(new AgUiClient("", async () => new Response("x"), () => null), store, () => "id");
+  await c.restore();
+  assert.match(c.snapshot.error ?? "", /unreadable/);
+});
+
+test("parseSession refuses an old-shape value", () => {
+  assert.throws(() => parseSession(JSON.stringify({ threadId: "t", runId: "r" })), /unreadable/);
+  assert.deepEqual(parseSession(JSON.stringify({ threadId: "t", runId: "r", pending: false })), { threadId: "t", runId: "r", pending: false });
+});
+
+test("sign-in refuses a 200 with no access_token", async () => {
+  const { signIn } = await import("../lib/client");
+  await assert.rejects(signIn("", async () => Response.json({}), "a@b.c", "pw"), /no token/);
 });

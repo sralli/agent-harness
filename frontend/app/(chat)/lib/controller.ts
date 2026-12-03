@@ -83,7 +83,13 @@ export class ChatController {
 
   /** After a reload: load saved steps first, then reconnect the stream (architecture section 10). */
   async restore(): Promise<void> {
-    const saved = this.store.load();
+    let saved: SavedSession | null;
+    try {
+      saved = this.store.load();
+    } catch (err) {
+      this.apply({ type: "RUN_ERROR", message: err instanceof Error ? err.message : "Saved session is unreadable." });
+      return;
+    }
     if (saved === null) return;
     this.state = { ...this.state, threadId: saved.threadId, runId: saved.runId };
     try {
