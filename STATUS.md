@@ -1,10 +1,10 @@
 # Status
 
-Edited only by the integrator, from PR state. Last checked 2026-12-03 13:42 UTC.
+Edited only by the integrator, from PR state. Last checked 2026-12-03 14:45 UTC.
 
-- **Merged:** wave 1: WP00-WP04, WP06-WP11 (11 of 12). Wave 2: WP13, WP16, WP17 (13:40), WP18, WP22, WP23.
-- **In review:** WP14 (#27, spec changes requested). INT #14, #15, #16, #23, #25 code approved; integrator merges them once the lock frees. INT #22 (orchestrator) code changes requested.
-- **Blocked:** WP05 (#8) paused for the owner's sandbox-scope ruling and Docker run (D28); gates WP12, WP15, WP21. WP20 (#17) waits on INT #22. Merge lock: `LOCK WP10` (13:17) never released although WP10 merged 13:17:56; WP17 then merged 13:40 with no `LOCK WP17` comment.
+- **Merged:** wave 1: WP00-WP04, WP06-WP11 (11 of 12). Wave 2: WP13, WP16, WP17 (13:40), WP18, WP22, WP23. INT #14, #15, #16, #23, #25 merged 14:35-14:39.
+- **In review:** WP14 (#27, spec changes requested). WP20 (#17) must rebase after INT #22.
+- **Blocked:** INT #22 held (needs-owner): rebase conflicts with #16 in `api/wiring.py`; merge lock stays on INT22. WP05 (#8) paused for the owner's sandbox-scope ruling (D28); gates WP12, WP15, WP21. WP20 (#17) waits on INT #22.
 
 **Wave 2 ready to start (all dependencies merged, not yet opened):** none. WP14 open (#27); WP19 follows WP14; WP12 waits only on WP05.
 
