@@ -11,6 +11,9 @@
       "INV-1"
     ],
     "contribution": "Proposed the stable-static-reflection test for boundary cells, in an email dated 2026-01-27.",
-    "agreement_on_file": "Unknown"
+    "agreement_on_file": {
+      "kind": "unknown",
+      "reason": "no agreement found in the records provided"
+    }
   }
 }
