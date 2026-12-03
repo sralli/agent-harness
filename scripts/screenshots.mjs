@@ -32,8 +32,10 @@ try {
     await page.getByRole("table", { name: "Competitors" }).waitFor({ timeout: 90000 });
     await page.getByText("done").first().waitFor({ timeout: 30000 });
     await page.waitForTimeout(1500);
-    await page.screenshot({ path: `${out}/02-research-competitor-table.png`, clip: { x: 0, y: 0, width: 640, height: 480 } });
-    await page.getByRole("heading", { name: "Steps" }).locator("xpath=..").screenshot({ path: `${out}/03-tracker-steps-and-outputs.png` });
+    await page.screenshot({ path: `${out}/02-research-competitor-table.png`, clip: { x: 0, y: 0, width: 1280, height: 640 } });
+    await page.setViewportSize({ width: 1280, height: 2600 }); // the tracker scrolls inside the viewport
+    await page.getByRole("complementary", { name: "Tracker" }).screenshot({ path: `${out}/03-tracker-steps-and-outputs.png` });
+    await page.setViewportSize({ width: 1280, height: 900 });
     await send("Review our patent disclosures: which inventions deserve counsel review?");
     await page.getByRole("form", { name: "Question" }).waitFor({ timeout: 120000 });
     await shot(page, "04-patent-selection-form");
@@ -52,6 +54,8 @@ try {
   } else {
     await page.goto(`${base}/chat`);
     await page.waitForTimeout(3000);
+    await page.setViewportSize({ width: 1280, height: 2600 }); // show the whole tracker, not its scrolled top
+    await page.waitForTimeout(500);
     await shot(page, "06-stale-and-blocked-after-change");
   }
 } catch (e) {
