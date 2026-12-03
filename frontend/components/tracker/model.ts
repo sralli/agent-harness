@@ -70,7 +70,7 @@ export function parseStep(v: unknown): StepView | null {
   const o = obj(v);
   if (typeof o.step_id !== "string" || typeof o.seq !== "number" || typeof o.status !== "string") return null;
   return {
-    step_id: o.step_id, seq: o.seq, status: o.status, phase: str(o.phase) ?? "", agent: str(o.agent) ?? "",
+    step_id: o.step_id, seq: o.seq, status: o.status, phase: str(o.phase) ?? "Unknown", agent: str(o.agent) ?? "Unknown",
     skill: str(o.skill), blocker: str(o.blocker), input_versions: refs(o.input_versions), outputs: refs(o.outputs),
     next_action: str(o.next_action), code_hash: str(o.code_hash), parent_step_id: str(o.parent_step_id), subtask_id: str(o.subtask_id),
   };
@@ -127,7 +127,7 @@ function custom(s: TrackerState, name: string, value: unknown): TrackerState {
     case "subagent.finished": {
       const id = str(p.subtask_id);
       if (id === null) return s;
-      const status = name === "subagent.started" ? "running" : (str(p.status) ?? "done");
+      const status = name === "subagent.started" ? "running" : (str(p.status) ?? "Unknown");
       return { ...s, lanes: { ...s.lanes, [id]: { subtaskId: id, label: str(p.label) ?? s.lanes[id]?.label ?? id, status } } };
     }
     case "recovery.started":

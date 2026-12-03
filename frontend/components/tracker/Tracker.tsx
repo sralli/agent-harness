@@ -89,9 +89,5 @@ export function Tracker({ controller, runId }: { controller: TrackerController; 
     if (runId !== null) void controller.start(runId);
     return () => { off(); controller.stop(); };
   }, [controller, runId]);
-  return (
-    <>
-      <TrackerView state={state} onClaim={(id) => controller.openClaim(id)} />
-    </>
-  );
+  return <TrackerView state={state} onClaim={(id) => controller.openClaim(id)} />;
 }

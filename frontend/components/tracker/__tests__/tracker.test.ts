@@ -150,3 +150,29 @@ test("malformed events are ignored, not guessed", () => {
   assert.deepEqual(s.staleRefs, {});
   assert.deepEqual(stepList(reduceTracker(s, delta({ step_id: 1 }))), []);
 });
+
+test("a start superseded or stopped before its history returns never subscribes", async () => {
+  const subscribed: string[] = [];
+  const open = new Set<string>();
+  const pending: Record<string, () => void> = {};
+  const src: TrackerSource = {
+    history: (run) => new Promise((resolve) => { pending[run] = () => resolve({ steps: {} }); }),
+    subscribe: (run) => { subscribed.push(run); open.add(run); return () => open.delete(run); },
+  };
+  const c = new TrackerController(src);
+  const first = c.start("r1");
+  c.stop();
+  const second = c.start("r2");
+  pending.r1(); pending.r2();
+  await Promise.all([first, second]);
+  assert.deepEqual(subscribed, ["r2"]);
+  c.stop();
+  assert.equal(open.size, 0);
+});
+
+test("missing phase, agent and sub-agent status show as Unknown, not a default", () => {
+  let s = reduceTracker(fromHistory({ steps: {} }), delta({ step_id: "z", seq: 1, status: "running" }));
+  assert.deepEqual([s.steps.z.phase, s.steps.z.agent], ["Unknown", "Unknown"]);
+  s = reduceTracker(s, { type: "CUSTOM", name: "subagent.finished", value: { subtask_id: "t1" } });
+  assert.equal(s.lanes.t1.status, "Unknown");
+});
