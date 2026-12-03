@@ -14,11 +14,16 @@ from tests.support import T0
 from harness.adapters.auth.ownership import PgThreadOwners
 from harness.adapters.auth.seed import seed
 from harness.adapters.auth.users import UserSessions
-from harness.adapters.memory import MemoryApprovalStore, MemoryArtifactStore, MemoryStepStore
+from harness.adapters.memory import (
+    MemoryApprovalStore,
+    MemoryArtifactStore,
+    MemoryRunStore,
+    MemoryStepStore,
+)
 from harness.adapters.postgres import Database
 from harness.api.auth_routes import Auth, not_found
-from harness.domain.records import ApprovalRecord, ArtifactRecord, StepRecord
-from harness.domain.types import StepStatus
+from harness.domain.records import ApprovalRecord, ArtifactRecord, RunRecord, StepRecord
+from harness.domain.types import RunStatus, StepStatus
 
 pytestmark = pytest.mark.db
 SECRET = uuid.uuid4().hex + uuid.uuid4().hex  # random per run; never a fixed value
@@ -31,6 +36,7 @@ class World:
         self.artifacts = MemoryArtifactStore()
         self.approvals = MemoryApprovalStore()
         self.steps = MemoryStepStore()
+        self.runs = MemoryRunStore()
 
     async def sign_up(self, name: str) -> tuple[uuid.UUID, dict[str, str]]:
         email, password = f"{name}-{uuid.uuid4().hex[:6]}@example.com", "pw-" + uuid.uuid4().hex
@@ -117,6 +123,17 @@ async def _seed_for(w: World, user: uuid.UUID, thread: str) -> None:
             created_at=T0,
         )
     )
+    await w.runs.put(
+        RunRecord(
+            run_id="r",
+            thread_id=thread,
+            user_id=user,
+            agent="research",
+            status=RunStatus.DONE,
+            created_at=T0,
+            updated_at=T0,
+        )
+    )
     await w.approvals.put(
         ApprovalRecord(
             approval_id="p1",
@@ -152,10 +169,18 @@ async def test_new_sign_up_sees_no_runs_artifacts_or_approvals(world: World) -> 
     a, _ = await world.sign_up("a")
     thread = world.new_thread()
     await _seed_for(world, a, thread)
-    _, h_new = await world.sign_up("fresh")
+    fresh, h_new = await world.sign_up("fresh")
+    assert fresh != a
+    # the data exists for A ...
+    assert await world.runs.list_for_thread(a, thread)
+    assert await world.artifacts.list_for_user(a)
+    assert await world.approvals.list_pending(a, None)
+    # ... and the new user's own lists are empty
+    assert await world.runs.list_for_thread(fresh, thread) == []
+    assert await world.artifacts.list_for_user(fresh) == []
+    assert await world.approvals.list_pending(fresh, None) == []
     for path in (f"/threads/{thread}/runs", "/artifacts/a1", "/approvals/p1", "/steps/s1"):
         assert (await world.client.get(path, headers=h_new)).status_code == 404
-    assert (await world.approvals.list_pending(uuid.uuid4(), None)) == []
 
 
 async def test_user_b_gets_404_for_user_a_thread_artifact_approval_and_step(world: World) -> None:
