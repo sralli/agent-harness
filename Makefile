@@ -1,0 +1,50 @@
+# make setup | check | test | test-fast | coverage | demo
+SHELL := /bin/bash
+UV := uv --project backend
+ADMIN_URL = $(shell scripts/ensure_postgres.sh)
+
+.PHONY: setup check test test-fast coverage demo lint types imports secrets frontend-check
+
+setup:
+	$(UV) sync
+	cd frontend && npm ci --no-audit --no-fund
+	@if [ -d .git ] && command -v pre-commit >/dev/null; then pre-commit install; fi
+
+check: lint types imports secrets frontend-check test
+
+lint:
+	$(UV) run ruff check backend scripts
+	$(UV) run ruff format --check backend scripts
+
+types:
+	cd backend && uv run pyright
+
+imports:
+	cd backend && PYTHONPATH=src:. uv run lint-imports
+
+secrets:
+	python3 scripts/secret_scan.py
+
+frontend-check:
+	cd frontend && npm run lint && npm run typecheck
+
+test:
+	HARNESS_DB_ADMIN_URL="$(ADMIN_URL)" $(UV) run pytest backend/tests -q
+
+test-fast:  # no Postgres needed: skips tests marked db
+	$(UV) run pytest backend/tests -q -m "not db"
+
+coverage:
+	@HARNESS_DB_ADMIN_URL="$(ADMIN_URL)" $(UV) run pytest backend/tests/asks -q \
+	  --junitxml=coverage-junit.xml -p no:cacheprovider >/dev/null || true
+	@$(UV) run python scripts/coverage_report.py coverage-junit.xml
+
+demo:
+	@export HARNESS_DATABASE_URL="$$(echo '$(ADMIN_URL)' | sed 's#/postgres$$#/harness_demo#')"; \
+	  psql "$(ADMIN_URL)" -qc "DROP DATABASE IF EXISTS harness_demo" -c "CREATE DATABASE harness_demo"; \
+	  cd backend && export PYTHONPATH=src:. && \
+	  uv run python -m harness.api.demo migrate && \
+	  echo "--- run 1: killed after the skill saved its artifact" && \
+	  (uv run python -m harness.api.demo run --crash-at after_work:run_skill; echo "exit $$?") && \
+	  echo "--- run 2: restart resumes from the Postgres checkpoint" && \
+	  uv run python -m harness.api.demo run

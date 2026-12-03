@@ -43,7 +43,9 @@ asks:
   - id: R11
     ask: "Survive restart: conversations, checkpoints, artifacts, approvals"
     packages: [WP00, WP21]
-    tests: []
+    tests:
+      - test: backend/tests/workflow/test_thin_path.py::test_killed_mid_run_then_restarted_finishes_with_one_artifact
+        partial: true  # artifacts and checkpoint only; conversations and approvals come later
   - id: R12
     ask: "Agents define purpose, instructions, tools"
     packages: [WP03, WP17, WP19]
