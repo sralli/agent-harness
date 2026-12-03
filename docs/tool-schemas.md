@@ -1072,54 +1072,23 @@ Output:
 ```json
 {
   "additionalProperties": false,
+  "description": "What the door answers once it has raised the approval for the exact action.",
   "properties": {
     "approval_id": {
-      "anyOf": [
-        {
-          "type": "string"
-        },
-        {
-          "type": "null"
-        }
-      ],
-      "default": null,
-      "title": "Approval Id"
+      "title": "Approval Id",
+      "type": "string"
     },
     "fingerprint": {
-      "anyOf": [
-        {
-          "type": "string"
-        },
-        {
-          "type": "null"
-        }
-      ],
-      "default": null,
-      "title": "Fingerprint"
+      "title": "Fingerprint",
+      "type": "string"
     },
     "packet": {
-      "anyOf": [
-        {
-          "type": "string"
-        },
-        {
-          "type": "null"
-        }
-      ],
-      "default": null,
-      "title": "Packet"
+      "title": "Packet",
+      "type": "string"
     },
     "recipient": {
-      "anyOf": [
-        {
-          "type": "string"
-        },
-        {
-          "type": "null"
-        }
-      ],
-      "default": null,
-      "title": "Recipient"
+      "title": "Recipient",
+      "type": "string"
     },
     "status": {
       "title": "Status",
@@ -1127,7 +1096,11 @@ Output:
     }
   },
   "required": [
-    "status"
+    "status",
+    "approval_id",
+    "fingerprint",
+    "recipient",
+    "packet"
   ],
   "title": "ApprovalRequiredOut",
   "type": "object"

@@ -108,6 +108,13 @@ class ParentLoop:
         agent = state.get("agent")
         return f"agent_{agent}" if agent else "clarify"
 
+    async def _saved_refs(self, user_id: UUID, run_id: str) -> list[str]:
+        """Everything the run saved so far. A paused run's output holds only the root state, which
+        does not carry the agent subgraph's refs, so they are read back from the step records."""
+        rows = await self._deps.steps.list_for_run(user_id, run_id)
+        latest = [(await self._deps.steps.history(user_id, r.step_id))[-1] for r in rows]
+        return list(dict.fromkeys(str(ref) for step in latest for ref in step.outputs))
+
     async def start(self, user_id: UUID, thread_id: str, run_id: str, message: str) -> LoopResult:
         now = self._clock.now()
         await self._runs.put(
@@ -160,7 +167,7 @@ class ParentLoop:
                 options=[str(o) for o in value.get("options", [])],
                 approval=_approval_of(value),
                 agent=out.get("agent"),
-                refs=list(out.get("refs", [])),
+                refs=await self._saved_refs(user_id, run_id),
             )
         await self._runs.set_status(user_id, run_id, RunStatus.DONE, self._clock.now())
         return LoopResult(

@@ -134,11 +134,13 @@ class RequestSendIn(_Model):
 
 
 class ApprovalRequiredOut(_Model):
+    """What the door answers once it has raised the approval for the exact action."""
+
     status: str
-    approval_id: str | None = None  # set when the door raised the approval
-    fingerprint: str | None = None
-    recipient: str | None = None
-    packet: str | None = None
+    approval_id: str
+    fingerprint: str
+    recipient: str
+    packet: str
 
 
 def _t(

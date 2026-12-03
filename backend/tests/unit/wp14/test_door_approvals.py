@@ -125,6 +125,7 @@ async def test_door_raises_a_pending_approval_and_the_loop_pauses_on_it(tmp_path
     paused = await rig.loop.start(ALICE, "t1", "run1", "send it")
     assert paused.status == "paused" and paused.approval is not None
     assert paused.options == ["approve", "reject"]
+    assert len(paused.refs) >= 1  # a paused run still reports what it saved
     (row,) = await rig.store.list_pending(ALICE, "t1")
     assert row.approval_id == paused.approval.approval_id
     assert row.fingerprint == paused.approval.fingerprint
