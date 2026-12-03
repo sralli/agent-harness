@@ -6,7 +6,7 @@ Updated by each agent when its package changes state. Integrator writes a three-
 
 | Package | Wave | Reviewer | Status | Session | Branch / PR | Blocker | Next |
 |---|---|---|---|---|---|---|---|
-| WP00 Spine | 0 | Owner + code reviewer | todo | | | | |
+| WP00 Spine | 0 | Owner + code reviewer | building | | wp/00-spine | | Build spine |
 | WP01 Login and ownership | 1 | SR1 | todo | | | | |
 | WP02 AG-UI endpoint and sessions | 1 | SR1 | todo | | | | |
 | WP03 Agents and skills runtime | 1 | SR2 | todo | | | | |
