@@ -38,7 +38,10 @@ from harness_sdk.gates import GateInput, GateResult, GateStatus
 
 
 def work_gate(gate_input: GateInput) -> GateResult:
-    raise NotImplementedError("TODO: decide when the work phase is complete")
+    """Passes when a step of this phase finished. TODO: tighten it for the real work."""
+    if any(step.status == "done" for step in gate_input.steps):
+        return GateResult(status=GateStatus.PASSED)
+    return GateResult(status=GateStatus.BLOCKED, reason="no step of this phase has finished")
 '''
 
 SKILL_MD = """---
@@ -79,18 +82,19 @@ def scaffold(name: str, agents_root: Path, skills_root: Path) -> Path:
     return agent_dir
 
 
-def main(argv: list[str]) -> int:
+def main(argv: list[str], root: Path = ROOT) -> int:
+    """`argv` is sys.argv; `root` is the repo root (tests pass a temporary one)."""
     if len(argv) != 2:
         print("usage: python scripts/new_agent.py <name>", file=sys.stderr)
         return 2
     try:
         folder = scaffold(
-            argv[1], ROOT / "backend" / "agents", ROOT / "backend" / "skills"
+            argv[1], root / "backend" / "agents", root / "backend" / "skills"
         )
     except (ValueError, FileExistsError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
-    print(f"created {folder.relative_to(ROOT)}")
+    print(f"created {folder.relative_to(root)}")
     return 0
 
 

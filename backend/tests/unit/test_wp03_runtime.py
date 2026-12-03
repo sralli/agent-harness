@@ -2,25 +2,33 @@
 
 import importlib.util
 import sys
+from collections.abc import Callable
 from pathlib import Path
 from types import ModuleType
 
 import pytest
+from harness_sdk.gates import GateInput, GateResult, GateStatus, StepView
 from tests.support import ALICE, make_ctx
 
+from harness.adapters.fake_model import FakeModel
 from harness.adapters.memory import (
     MemoryArtifactStore,
+    MemoryCheckpointStore,
+    MemoryCodeRunStore,
     MemoryEventSink,
+    MemoryModelCallStore,
+    MemoryRunStore,
+    MemoryStepStore,
     MemoryToolCallLog,
     SystemClock,
 )
 from harness.adapters.plugins import PluginSkills, YamlAgentRegistry
+from harness.adapters.recording_model import RecordingModel
 from harness.adapters.stub_gateway import StubGateway
 from harness.adapters.subprocess_sandbox import SubprocessSandbox
-from harness.api.wiring import build
 from harness.core.skills import SkillResolver, effective_tools, render_skill_index
+from harness.core.thin_path import ThinPath
 from harness.domain.errors import ManifestInvalid, NotFound, PermissionDenied
-from harness.domain.results import Limits
 from harness.domain.types import CodeRunStatus, StepStatus, ToolOutcome
 
 REPO = Path(__file__).resolve().parents[3]
@@ -66,11 +74,20 @@ def _sandbox() -> SubprocessSandbox:
 
 
 # --- acceptance 1 -------------------------------------------------------------------------
+def _load_gate(agent_dir: Path, name: str) -> Callable[[GateInput], GateResult]:
+    spec = importlib.util.spec_from_file_location(f"{name}_phases", agent_dir / "phases.py")
+    assert spec and spec.loader
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return getattr(mod, name)
+
+
 async def test_scaffolded_third_agent_loads_and_runs_without_harness_changes(
     tmp_path: Path,
 ) -> None:
-    agents, skills = tmp_path / "agents", tmp_path / "skills"
-    _scaffold().scaffold("third", agents, skills)
+    code = _scaffold().main(["new_agent.py", "third"], root=tmp_path)  # the script entry point
+    assert code == 0
+    agents, skills = tmp_path / "backend" / "agents", tmp_path / "backend" / "skills"
     registry = YamlAgentRegistry(agents, skills)
     assert "third" in registry.names()
     manifest = registry.get("third")
@@ -81,39 +98,77 @@ async def test_scaffolded_third_agent_loads_and_runs_without_harness_changes(
         make_ctx(agent="third", allowed_tools=resolved.allowed_tools),
         resolved.skill.script,
         ["harness_sdk"],
-        Limits(),
+        manifest.limits,
         resolved.allowed_tools,
         skills / manifest.skills[0] / "scripts",
     )
     assert out.status is CodeRunStatus.OK, out.error
+    gate = _load_gate(agents / "third", manifest.phases[0].gate)
+    done = GateInput(phase="work", steps=[StepView(phase="work", status="done")], artifacts=[])
+    assert gate(done).status is GateStatus.PASSED
+    empty = GateInput(phase="work", steps=[], artifacts=[])
+    blocked = gate(empty)
+    assert blocked.status is GateStatus.BLOCKED and blocked.reason
 
 
 def test_scaffold_refuses_bad_or_existing_names(tmp_path: Path) -> None:
     mod = _scaffold()
-    mod.scaffold("fourth", tmp_path / "a", tmp_path / "s")
-    with pytest.raises(FileExistsError):
-        mod.scaffold("fourth", tmp_path / "a", tmp_path / "s")
-    with pytest.raises(ValueError):
-        mod.scaffold("Bad Name", tmp_path / "a", tmp_path / "s")
+    assert mod.main(["new_agent.py", "fourth"], root=tmp_path) == 0
+    assert mod.main(["new_agent.py", "fourth"], root=tmp_path) == 1
+    assert mod.main(["new_agent.py", "Bad Name"], root=tmp_path) == 1
+    assert mod.main(["new_agent.py"], root=tmp_path) == 2
+
+
+def test_agent_tool_the_catalog_does_not_grant_is_rejected_at_load(tmp_path: Path) -> None:
+    agents, skills = tmp_path / "agents", tmp_path / "skills"
+    _write_skill(skills, "saver", "[artifacts.save]")
+    _write_agent(agents, "third", "[artifacts.save]", "[saver]")
+    with pytest.raises(ManifestInvalid, match="not granted to agent 'third'"):
+        YamlAgentRegistry(agents, skills)
+
+
+def test_missing_limits_fail_loudly(tmp_path: Path) -> None:
+    d = tmp_path / "agents" / "a"
+    d.mkdir(parents=True)
+    (d / "agent.yaml").write_text("name: a\ndescription: d\ntools: []\nskills: []\nphases: []\n")
+    (d / "SKILL.md").write_text("x")
+    with pytest.raises(ManifestInvalid):
+        YamlAgentRegistry(tmp_path / "agents", tmp_path / "skills")
 
 
 # --- acceptance 2 -------------------------------------------------------------------------
 async def test_skill_asking_for_a_tool_its_agent_lacks_cannot_call_it(tmp_path: Path) -> None:
     agents, skills = tmp_path / "agents", tmp_path / "skills"
     _write_skill(skills, "saver", "[artifacts.save]")
-    _write_agent(agents, "narrow", "[docs.list]", "[saver]")
+    # A catalog agent that may use artifacts.save in general, but whose manifest omits it.
+    _write_agent(agents, "research", "[docs.list]", "[saver]")
     registry = YamlAgentRegistry(agents, skills)
-    resolved = SkillResolver(registry, PluginSkills(skills, registry)).resolve("narrow", "saver")
+    resolved = SkillResolver(registry, PluginSkills(skills, registry)).resolve("research", "saver")
     assert resolved.allowed_tools == ()
     assert resolved.refused_tools == ("artifacts.save",)
     out = await _sandbox().run(
         make_ctx(agent="research", allowed_tools=resolved.allowed_tools),
         resolved.skill.script,
         ["harness_sdk"],
-        Limits(),
+        registry.get("research").limits,
         resolved.allowed_tools,
     )
     assert out.calls and out.calls[0].result.outcome is ToolOutcome.DENIED
+    # Control: the same skill with the tool in the manifest is allowed through.
+    _write_agent(tmp_path / "other", "research", "[docs.list, artifacts.save]", "[saver]")
+    (agents / "research" / "agent.yaml").write_text(
+        (tmp_path / "other" / "research" / "agent.yaml").read_text()
+    )
+    registry.reload()
+    again = SkillResolver(registry, PluginSkills(skills, registry)).resolve("research", "saver")
+    ok = await _sandbox().run(
+        make_ctx(agent="research", allowed_tools=again.allowed_tools),
+        again.skill.script,
+        ["harness_sdk"],
+        registry.get("research").limits,
+        again.allowed_tools,
+    )
+    assert ok.status is CodeRunStatus.OK
 
 
 def test_effective_tools_is_the_intersection() -> None:
@@ -122,20 +177,39 @@ def test_effective_tools_is_the_intersection() -> None:
 
 
 # --- acceptance 3 -------------------------------------------------------------------------
-async def test_every_step_that_ran_a_skill_stores_name_at_version() -> None:
-    wired = build(None)
-    steps = await wired.path.run(ALICE, "t1", "run1", "hello")
-    ran = [s for s in steps if s.phase == "run_skill"]
-    assert ran and all(s.status is StepStatus.DONE for s in ran)
-    assert all(s.skill and "@" in s.skill for s in ran)
+async def test_every_step_that_ran_a_skill_stores_name_at_version(tmp_path: Path) -> None:
+    agents, skills = tmp_path / "agents", tmp_path / "skills"
+    _write_skill(skills, "saver", "[artifacts.save]", version="7")
+    _write_agent(agents, "research", "[artifacts.save]", "[saver]")
+    registry = YamlAgentRegistry(agents, skills)
+    clock, events = SystemClock(), MemoryEventSink()
+    steps = MemoryStepStore()
+    path = ThinPath(
+        model=RecordingModel(FakeModel(), MemoryModelCallStore(), clock, mode="fake"),
+        sandbox=SubprocessSandbox(
+            StubGateway(MemoryArtifactStore(), MemoryToolCallLog(), clock, events)
+        ),
+        skills=PluginSkills(skills, registry),  # this package's loader, injected
+        steps=steps,
+        runs=MemoryRunStore(),
+        code_runs=MemoryCodeRunStore(),
+        checkpoints=MemoryCheckpointStore(),
+        events=events,
+        clock=clock,
+    )
+    records = await path.run(ALICE, "t1", "run1", "who sells occupancy sensors?")
+    ran = [s for s in records if s.phase == "run_skill"]
+    assert len(ran) == 1 and ran[0].status is StepStatus.DONE
+    assert ran[0].skill == "saver@7"  # version comes from the SKILL.md front matter
+    assert all(s.skill is None for s in records if s.phase != "run_skill")
 
 
 def test_resolved_skill_carries_name_at_version(tmp_path: Path) -> None:
     agents, skills = tmp_path / "agents", tmp_path / "skills"
     _write_skill(skills, "saver", "[artifacts.save]", version="7")
-    _write_agent(agents, "a", "[artifacts.save]", "[saver]")
+    _write_agent(agents, "research", "[artifacts.save]", "[saver]")
     registry = YamlAgentRegistry(agents, skills)
-    resolved = SkillResolver(registry, PluginSkills(skills, registry)).resolve("a", "saver")
+    resolved = SkillResolver(registry, PluginSkills(skills, registry)).resolve("research", "saver")
     assert resolved.ref == "saver@7" and resolved.allowed_tools == ("artifacts.save",)
 
 
@@ -168,10 +242,10 @@ def test_unknown_skill_for_agent_is_denied_and_unknown_agent_not_found(tmp_path:
     "yaml_text",
     [
         "name: a\n",  # missing fields
-        "name: a\ndescription: d\ntools: [no.such.tool]\nskills: []\nphases: []\n",
-        "name: a\ndescription: d\ntools: []\nskills: [ghost]\nphases: []\n",
-        "name: other\ndescription: d\ntools: []\nskills: []\nphases: []\n",  # name != folder
-        "name: a\ndescription: d\ntools: []\nskills: []\nphases: []\nsurprise: 1\n",
+        "name: a\ndescription: d\ntools: [no.such.tool]\nskills: []\nphases: []\nlimits: {}\n",
+        "name: a\ndescription: d\ntools: []\nskills: [ghost]\nphases: []\nlimits: {}\n",
+        "name: other\ndescription: d\ntools: []\nskills: []\nphases: []\nlimits: {}\n",  # noqa: E501
+        "name: a\ndescription: d\ntools: []\nskills: []\nphases: []\nlimits: {}\nsurprise: 1\n",
         ": : not yaml [",
     ],
 )

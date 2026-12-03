@@ -23,7 +23,7 @@ class AgentFile(BaseModel):
     phases: list[PhaseSpec]
     tools: list[str]
     skills: list[str]
-    limits: Limits = Limits()
+    limits: Limits  # required: a silent default would hide a missing budget
 
 
 class YamlAgentRegistry:
@@ -62,6 +62,11 @@ class YamlAgentRegistry:
         unknown = [t for t in raw.tools if t not in CATALOG]
         if unknown:
             raise ManifestInvalid(f"{path}: unknown tools {unknown}")
+        ungranted = [t for t in raw.tools if raw.name not in CATALOG[t].agents]
+        if ungranted:
+            raise ManifestInvalid(
+                f"{path}: tools {ungranted} are not granted to agent {raw.name!r} by the catalog"
+            )
         missing = [s for s in raw.skills if not (self._skills_root / s / "SKILL.md").is_file()]
         if missing:
             raise ManifestInvalid(f"{path}: skills not found {missing}")
