@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { Chip } from "../ui";
 import { TrackerController } from "./controller";
 import {
-  activity, allClaims, compareVersions, emptyTracker, outputs, refKey, stepList, whyFor,
+  activity, allClaims, compareVersions, emptyTracker, nextLabel, outputs, refKey, stepList, whyFor,
   type OutputGroup, type TrackerState,
 } from "./model";
 
@@ -69,7 +69,7 @@ export function TrackerView({ state, onClaim }: { state: TrackerState; onClaim: 
                 <Chip status={s.status} reason={s.blocker} />
               </div>
               {s.blocker && <p className="text-xs text-slate-600">{s.blocker}</p>}
-              <p className="text-xs text-slate-500">Next: {s.next_action ?? "Unknown"}</p>
+              <p className="text-xs text-slate-500">Next: {nextLabel(s)}</p>
               <details className="text-xs text-slate-600">
                 <summary className="cursor-pointer select-none">Inputs ({s.input_versions.length})</summary>
                 <p className="mt-1 break-all">{s.input_versions.length ? s.input_versions.map(refKey).join(", ") : "none"}</p>

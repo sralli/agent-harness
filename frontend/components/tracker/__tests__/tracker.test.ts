@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { TrackerController, type TrackerSource } from "../controller";
-import { emptyTracker, activity, allClaims, compareVersions, fromHistory, outputs, reduceTracker, stepList, whyFor, type RunHistoryView, type TrackerEvent, type TrackerState } from "../model";
+import { emptyTracker, nextLabel, activity, allClaims, compareVersions, fromHistory, outputs, reduceTracker, stepList, whyFor, type RunHistoryView, type TrackerEvent, type TrackerState } from "../model";
 
 const step = (id: string, seq: number, status: string, extra: Record<string, unknown> = {}) => ({
   step_id: id, seq, status, phase: "synthesize", agent: "research", skill: "build-matrix@1", blocker: null,
@@ -180,4 +180,13 @@ test("missing phase, agent and sub-agent status show as Unknown, not a default",
   assert.deepEqual([s.steps.z.phase, s.steps.z.agent], ["Unknown", "Unknown"]);
   s = reduceTracker(s, { type: "CUSTOM", name: "subagent.finished", value: { subtask_id: "t1" } });
   assert.equal(s.lanes.t1.status, "Unknown");
+});
+
+test("next label: done, waiting for a person, or the recorded action", () => {
+  const v = (status: string, extra: Record<string, unknown> = {}) => step("a", 1, status, extra) as never;
+  assert.equal(nextLabel(v("done")), "done");
+  assert.equal(nextLabel(v("waiting", { next_action: "ask_user" })), "waiting for selection");
+  assert.equal(nextLabel(v("blocked", { blocker: "missing: selection" })), "waiting for selection");
+  assert.equal(nextLabel(v("done", { next_action: "decide" })), "decide");
+  assert.equal(nextLabel(v("failed")), "Unknown");
 });

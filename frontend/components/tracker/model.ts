@@ -275,3 +275,14 @@ export function whyFor(s: TrackerState, claimId: string): { claim: Claim; ref: s
 export function allClaims(s: TrackerState): { ref: string; claim: Claim }[] {
   return Object.entries(s.saved).flatMap(([ref, i]) => i.claims.map((claim) => ({ ref, claim })));
 }
+
+const WAITING_FOR: Record<string, string> = { ask_user: "selection", approve: "approval", request_approval: "approval" };
+
+/** "waiting for <what>" when a person must act, "done" for a step that ends its run, else the recorded action. */
+export function nextLabel(s: StepView): string {
+  if (s.status === "waiting") return `waiting for ${WAITING_FOR[s.next_action ?? ""] ?? s.next_action ?? "a person"}`;
+  if (s.status === "blocked" && s.blocker?.startsWith("missing: ")) return `waiting for ${s.blocker.slice(9)}`;
+  if (s.next_action !== null) return s.next_action;
+  if (s.status === "blocked") return "waiting for a decision";
+  return s.status === "done" ? "done" : "Unknown";
+}
