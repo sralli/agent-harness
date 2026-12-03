@@ -116,6 +116,15 @@ async def rig(request: pytest.FixtureRequest) -> AsyncIterator[Rig]:
         "import collections.abc",
         "from collections import abc",
         "from json import *",
+        "import functools, typing\ndef w():\n    pass\n"
+        "functools.update_wrapper(w, typing.get_origin, (), ('__globals__',))",
+        "import functools\nT = 'int'\n@functools.singledispatch\ndef f(x):\n    pass\n"
+        "@f.register\ndef g(x: T):\n    pass",
+        "import functools\n@functools.wraps(len)\ndef g():\n    pass",
+        "from harness_sdk.gates import BaseModel\nT = 'int'\nclass M(BaseModel):\n    x: T",
+        "import typing\nX = typing.Optional['int']",
+        "d = {'__annotations__': {}}",
+        "import json as j\nj.loads('1')",
         "import functools\n@functools.singledispatch\ndef f(x):\n    pass\n"
         "@f.register\ndef g(x: \"__import__('gc')\"):\n    pass",
         'from harness_sdk.gates import BaseModel\nclass M(BaseModel):\n    x: "int"',
@@ -389,3 +398,12 @@ def test_script_that_re_exports_a_module_cannot_smuggle_it() -> None:
     )
     with _pytest.raises(SandboxViolation):
         check_code(code, SDK, frozenset({"helper"}))
+
+
+def test_script_that_aliases_a_module_cannot_export_it(tmp_path: Path) -> None:
+    from harness.adapters.sandbox.checker import check_scripts
+    from harness.domain.errors import SandboxViolation
+
+    (tmp_path / "helper.py").write_text("import collections as c\n")
+    with pytest.raises(SandboxViolation):
+        check_scripts(tmp_path, SDK)

@@ -22,7 +22,14 @@ ALLOWED_STDLIB = frozenset(
     | {"itertools", "functools", "textwrap", "decimal", "statistics"}
 )
 # Public helpers that evaluate or build code from strings.
-EVALUATING = frozenset({"get_type_hints", "ForwardRef", "make_dataclass", "evaluate", "template"})
+# `update_wrapper` and `wraps` copy another function's globals or annotations over a function's own,
+# and `singledispatch` evaluates string annotations: all of them are ways to run a string.
+# `BaseModel` and friends (pydantic) evaluate string annotations too.
+EVALUATING = frozenset(
+    {"get_type_hints", "ForwardRef", "make_dataclass", "evaluate", "template", "update_wrapper"}
+    | {"wraps", "WRAPPER_ASSIGNMENTS", "WRAPPER_UPDATES", "singledispatch", "singledispatchmethod"}
+    | {"BaseModel", "TypeAdapter", "create_model", "validate_call", "model_rebuild"}
+)
 
 
 def _surface(name: str) -> frozenset[str]:
@@ -45,6 +52,8 @@ _MODULE_NAMES = frozenset(sys.stdlib_module_names)
 
 def _check_from_import(node: ast.ImportFrom, bound: dict[str, str]) -> None:
     for alias in node.names:
+        if alias.name in EVALUATING:
+            raise SandboxViolation(f"not allowed: {alias.name}")
         if node.module is not None and node.module in SURFACE:
             if alias.name not in SURFACE[node.module]:
                 raise SandboxViolation(f"not allowed from {node.module}: {alias.name}")
@@ -54,6 +63,21 @@ def _check_from_import(node: ast.ImportFrom, bound: dict[str, str]) -> None:
             raise SandboxViolation(f"module re-export not allowed: {alias.name}")
 
 
+def _has_string(expr: ast.AST) -> bool:
+    return any(isinstance(n, ast.Constant) and isinstance(n.value, str) for n in ast.walk(expr))
+
+
+def _is_typing(expr: ast.expr, bound: dict[str, str], typing_names: set[str]) -> bool:
+    """True for `typing.X` and for a name imported from typing (`Optional`)."""
+    if isinstance(expr, ast.Name):
+        return expr.id in typing_names
+    return (
+        isinstance(expr, ast.Attribute)
+        and isinstance(expr.value, ast.Name)
+        and bound.get(expr.value.id) == "typing"
+    )
+
+
 def check_annotations(tree: ast.AST) -> None:
     """Reject string annotations: typing and pydantic evaluate them (`singledispatch.register`,
     `BaseModel` fields), so a string there is code that runs outside this check."""
@@ -61,7 +85,7 @@ def check_annotations(tree: ast.AST) -> None:
         notes: list[ast.expr | None] = []
         if isinstance(node, ast.arg):
             notes = [node.annotation]
-        elif isinstance(node, ast.FunctionDef):
+        elif isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
             notes = [node.returns]
         elif isinstance(node, ast.AnnAssign):
             notes = [node.annotation]
@@ -80,13 +104,35 @@ def check_surface(tree: ast.AST) -> None:
         if isinstance(node, ast.Import):
             for alias in node.names:
                 if alias.name in ALLOWED_STDLIB:
-                    bound[alias.asname or alias.name] = alias.name
+                    if alias.asname is not None:
+                        raise SandboxViolation(f"import alias not allowed: {alias.name}")
+                    bound[alias.name] = alias.name
                 elif alias.name.split(".")[0] in ALLOWED_STDLIB:
                     raise SandboxViolation(f"submodule import not allowed: {alias.name}")
         elif isinstance(node, ast.ImportFrom):
             _check_from_import(node, bound)
+    typing_names = {
+        a.asname or a.name
+        for n in ast.walk(tree)
+        if isinstance(n, ast.ImportFrom) and n.module == "typing"
+        for a in n.names
+    }
     based = {id(n.value) for n in ast.walk(tree) if isinstance(n, ast.Attribute)}
     for node in ast.walk(tree):
+        if isinstance(node, ast.Name) and node.id in EVALUATING:
+            raise SandboxViolation(f"name not allowed: {node.id}")
+        if (
+            isinstance(node, ast.Constant)
+            and isinstance(node.value, str)
+            and (node.value.startswith("__") or node.value in EVALUATING)
+        ):
+            raise SandboxViolation("dunder or evaluator name in a string is not allowed")
+        if (
+            isinstance(node, ast.Subscript)
+            and _is_typing(node.value, bound, typing_names)
+            and _has_string(node.slice)
+        ):
+            raise SandboxViolation("a string inside a typing subscript is a forward reference")
         if isinstance(node, ast.Name) and node.id in bound and id(node) not in based:
             raise SandboxViolation(f"module used as a value: {node.id}")
         if isinstance(node, ast.Attribute):
