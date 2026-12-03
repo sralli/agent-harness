@@ -1,0 +1,28 @@
+{
+  "label": "SYNTHETIC: invented for testing; no real company, person or patent.",
+  "change_id": "CH-1",
+  "description": "Closer prior art for INV-1 (self-calibration), added after the baseline demo run.",
+  "family": {
+    "family_id": "SYN-FAM-E",
+    "members": [
+      "SYN-US-5100001"
+    ],
+    "relates_to": [
+      "INV-1"
+    ]
+  },
+  "publications": [
+    {
+      "publication_id": "SYN-US-5100001",
+      "family_id": "SYN-FAM-E",
+      "title": "Unattended room outline learning from static radar returns",
+      "publication_date": "2025-06-12",
+      "status_wording": "Application pending",
+      "source_url": "https://patents.example/SYN-US-5100001",
+      "abstract": "Overlaps with INV-1 boundary-cell learning; does not mention the 0.2 to 2 Hz spectral mask.",
+      "independent_claims": [
+        "1. A radar sensor that accumulates per-cell static-return statistics over a learning period and derives a room outline from cells with stable returns, without installer input."
+      ]
+    }
+  ]
+}

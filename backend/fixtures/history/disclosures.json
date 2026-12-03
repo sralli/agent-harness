@@ -1,0 +1,30 @@
+{
+  "label": "SYNTHETIC: invented for testing; no real company, person or patent.",
+  "disclosures": [
+    {
+      "disclosure_id": "D-1",
+      "invention_id": "INV-3",
+      "date": "2026-02-02",
+      "kind": "conference talk (public)",
+      "venue": "SYNTHETIC Smart Buildings Forum",
+      "detail": "Slides described the XOR-masked bitmap idea at a high level."
+    },
+    {
+      "disclosure_id": "D-2",
+      "invention_id": "INV-1",
+      "date": "2025-12-18",
+      "kind": "customer demo (public, no NDA)",
+      "venue": "SYNTHETIC Brightfield Offices pilot",
+      "detail": "Demo showed auto-aligned room outline after two days. One year after this date is 2026-12-18."
+    },
+    {
+      "disclosure_id": "D-3",
+      "invention_id": "INV-4",
+      "date": "2026-05-20",
+      "kind": "internal only",
+      "venue": "Lumenwick all-hands",
+      "detail": "Not public."
+    }
+  ],
+  "note": "INV-2 has no recorded disclosure."
+}
