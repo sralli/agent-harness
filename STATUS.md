@@ -1,8 +1,8 @@
 # Status
 
-Edited only by the integrator, from PR state. Last checked 2026-12-03 15:00 UTC.
+Edited only by the integrator, from PR state. Last checked 2026-12-03 15:40 UTC.
 
-- **Merged:** wave 1: WP00-WP04, WP06-WP11 (11 of 12). Wave 2: WP13, WP14 (14:45), WP16, WP17, WP18, WP22, WP23. INT #14, #15, #16, #22, #23, #25.
+- **Merged:** wave 1: WP00-WP04, WP06-WP11 (11 of 12). Wave 2: WP13, WP14 (14:45), WP16, WP17, WP18, WP22, WP23. INT #14, #15, #16, #22, #28, #23, #25.
 - **In review:** WP19 (#29, opened). WP20 (#17, out of draft; spec + code changes requested 14:54). INT #28: code changes requested (sources keyed by `source_id` only, so a second user cannot store a page another user fetched); fixed in e37d6b3 (migration `1002_int_sources_per_user.sql`), awaiting code re-review.
 - **Blocked:** WP05 (#8) paused for the owner's sandbox-scope ruling and Docker run (D28); gates WP12, WP15, WP21 (the only wave-2 packages not yet open).
 
