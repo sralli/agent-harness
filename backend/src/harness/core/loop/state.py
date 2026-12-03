@@ -33,6 +33,8 @@ class LoopUpdate(TypedDict, total=False):
     refs: list[str]  # every "artifact_id@version" this run produced
     outcome: str  # an Outcome value
     reason: str
+    stop: str  # a reason to end the run partial; the turn closes the run with it
+    qa: list[dict[str, str]]  # question and answer pairs, oldest first
     waiting_step: str  # step_id of the WAITING step for the pending question
     pending: dict[str, Any] | None  # Any: question + options JSON
     answers: list[str]

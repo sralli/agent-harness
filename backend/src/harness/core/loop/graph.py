@@ -9,12 +9,14 @@ from typing import Any, Literal
 from uuid import UUID
 
 from langgraph.checkpoint.base import BaseCheckpointSaver
+from langgraph.errors import NodeCancelledError
 from langgraph.graph import END, START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
 from langgraph.types import Command, interrupt
 
+from harness.core.loop.deps import LoopDeps
 from harness.core.loop.state import LoopResult, LoopState, LoopUpdate, Outcome
-from harness.core.loop.turns import LoopDeps, TurnRunner
+from harness.core.loop.turns import TurnRunner
 from harness.core.router import Clarify, Router
 from harness.domain.context import StepContext
 from harness.domain.records import RunRecord
@@ -134,7 +136,9 @@ class ParentLoop:
             out: Any = await self._graph.ainvoke(
                 payload, config, durability="sync"
             )  # Any: state dict
-        except BaseException:
+        except NodeCancelledError:
+            raise  # a cancelled turn is not a failure: the run stays resumable for recovery
+        except Exception:
             await self._runs.set_status(user_id, run_id, RunStatus.FAILED, self._clock.now())
             raise
         interrupts = out.get("__interrupt__")

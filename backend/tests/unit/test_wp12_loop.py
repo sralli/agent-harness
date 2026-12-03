@@ -1,5 +1,6 @@
 """WP12 acceptance tests: the parent loop, phases and gates."""
 
+import asyncio
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -8,6 +9,7 @@ import pytest
 from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
+from langgraph.errors import NodeCancelledError
 from pydantic import BaseModel
 from tests.support import ALICE
 
@@ -263,3 +265,42 @@ async def test_a_paused_run_resumes_after_restart_from_the_postgres_saver(
         )
         result = await after.loop.resume(ALICE, "run-pg", "A")
     assert result.status == "done"
+
+
+async def test_the_answer_reaches_the_models_next_turn(tmp_path: Path) -> None:
+    seen: list[list[dict[str, str]]] = []
+
+    def policy(facts: dict[str, Any], _n: int) -> dict[str, Any]:
+        seen.append(facts["answers"])
+        if facts["phase"] == "p1" and "asker" not in facts["done_skills"]:
+            return run_skill("asker")
+        return {"kind": "finish_phase", "phase": facts["phase"]}
+
+    rig = Rig(tmp_path, policy, "asker", ASKER)
+    assert (await rig.loop.start(ALICE, "t1", "run1", "go")).status == "paused"
+    assert (await rig.loop.resume(ALICE, "run1", "UK")).status == "done"
+    assert seen[0] == []
+    assert seen[-1] == [{"question": "Which segment?", "answer": "UK"}]
+
+
+async def test_cancellation_leaves_the_run_resumable_not_failed(tmp_path: Path) -> None:
+    def policy(_facts: dict[str, Any], _n: int) -> dict[str, Any]:
+        raise asyncio.CancelledError
+
+    rig = Rig(tmp_path, policy, "saver", SAVER)
+    with pytest.raises((asyncio.CancelledError, NodeCancelledError)):
+        await rig.loop.start(ALICE, "t1", "run1", "go")
+    run = await rig.runs.get(ALICE, "run1")
+    assert run is not None and run.status is RunStatus.RUNNING
+
+
+async def test_a_sandbox_limit_after_earlier_saves_still_lists_every_output(
+    tmp_path: Path,
+) -> None:
+    # 7 calls allowed: the first run saves 5, the second is cut off by the sandbox after 2.
+    rig = Rig(tmp_path, lambda _f, _n: run_skill("hungry"), "hungry", HUNGRY, max_calls=7)
+    result = await rig.loop.start(ALICE, "t1", "run1", "go")
+    assert result.status == "partial" and "limit exceeded" in result.reason
+    last = (await rig.records())[-1]
+    assert last.step_id.endswith("-end") and last.status is StepStatus.PARTIAL
+    assert len(last.outputs) == len(result.refs) == len(await rig.artifacts.list_for_user(ALICE))
