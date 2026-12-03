@@ -33,6 +33,7 @@ export function TrackerView({ state, onClaim }: { state: TrackerState; onClaim: 
   const why = state.openClaim ? whyFor(state, state.openClaim) : null;
   return (
     <aside aria-label="Tracker">
+      {state.error && <p role="alert">{state.error}</p>}
       {state.recovery && (
         <p role="status">
           {state.recovery.running ? "Recovering after restart" : `Recovered: resumed ${state.recovery.resumed.length}, settled ${state.recovery.settled.length}`}
@@ -90,7 +91,6 @@ export function Tracker({ controller, runId }: { controller: TrackerController; 
   }, [controller, runId]);
   return (
     <>
-      {controller.error && <p role="alert">{controller.error}</p>}
       <TrackerView state={state} onClaim={(id) => controller.openClaim(id)} />
     </>
   );

@@ -53,7 +53,7 @@ asks:
     tests:
       - test: backend/tests/unit/test_gateway.py::test_denied_tool_has_no_effect_is_logged_and_readable
         partial: true  # tool-call log only; tracker comes later
-      - test: frontend/components/tracker/__tests__/tracker.test.ts::after a restart the tracker shows what resumed and settled
+      - test: frontend/components/tracker/__tests__/tracker.test.ts::after a restart the tracker shows what resumed and settled from history
         partial: true  # tracker view; page wiring pending
   - id: R10
     ask: "Approval before mock sends"

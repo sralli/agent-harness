@@ -38,10 +38,11 @@ export interface TrackerState {
   mode: string | null;
   recovery: { running: boolean; resumed: string[]; settled: string[] } | null;
   openClaim: string | null;
+  error: string | null; // a failed history load; part of the state so the view re-renders
 }
 
 export const emptyTracker: TrackerState = {
-  steps: {}, saved: {}, staleRefs: {}, calls: [], codeStatus: {}, lanes: {}, mode: null, recovery: null, openClaim: null,
+  steps: {}, saved: {}, staleRefs: {}, calls: [], codeStatus: {}, lanes: {}, mode: null, recovery: null, openClaim: null, error: null,
 };
 
 export type TrackerEvent =
@@ -168,9 +169,33 @@ export function reduceTracker(s: TrackerState, e: TrackerEvent): TrackerState {
   }
 }
 
-/** Reload path: history is the same shape as STATE_SNAPSHOT.snapshot. */
-export function fromHistory(history: { steps: Record<string, unknown> }): TrackerState {
-  return reduceTracker(emptyTracker, { type: "STATE_SNAPSHOT", snapshot: { steps: history.steps } });
+/** What GET /runs/{id}/history returns for the tracker: step rows plus the saved tool-call log,
+ * saved artifacts, the model mode and what recovery resumed and settled. Everything but `steps`
+ * is optional; an absent part shows as Unknown, never as empty-and-fine. */
+export interface RunHistoryView {
+  steps: Record<string, unknown>;
+  tool_calls?: unknown[]; // [{ call_key, tool }]
+  artifacts?: unknown[]; // [{ artifact_id, version, kind, title, content, claims, status, stale_reason }]
+  mode?: string | null;
+  recovery?: { resumed?: unknown; settled?: unknown } | null;
+}
+
+/** Reload path: the same reducer as the live path, fed the persisted records. */
+export function fromHistory(h: RunHistoryView): TrackerState {
+  let s = reduceTracker(emptyTracker, { type: "STATE_SNAPSHOT", snapshot: { steps: h.steps } });
+  for (const a of h.artifacts ?? []) {
+    const o = obj(a);
+    s = custom(s, "artifact.saved", o);
+    if (o.status === "stale") s = custom(s, "artifact.stale", { artifact_id: o.artifact_id, version: o.version, reason: o.stale_reason });
+  }
+  for (const c of h.tool_calls ?? []) {
+    const o = obj(c);
+    const id = str(o.call_key), tool = str(o.tool);
+    if (id !== null && tool !== null) s = { ...s, calls: [...s.calls, { callId: id, tool, done: true }] };
+  }
+  if (typeof h.mode === "string") s = { ...s, mode: h.mode };
+  if (h.recovery) s = custom(s, "recovery.finished", h.recovery);
+  return s;
 }
 
 // ---- View-models -------------------------------------------------------------------

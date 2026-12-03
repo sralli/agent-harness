@@ -1,8 +1,8 @@
-import { emptyTracker, fromHistory, reduceTracker, type TrackerEvent, type TrackerState } from "./model";
+import { emptyTracker, fromHistory, reduceTracker, type RunHistoryView, type TrackerEvent, type TrackerState } from "./model";
 
 export interface TrackerSource {
   /** GET /runs/{id}/history */
-  history(runId: string): Promise<{ steps: Record<string, unknown> }>;
+  history(runId: string): Promise<RunHistoryView>;
   /** Live AG-UI events for the run; returns the unsubscribe function. */
   subscribe(runId: string, onEvent: (e: TrackerEvent) => void): () => void;
 }
@@ -13,7 +13,6 @@ export class TrackerController {
   private readonly listeners = new Set<(s: TrackerState) => void>();
   private off: (() => void) | null = null;
   private readonly source: TrackerSource;
-  error: string | null = null;
 
   constructor(source: TrackerSource) {
     this.source = source;
@@ -36,13 +35,11 @@ export class TrackerController {
   /** Start tracking a run. A failed history load is reported in `error`; live events still flow. */
   async start(runId: string): Promise<void> {
     this.stop();
-    this.error = null;
     this.state = emptyTracker;
     try {
       this.set(fromHistory(await this.source.history(runId)));
     } catch (err) {
-      this.error = err instanceof Error ? err.message : "History unavailable";
-      this.set(this.state);
+      this.set({ ...this.state, error: err instanceof Error ? err.message : "History unavailable" }); // a new object, so the view re-renders
     }
     this.off = this.source.subscribe(runId, (e) => this.set(reduceTracker(this.state, e)));
   }
