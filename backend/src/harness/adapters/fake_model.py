@@ -21,13 +21,13 @@ class FakeModel:
     """
 
     def __init__(self, preferred_skill: str | None = None) -> None:
-        super().__init__()
         self._preferred = preferred_skill
 
     def _pick(self, skills: list[str]) -> str:
-        for ref in skills:
-            if self._preferred is not None and ref.split("@", 1)[0] == self._preferred:
-                return ref
+        if self._preferred is not None:
+            for ref in skills:
+                if ref.split("@", 1)[0] == self._preferred:
+                    return ref
         return skills[0]
 
     async def decide[T: BaseModel](
