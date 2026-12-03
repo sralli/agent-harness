@@ -2,7 +2,7 @@ import type { AgUiEvent } from "./contract";
 
 const KNOWN = new Set([
   "RUN_STARTED", "RUN_FINISHED", "RUN_ERROR", "TEXT_MESSAGE_START", "TEXT_MESSAGE_CONTENT",
-  "TEXT_MESSAGE_END", "MESSAGES_SNAPSHOT", "STATE_SNAPSHOT", "CUSTOM",
+  "TEXT_MESSAGE_END", "MESSAGES_SNAPSHOT", "STATE_SNAPSHOT", "STATE_DELTA", "CUSTOM",
 ]);
 
 /** Parse one SSE frame ("data: {...}") into an event; unknown event types are skipped. */

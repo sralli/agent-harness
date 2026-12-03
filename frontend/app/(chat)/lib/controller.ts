@@ -1,11 +1,17 @@
 import { AgUiClient } from "./client";
-import { initialState, reduce, type ChatState } from "./chatState";
+import { initialState, reduce, withSteps, type ChatState } from "./chatState";
 import type { AgUiEvent, ApprovalInterrupt, QuestionInterrupt, ResumePayload } from "./contract";
 import { answerPayload, approvePayload, editPayload, rejectPayload } from "./resume";
 
+export interface SavedSession {
+  threadId: string;
+  runId: string;
+  pending: boolean; // a card was open, so a reload must reconnect to show it again
+}
+
 export interface SessionStore {
-  load(): { threadId: string; runId: string } | null;
-  save(v: { threadId: string; runId: string }): void;
+  load(): SavedSession | null;
+  save(v: SavedSession): void;
 }
 
 /** Owns the chat state; the React page subscribes to it. All server traffic goes through the client. */
@@ -34,7 +40,10 @@ export class ChatController {
 
   private apply(event: AgUiEvent): void {
     this.state = reduce(this.state, event);
-    if (event.type === "RUN_STARTED") this.store.save({ threadId: event.threadId, runId: event.runId });
+    if (event.type === "RUN_STARTED" || event.type === "RUN_FINISHED") {
+      const { threadId, runId, pending } = this.state;
+      if (threadId !== null && runId !== null) this.store.save({ threadId, runId, pending: pending !== null });
+    }
     this.listeners.forEach((l) => l(this.state));
   }
 
@@ -79,11 +88,11 @@ export class ChatController {
     this.state = { ...this.state, threadId: saved.threadId, runId: saved.runId };
     try {
       const { steps } = await this.client.history(saved.runId);
-      this.state = { ...this.state, steps };
+      this.state = withSteps(this.state, steps);
       this.listeners.forEach((l) => l(this.state));
     } catch (err) {
       this.apply({ type: "RUN_ERROR", message: err instanceof Error ? err.message : "History unavailable" });
     }
-    await this.consume(this.client.reconnect(saved.threadId, saved.runId));
+    if (saved.pending) await this.consume(this.client.reconnect(saved.threadId, saved.runId));
   }
 }

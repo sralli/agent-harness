@@ -1,26 +1,31 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { AgUiClient } from "../lib/client";
-import { ChatController, type SessionStore } from "../lib/controller";
-import type { ApprovalInterrupt, QuestionInterrupt } from "../lib/contract";
+import { ChatController, type SavedSession, type SessionStore } from "../lib/controller";
+import { ROUTES, toInterrupt, type ApprovalInterrupt, type QuestionInterrupt, type RawInterrupt } from "../lib/contract";
+import { reduce, initialState } from "../lib/chatState";
 import { buildAnswer, fieldsFromSchema } from "../lib/resume";
 import { cellText } from "../../../components/cards/tables";
 import { MockEndpoint } from "./mockEndpoint";
 
-const question: QuestionInterrupt = {
-  id: "i1", type: "question", question: "Which region?",
-  responseSchema: { type: "object", required: ["region"], properties: { region: { type: "string", enum: ["US", "UK"] } } },
+// What WP02 sends: RUN_FINISHED.outcome.interrupts[], card fields in metadata.
+const rawQuestion: RawInterrupt = {
+  id: "i1", reason: "question", message: "Which region?",
+  metadata: { run_id: "run-from-server", response_schema: { type: "object", required: ["region"], properties: { region: { type: "string", enum: ["US", "UK"] } } } },
 };
-const approval: ApprovalInterrupt = {
-  id: "i2", type: "approval", approvalId: "a1", fingerprint: "fp1", tool: "packets.request_send",
-  recipient: "counsel@firm.example", packetId: "pk1", packetVersion: 3, args: { subject: "Packet" },
+const rawApproval: RawInterrupt = {
+  id: "i2", reason: "approval", message: "Approve send?",
+  metadata: { run_id: "run-from-server", approval_id: "a1", fingerprint: "fp1", tool: "packets.request_send",
+    recipient: "counsel@firm.example", packet_id: "pk1", packet_version: 3, args: { subject: "Packet" } },
 };
+const question = toInterrupt(rawQuestion) as QuestionInterrupt;
+const approval = toInterrupt(rawApproval) as ApprovalInterrupt;
 
-function memoryStore(): SessionStore & { value: { threadId: string; runId: string } | null } {
+function memoryStore(): SessionStore & { value: SavedSession | null } {
   return { value: null, load() { return this.value; }, save(v) { this.value = v; } };
 }
 let n = 0;
-function setup(interrupt: QuestionInterrupt | ApprovalInterrupt, store = memoryStore()) {
+function setup(interrupt: RawInterrupt, store = memoryStore()) {
   const mock = new MockEndpoint(interrupt);
   const client = new AgUiClient("http://api.test", mock.fetch, () => "tok");
   const make = () => new ChatController(client, store, () => `id${++n}`);
@@ -28,17 +33,18 @@ function setup(interrupt: QuestionInterrupt | ApprovalInterrupt, store = memoryS
 }
 
 test("answering a question card resumes the paused run", async () => {
-  const { mock, controller } = setup(question);
+  const { mock, controller } = setup(rawQuestion);
   await controller.send("hi");
   assert.equal(controller.snapshot.pending?.type, "question");
-  assert.equal(controller.snapshot.agent, "research");
+  assert.equal(controller.snapshot.agent, "research"); // badge from the newest step
   const runId = controller.snapshot.runId;
   const fields = fieldsFromSchema(question.responseSchema);
   const built = buildAnswer(fields, { region: "UK" });
   assert.ok(built.ok);
   await controller.answer(question, built.answer);
   assert.deepEqual(mock.resumes, [{ kind: "answer", interruptId: "i1", answer: { region: "UK" } }]);
-  assert.equal(mock.requests.at(-1)?.runId, runId); // same run, not a new one
+  assert.deepEqual(mock.requests.at(-1)?.resume?.map((r) => r.interruptId), ["i1"]); // matched by interrupt id
+  assert.equal(controller.snapshot.runId, runId); // same run, not a new one
   assert.equal(controller.snapshot.pending, null);
   assert.equal(controller.snapshot.messages.at(-1)?.content, "Thanks, continuing.");
 });
@@ -55,7 +61,7 @@ for (const [name, run, expected] of [
     { decision: "edit", editedArgs: { recipient: "other@firm.example", args: { subject: "New" } } }],
 ] as const) {
   test(`${name} sends the right resume payload`, async () => {
-    const { mock, controller } = setup(approval);
+    const { mock, controller } = setup(rawApproval);
     await controller.send("send it");
     await run(controller);
     assert.deepEqual(mock.resumes, [
@@ -64,20 +70,55 @@ for (const [name, run, expected] of [
   });
 }
 
-test("a reload mid-run reconnects and shows history and the pending card", async () => {
-  const { mock, store, make } = setup(question);
+test("a reload mid-run reconnects, shows history and the pending card, and runs nothing", async () => {
+  const { mock, store, make } = setup(rawQuestion);
   const before = make();
   await before.send("hi"); // run pauses on the question; the session is saved
   const reloaded = make(); // fresh controller = fresh page, same store and server
+  const runsBefore = mock.requests.length;
   await reloaded.restore();
-  assert.equal(reloaded.snapshot.steps.length, 1);
-  assert.deepEqual(reloaded.snapshot.messages.map((m) => m.content), ["hi", "Which region?"]);
+  assert.equal(Object.keys(reloaded.snapshot.steps).length, 1);
   assert.equal(reloaded.snapshot.agent, "research");
   assert.deepEqual(reloaded.snapshot.pending, question);
-  assert.equal(store.value?.runId, before.snapshot.runId);
+  assert.equal(mock.requests.length, runsBefore + 1);
+  assert.deepEqual(mock.requests.at(-1)?.messages, []);
+  assert.equal(mock.requests.at(-1)?.resume, undefined); // never answers the card by itself
+  assert.equal(store.value?.pending, true);
   // and the restored card can still resume the same run
   await reloaded.answer(question, { region: "US" });
   assert.equal(mock.resumes.length, 1);
+});
+
+test("a reload with no open card loads history only and starts no run", async () => {
+  const { mock, store, make } = setup(rawQuestion);
+  store.save({ threadId: "t", runId: "r", pending: false });
+  const c = make();
+  await c.restore();
+  assert.equal(mock.requests.length, 0);
+  assert.equal(Object.keys(c.snapshot.steps).length, 1);
+});
+
+test("routes match WP01 and WP02", () => {
+  assert.equal(ROUTES.login, "/auth/login");
+  assert.equal(ROUTES.register, "/auth/register");
+  assert.equal(ROUTES.agent, "/agui");
+});
+
+test("an interrupt missing card fields shows an error, not a guessed card", () => {
+  assert.equal(toInterrupt({ id: "x", reason: "approval", metadata: { tool: "t" } }), null);
+  const s = reduce(initialState, {
+    type: "RUN_FINISHED", threadId: "t", runId: "r",
+    outcome: { type: "interrupt", interrupts: [{ id: "x", reason: "approval" }] },
+  });
+  assert.equal(s.pending, null);
+  assert.match(s.error ?? "", /cannot show/);
+});
+
+test("STATE_DELTA adds steps and moves the badge to the newest step's agent", () => {
+  let s = reduce(initialState, { type: "STATE_SNAPSHOT", snapshot: { steps: { a: { step_id: "a", seq: 1, phase: "scope", status: "done", agent: "research" } } } });
+  s = reduce(s, { type: "STATE_DELTA", delta: [{ op: "add", path: "/steps/b", value: { step_id: "b", seq: 2, phase: "intake", status: "running", agent: "patent" } }] });
+  assert.equal(s.agent, "patent");
+  assert.equal(Object.keys(s.steps).length, 2);
 });
 
 test("requests carry the bearer token", async () => {

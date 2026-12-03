@@ -1,53 +1,49 @@
-// Small typed stand-in for the WP02 endpoint (not merged yet). It records every request body
-// and pauses a run on an interrupt until a resume arrives for the SAME runId.
-import type { AgUiEvent, Interrupt, ResumePayload, RunAgentInput, StepSummary } from "../lib/contract";
+// Typed stand-in for WP02 (PR #11), mirroring its service.py: POST /agui picks the run id itself,
+// resumes a pending interrupt only when the request carries `resume` for that interrupt id, and a
+// request with no message and no resume on a paused thread replays the snapshot and the open
+// interrupt without running anything. History returns steps keyed by step id.
+import type { AgUiEvent, RawInterrupt, ResumePayload, RunAgentInput, StepSummary } from "../lib/contract";
+
+const SERVER_RUN = "run-from-server";
 
 export class MockEndpoint {
   readonly requests: RunAgentInput[] = [];
   readonly resumes: ResumePayload[] = [];
-  private pausedRun: string | null = null;
-  private log: AgUiEvent[] = []; // everything the run produced, replayed on reconnect
-  steps: StepSummary[] = [{ step_id: "s1", seq: 1, phase: "scope", status: "done" }];
+  readonly urls: string[] = [];
+  private paused = false;
+  private readonly interrupt: RawInterrupt;
+  steps: Record<string, StepSummary> = {
+    s1: { step_id: "s1", seq: 1, phase: "scope", status: "done", agent: "research" },
+  };
 
-  private readonly interrupt: Interrupt;
-  constructor(interrupt: Interrupt) {
+  constructor(interrupt: RawInterrupt) {
     this.interrupt = interrupt;
   }
 
   readonly fetch = async (url: string, init?: RequestInit): Promise<Response> => {
-    if (url.endsWith("/history")) return Response.json({ steps: this.steps });
+    this.urls.push(url);
+    if (url.endsWith("/history")) return Response.json({ run_id: SERVER_RUN, steps: this.steps });
     const input = JSON.parse(String(init?.body)) as RunAgentInput;
     this.requests.push(input);
-    const resume = input.forwardedProps.command?.resume;
+    const thread = input.threadId;
+    const started: AgUiEvent = { type: "RUN_STARTED", threadId: thread, runId: SERVER_RUN };
+    const snapshot: AgUiEvent = { type: "STATE_SNAPSHOT", snapshot: { steps: this.steps } };
+    const interrupted: AgUiEvent = {
+      type: "RUN_FINISHED", threadId: thread, runId: SERVER_RUN,
+      outcome: { type: "interrupt", interrupts: [this.interrupt] },
+    };
     let events: AgUiEvent[];
-    if (resume) {
-      if (this.pausedRun !== input.runId) return new Response("no paused run", { status: 409 });
-      this.resumes.push(resume);
-      this.pausedRun = null;
-      events = [
-        { type: "RUN_STARTED", threadId: input.threadId, runId: input.runId },
-        ...text("m2", "Thanks, continuing."),
-        { type: "RUN_FINISHED", threadId: input.threadId, runId: input.runId },
-      ];
-      this.log.push(...events);
-    } else if (input.messages.length === 0) {
-      // reconnect: replay history, and the pending interrupt if the run is still paused
-      events = [
-        { type: "RUN_STARTED", threadId: input.threadId, runId: input.runId },
-        { type: "MESSAGES_SNAPSHOT", messages: [{ id: "u1", role: "user", content: "hi" }, { id: "m1", role: "assistant", content: "Which region?" }] },
-        { type: "STATE_SNAPSHOT", snapshot: { agent: "research" } },
-        this.pausedRun === input.runId
-          ? { type: "RUN_FINISHED", threadId: input.threadId, runId: input.runId, outcome: "interrupt", interrupt: this.interrupt }
-          : { type: "RUN_FINISHED", threadId: input.threadId, runId: input.runId },
-      ];
+    const answer = input.resume?.find((r) => r.interruptId === this.interrupt.id);
+    if (this.paused && answer) {
+      this.resumes.push(answer.payload);
+      this.paused = false;
+      events = [started, snapshot, ...text("m2", "Thanks, continuing."),
+        { type: "RUN_FINISHED", threadId: thread, runId: SERVER_RUN, outcome: { type: "success" } }];
+    } else if (this.paused && input.messages.length === 0) {
+      events = [started, snapshot, interrupted]; // reconnect: nothing runs
     } else {
-      this.pausedRun = input.runId;
-      events = [
-        { type: "RUN_STARTED", threadId: input.threadId, runId: input.runId },
-        { type: "STATE_SNAPSHOT", snapshot: { agent: "research" } },
-        ...text("m1", "Which region?"),
-        { type: "RUN_FINISHED", threadId: input.threadId, runId: input.runId, outcome: "interrupt", interrupt: this.interrupt },
-      ];
+      this.paused = true;
+      events = [started, snapshot, ...text("m1", "Which region?"), interrupted];
     }
     const body = events.map((e) => `data: ${JSON.stringify(e)}\n\n`).join("");
     return new Response(body, { status: 200, headers: { "Content-Type": "text/event-stream" } });

@@ -4,7 +4,7 @@ asks:
     ask: "Simple web chat, CLI or messaging bot"
     packages: [WP02, WP11]
     tests:
-      - test: 'frontend/app/(chat)/__tests__/chat.test.ts::a reload mid-run reconnects and shows history and the pending card'
+      - test: 'frontend/app/(chat)/__tests__/chat.test.ts::a reload mid-run reconnects, shows history and the pending card, and runs nothing'
         partial: true  # WP11 frontend side only, against a typed mock of the WP02 endpoint
   - id: R2
     ask: "Pick an agent or route the request"

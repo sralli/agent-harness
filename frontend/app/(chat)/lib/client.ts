@@ -43,12 +43,17 @@ export class AgUiClient {
     return this.post({ threadId, runId, messages, state: {}, tools: [], context: [], forwardedProps: {} });
   }
 
-  /** Resume the paused run with a card's answer. Same threadId and runId: never a new run. */
+  /** Answer a paused interrupt by its id. The server resumes the run it paused, never a new one. */
   resume(threadId: string, runId: string, payload: ResumePayload): Promise<AsyncGenerator<AgUiEvent>> {
-    return this.post({ threadId, runId, messages: [], state: {}, tools: [], context: [], forwardedProps: { command: { resume: payload } } });
+    const resume = [{ interruptId: payload.interruptId, payload }];
+    return this.post({ threadId, runId, messages: [], state: {}, tools: [], context: [], resume, forwardedProps: {} });
   }
 
-  /** Reconnect after a reload: no new message; the server replays messages and any pending interrupt. */
+  /**
+   * Reload while a card is open: an empty request with no resume. WP02 answers with the snapshot and
+   * the open interrupt and runs nothing. Only call this when a card was pending, because on a thread
+   * with no open interrupt the same request would start a new run.
+   */
   reconnect(threadId: string, runId: string): Promise<AsyncGenerator<AgUiEvent>> {
     return this.post({ threadId, runId, messages: [], state: {}, tools: [], context: [], forwardedProps: {} });
   }
