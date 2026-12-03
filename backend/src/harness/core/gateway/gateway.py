@@ -46,13 +46,14 @@ class Gateway:
         self._sources = sources
         self._clock = clock
         self._policy = policy or RetryPolicy()
+        self._seeded: set[str] = set()
 
     async def call(self, ctx: StepContext, tool: str, args: dict[str, Any]) -> ToolResult:
         key = tool_call_key(ctx, tool, args)
         spec = CATALOG.get(tool)
         denial = self._denial(ctx, tool, spec)
         if denial is not None or spec is None:
-            return await self._finish(ctx, key, tool, args, 1, ToolOutcome.DENIED, {}, denial)
+            return await self._finish(ctx, key, tool, args, 0, ToolOutcome.DENIED, {}, denial)
         logged = await self._log.get(ctx.user_id, key)
         if logged is not None:  # same key: the answer exists, nothing runs, nothing is charged
             return ToolResult(
@@ -84,24 +85,25 @@ class Gateway:
             valid = spec.input_model.model_validate(args).model_dump(mode="json")
         except ValidationError as exc:
             msg = f"bad input: {exc.error_count()} errors"
-            return await self._finish(ctx, key, tool, args, 1, ToolOutcome.FAILED, {}, msg)
+            return await self._finish(ctx, key, tool, args, 0, ToolOutcome.FAILED, {}, msg)
         if spec.kind is ToolKind.REQUEST:  # sends are requests only; approvals live in WP14
             msg = "approval required before this can run"
             return await self._finish(
-                ctx, key, tool, args, 1, ToolOutcome.APPROVAL_REQUIRED, {}, msg
+                ctx, key, tool, args, 0, ToolOutcome.APPROVAL_REQUIRED, {}, msg
             )
         handler = self._handlers.get(tool)
         if handler is None:
             msg = f"no handler registered for {tool}"
-            return await self._finish(ctx, key, tool, args, 1, ToolOutcome.FAILED, {}, msg)
+            return await self._finish(ctx, key, tool, args, 0, ToolOutcome.FAILED, {}, msg)
         max_attempts = 1 + (self._policy.max_retries if spec.safe_to_repeat else 0)
         outcome, data, error = ToolOutcome.FAILED, {}, None
         attempt = 0
         while attempt < max_attempts:
+            await self._seed_budget(ctx)
             if not self._budget.try_charge(ctx.run_id):
                 msg = "call budget exhausted; the run stops as partial with saved work kept"
                 return await self._finish(
-                    ctx, key, tool, args, max(attempt, 1), ToolOutcome.BUDGET_EXHAUSTED, data, msg
+                    ctx, key, tool, args, attempt, ToolOutcome.BUDGET_EXHAUSTED, data, msg
                 )
             attempt += 1
             outcome, data, error = await self._attempt(ctx, spec, handler, valid)
@@ -117,6 +119,14 @@ class Gateway:
             else:  # it may have happened: never retried, never assumed
                 outcome, error = ToolOutcome.UNKNOWN, "timed out; it may or may not have happened"
         return await self._finish(ctx, key, tool, args, attempt, outcome, data, error)
+
+    async def _seed_budget(self, ctx: StepContext) -> None:
+        """After a restart the budget starts from the attempts already logged for the run."""
+        if ctx.run_id in self._seeded:
+            return
+        rows = await self._log.list_for_run(ctx.user_id, ctx.run_id)
+        self._budget.seed(ctx.run_id, sum(r.attempt for r in rows))
+        self._seeded.add(ctx.run_id)
 
     async def _attempt(
         self, ctx: StepContext, spec: ToolSpec, handler: ToolHandler, args: dict[str, Any]
@@ -156,7 +166,7 @@ class Gateway:
         key: str,
         tool: str,
         args: dict[str, Any],
-        attempt: int,
+        charged: int,  # real attempts charged to the budget; 0 when nothing ran
         outcome: ToolOutcome,
         data: dict[str, Any],
         error: str | None,
@@ -171,7 +181,7 @@ class Gateway:
                 args_hash=stable_hash(args),
                 outcome=outcome,
                 result=data,
-                attempt=attempt,
+                attempt=charged,
                 position=ctx.call_site.position if ctx.call_site else None,
                 code_hash=ctx.call_site.code_hash if ctx.call_site else None,
                 error=error,

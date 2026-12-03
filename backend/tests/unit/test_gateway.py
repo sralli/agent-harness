@@ -123,3 +123,16 @@ async def test_request_tool_needs_approval_and_bad_input_fails() -> None:
     assert res.outcome is ToolOutcome.APPROVAL_REQUIRED
     bad = await gw.call(make_ctx(), "docs.list", {"nope": 1})
     assert bad.outcome is ToolOutcome.FAILED
+
+
+async def test_budget_survives_restart_by_reading_the_call_log() -> None:
+    log, sources = MemoryToolCallLog(), Sources()
+    first = Gateway({"docs.list": Counter()}, log, CallBudget(2), sources, SystemClock())
+    for n in range(2):
+        site = CallSite(code_hash="h", position=n)
+        await first.call(make_ctx(call_site=site), "docs.list", {"query": str(n)})
+    h = Counter()
+    second = Gateway({"docs.list": h}, log, CallBudget(2), sources, SystemClock())
+    site = CallSite(code_hash="h", position=2)
+    res = await second.call(make_ctx(call_site=site), "docs.list", {"query": "again"})
+    assert res.outcome is ToolOutcome.BUDGET_EXHAUSTED and h.calls == 0

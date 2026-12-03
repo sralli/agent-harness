@@ -1,7 +1,11 @@
 """R40: Call limits, timeouts, bounded retries  (packages: WP04)"""
 
 from tests.support import make_ctx
-from tests.unit.test_gateway import Counter, Sources
+from tests.unit.test_gateway import (
+    Counter,
+    Sources,
+    test_budget_survives_restart_by_reading_the_call_log,
+)
 
 from harness.adapters.memory import MemoryToolCallLog, SystemClock
 from harness.core.gateway import CallBudget, Gateway, RetryPolicy
@@ -26,3 +30,7 @@ async def test_r40() -> None:
     assert (
         await gw2.call(make_ctx(), "docs.list", {"query": "x"})
     ).outcome is ToolOutcome.BUDGET_EXHAUSTED
+
+
+async def test_r40_limit_holds_after_restart() -> None:
+    await test_budget_survives_restart_by_reading_the_call_log()

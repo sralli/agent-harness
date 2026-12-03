@@ -16,5 +16,9 @@ class CallBudget:
         self._used[run_id] = used + 1
         return True
 
+    def seed(self, run_id: str, used: int) -> None:
+        """Start a run at `used` attempts (rebuilt from the call log after a restart)."""
+        self._used[run_id] = max(self._used.get(run_id, 0), used)
+
     def used(self, run_id: str) -> int:
         return self._used.get(run_id, 0)
