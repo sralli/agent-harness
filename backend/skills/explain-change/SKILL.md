@@ -7,4 +7,4 @@ agents: [research, patent]
 tools: []
 ---
 
-Call `explain(old, new, causes)` from `explain_change.py`. `causes` maps a field name to the input (name@version) that changed it. Every changed field is listed. A changed field with no known cause is reported with cause `Unknown`, never guessed.
+Call `explain(old, new, causes)` from `scripts/run.py`. `causes` maps a field name to the input (name@version) that changed it. Every changed field is listed. A changed field with no known cause is reported with cause `Unknown`, never guessed.

@@ -7,4 +7,4 @@ agents: [research, patent]
 tools: [artifacts.save]
 ---
 
-Call `report(expected, found, reasons)` from `partial_report.py`. Lists each expected item as present or missing, with the reason it is missing. Status is `complete`, `partial` or `blocked`. Missing is never counted as zero.
+Call `report(expected, found, reasons)` from `scripts/run.py`. Lists each expected item as present or missing, with the reason it is missing. Status is `complete`, `partial` or `blocked`. Missing is never counted as zero.

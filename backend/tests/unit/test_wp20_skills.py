@@ -68,7 +68,7 @@ def test_partial_result_report_says_what_is_missing_and_why() -> None:
     assert mod.report(["a"], ["a"], {})["status"] == "complete"
 
 
-def test_cite_excerpt_saves_only_verbatim_quotes(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_cite_excerpt_saves_only_exact_quotes(monkeypatch: pytest.MonkeyPatch) -> None:
     mod = load("cite-excerpt", "cite_excerpt")
     saved: list[tuple[str, str]] = []
 
@@ -78,9 +78,24 @@ def test_cite_excerpt_saves_only_verbatim_quotes(monkeypatch: pytest.MonkeyPatch
 
     monkeypatch.setattr(mod.evidence, "excerpt", fake_excerpt)
     text = "The sensor  detects\npresence at 60 GHz."
-    assert mod.cite("s1", text, "detects presence") == {"status": "ok", "excerpt_id": "ex1"}
+    assert mod.cite("s1", text, "detects\npresence") == {"status": "ok", "excerpt_id": "ex1"}
+    assert mod.cite("s1", text, "detects presence")["status"] == "unverified"  # not byte for byte
     assert mod.cite("s1", text, "detects absence")["status"] == "unverified"
-    assert saved == [("s1", "detects presence")]
+    assert mod.cite("s1", text, "")["status"] == "unverified"
+    assert saved == [("s1", "detects\npresence")]
+
+
+def test_cite_excerpt_returns_unverified_when_the_door_refuses(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    mod = load("cite-excerpt", "cite_excerpt")
+
+    def refuse(source_id: str, quote: str) -> dict[str, str]:
+        raise mod.ToolError("failed: quote not in source")
+
+    monkeypatch.setattr(mod.evidence, "excerpt", refuse)
+    res = mod.cite("s1", "abc def", "abc")
+    assert res["status"] == "unverified" and "not saved" in res["reason"]
 
 
 def test_write_subagent_brief_is_read_only_and_deterministic() -> None:
@@ -88,17 +103,17 @@ def test_write_subagent_brief_is_read_only_and_deterministic() -> None:
     a = mod.write_brief("Check page", ["s2", "s1"], ["pages.fetch"], ["claim"])
     b = mod.write_brief("Check page", ["s1", "s2"], ["pages.fetch"], ["claim"])
     assert a["status"] == "ok" and a["subtask_id"] == b["subtask_id"]
-    refused = mod.write_brief("x", [], ["pages.fetch", "artifacts.save"], [])
-    assert refused["status"] == "refused"
+    assert mod.write_brief("x", [], ["pages.fetch", "artifacts.save"], [])["status"] == "refused"
+    assert mod.write_brief("x", [], ["some.future_tool"], [])["status"] == "refused"
 
 
 def test_merge_and_verify_keeps_conflicts_and_flags_missing_evidence() -> None:
     mod = load("merge-and-verify", "merge_verify")
     out = mod.merge(
         [
-            {"key": "price", "value": "10", "excerpt_id": "e1", "from": "a"},
-            {"key": "price", "value": "12", "excerpt_id": "e2", "from": "b"},
-            {"key": "range", "value": "8m", "excerpt_id": "", "from": "a"},
+            {"key": "price", "value": "10", "excerpt_id": "e1", "source": "x"},
+            {"key": "price", "value": "12", "excerpt_id": "e2", "source": "x"},
+            {"key": "range", "value": "8m", "excerpt_id": "", "source": "x"},
         ]
     )
     assert out["conflicts"] == ["price"]

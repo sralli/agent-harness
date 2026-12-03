@@ -5,17 +5,32 @@ import json
 
 from harness_sdk import finish
 
-WRITE_TOOLS = frozenset(
-    {"evidence.excerpt", "artifacts.save", "forms.fill", "packets.build", "packets.request_send"}
+READ_TOOLS = frozenset(
+    {
+        "docs.list",
+        "docs.read",
+        "products.search",
+        "pages.fetch",
+        "companies.resolve",
+        "reviews.query",
+        "keywords.query",
+        "patents.search",
+        "patents.fetch",
+        "patents.family",
+        "artifacts.get",
+    }
 )
 
 
 def write_brief(
     goal: str, inputs: list[str], tools: list[str], output_fields: list[str]
 ) -> dict[str, object]:
-    banned = sorted(set(tools) & WRITE_TOOLS)
+    banned = sorted(set(tools) - READ_TOOLS)
     if banned:
-        return {"status": "refused", "reason": f"write tools not allowed: {', '.join(banned)}"}
+        return {
+            "status": "refused",
+            "reason": f"tools not on the read-only list: {', '.join(banned)}",
+        }
     brief: dict[str, object] = {
         "goal": goal.strip(),
         "inputs": sorted(inputs),

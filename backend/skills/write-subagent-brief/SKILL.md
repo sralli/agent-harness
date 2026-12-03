@@ -7,4 +7,4 @@ agents: [research, patent]
 tools: []
 ---
 
-Call `write_brief(goal, inputs, tools, output_fields)` from `subagent_brief.py`. Write tools are refused: sub-agents are read-only. The brief is deterministic, so the same brief hashes to the same subtask id.
+Call `write_brief(goal, inputs, tools, output_fields)` from `scripts/run.py`. Only tools on the read-only list are allowed; anything else is refused, so sub-agents stay read-only. The brief is deterministic, so the same brief hashes to the same subtask id.

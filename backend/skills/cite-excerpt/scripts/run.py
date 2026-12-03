@@ -3,21 +3,21 @@
 import json
 
 from harness_sdk import evidence, finish
-
-
-def _norm(text: str) -> str:
-    return " ".join(text.split())
+from harness_sdk.client import ToolError
 
 
 def quote_in_source(source_text: str, quote: str) -> bool:
-    q = _norm(quote)
-    return bool(q) and q in _norm(source_text)
+    return bool(quote) and quote in source_text
 
 
 def cite(source_id: str, source_text: str, quote: str) -> dict[str, str]:
+    """Save the quote exactly as given; the door requires it byte for byte in the source."""
     if not quote_in_source(source_text, quote):
         return {"status": "unverified", "reason": "quote not found verbatim in source text"}
-    saved = evidence.excerpt(source_id=source_id, quote=_norm(quote))
+    try:
+        saved = evidence.excerpt(source_id=source_id, quote=quote)
+    except ToolError as exc:
+        return {"status": "unverified", "reason": f"excerpt not saved: {exc}"}
     return {"status": "ok", "excerpt_id": saved["excerpt_id"]}
 
 
