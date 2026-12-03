@@ -14,14 +14,15 @@ import hashlib
 import re
 from pathlib import Path
 
-from harness.adapters.sandbox import bridge
 from harness.adapters.sandbox.checker import check_code, check_scripts, script_modules
+from harness.adapters.sandbox.prelude import build_prelude
 from harness.adapters.sandbox.subprocess_runner import Checker
 from harness.domain.context import StepContext
 from harness.domain.errors import CodeRunFailed, SandboxViolation
-from harness.domain.results import CodeRunResult, Limits, SdkCall
+from harness.domain.results import CodeRunResult, Limits
 from harness.domain.types import CodeRunStatus
 from harness.ports import ToolPort
+from harness.sdk_runtime import bridge
 
 LABEL = "harness.sandbox"
 IMAGE = "harness-sandbox:latest"
@@ -53,10 +54,17 @@ def exec_args(name: str, program: str) -> list[str]:
 
 
 class DockerSandbox:
-    def __init__(self, tools: ToolPort, image: str = IMAGE, checker: Checker = check_code) -> None:
+    def __init__(
+        self,
+        tools: ToolPort,
+        image: str = IMAGE,
+        checker: Checker = check_code,
+        runtime_guard: bool = True,  # False only in tests that prove the container's own locks
+    ) -> None:
         self._tools = tools
         self._image = image
         self._check = checker
+        self._runtime_guard = runtime_guard
         self._containers: dict[str, str] = {}  # run_id -> container name
         self._locks: dict[str, asyncio.Lock] = {}
 
@@ -78,11 +86,17 @@ class DockerSandbox:
                 code_hash=code_hash, status=CodeRunStatus.REJECTED, calls=[], error=str(exc)
             )
         name = await self._container_for(ctx.run_id, limits)
-        calls: list[SdkCall] = []
         view = ctx.model_copy(
             update={"allowed_tools": bridge.narrow(ctx.allowed_tools, allowed_tools)}
         )
-        program = bridge.bootstrap(code, limits, SDK_DIR, skill_scripts_dir, False)
+        program = build_prelude(
+            code,
+            limits,
+            SDK_DIR,
+            skill_scripts_dir,
+            cap_address_space=False,
+            runtime_guard=self._runtime_guard,
+        )
         proc = await asyncio.create_subprocess_exec(
             "docker",
             *exec_args(name, program),
@@ -90,18 +104,11 @@ class DockerSandbox:
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
         )
-        try:
-            return await asyncio.wait_for(
-                bridge.serve(self._tools, view, proc, code_hash, limits, calls),
-                limits.wall_seconds,
-            )
-        except TimeoutError:
-            await self._remove(ctx.run_id)  # the code may still be running inside; end it
-            return bridge.stopped(code_hash, calls, "wall-clock limit")
-        finally:
-            if proc.returncode is None:
-                proc.kill()
-            await proc.wait()
+
+        async def remove_container() -> None:
+            await self._remove(ctx.run_id)  # the code may still run inside; end it
+
+        return await bridge.drive(self._tools, view, proc, code_hash, limits, remove_container)
 
     async def close_run(self, run_id: str) -> None:
         await self._remove(run_id)

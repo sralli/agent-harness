@@ -178,8 +178,10 @@ asks:
     ask: "Documents are data"
     packages: [WP05, WP24]
     tests:
-      - test: backend/tests/unit/test_sandbox_contract.py::test_forbidden_code_is_rejected_before_running
-        partial: true  # code cannot import network or process modules; fetched-text handling is WP24
+      - test: backend/tests/unit/test_sandbox_contract.py::test_tool_outside_the_runs_tool_view_is_denied
+        partial: true  # run code cannot widen its tool view; fetched-text handling is WP24
+      - test: backend/tests/unit/test_sandbox_contract.py::test_read_only_step_cannot_write
+        partial: true  # run code cannot write from a read-only step
   - id: R44
     ask: "Exact action; reject does nothing; edits re-approved"
     packages: [WP14, WP11]

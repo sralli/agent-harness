@@ -14,7 +14,7 @@ from harness.adapters.memory import (
     SystemClock,
 )
 from harness.adapters.sandbox import DockerSandbox, build_image
-from harness.adapters.sandbox.docker_runner import create_args, exec_args
+from harness.adapters.sandbox.docker_runner import container_name, create_args, exec_args
 from harness.adapters.stub_gateway import StubGateway
 from harness.domain.results import Limits
 from harness.domain.types import CodeRunStatus
@@ -47,42 +47,39 @@ def test_step_exec_runs_in_tmp() -> None:
     assert exec_args("n", "prog")[:4] == ["exec", "-i", "-w", "/tmp"]
 
 
+def _unguarded() -> DockerSandbox:
+    """No static check and no in-process audit hook: only the container stands in the way."""
+    gateway = StubGateway(
+        MemoryArtifactStore(), MemoryToolCallLog(), SystemClock(), MemoryEventSink()
+    )
+    return DockerSandbox(gateway, checker=_permissive, runtime_guard=False)
+
+
 @pytest.mark.docker
-async def test_network_is_blocked_at_runtime() -> None:
+async def test_network_is_blocked_by_the_container_itself() -> None:
     await build_image(ROOT / "backend" / "harness_sdk", ROOT / "docker" / "sandbox" / "Dockerfile")
     code = (
         "import socket\nfrom harness_sdk import finish\n"
         "try:\n    socket.create_connection(('1.1.1.1', 80), timeout=2)\n    finish('connected')\n"
         "except OSError:\n    finish('blocked')\n"
     )
-    box = _box()
+    box = _unguarded()
     try:
         out = await box.run(make_ctx(run_id="net"), code, SDK, Limits(), ())
         assert out.status is CodeRunStatus.OK and out.result == "blocked"
+        import subprocess
+
+        mode = subprocess.run(
+            ["docker", "inspect", "-f", "{{.HostConfig.NetworkMode}}", container_name("net")],
+            capture_output=True, text=True, check=True,
+        ).stdout.strip()  # fmt: skip
+        assert mode == "none"
     finally:
         await box.close_run("net")
 
 
 @pytest.mark.docker
-async def test_network_is_blocked_even_with_the_runtime_guard_removed() -> None:
-    """A raw _socket skips the in-process guard; the container's --network none still stops it."""
-    await build_image(ROOT / "backend" / "harness_sdk", ROOT / "docker" / "sandbox" / "Dockerfile")
-    code = (
-        "import _socket\nfrom harness_sdk import finish\n"
-        "s = _socket.socket(_socket.AF_INET, _socket.SOCK_STREAM)\ns.settimeout(2)\n"
-        "try:\n    s.connect(('1.1.1.1', 80))\n    finish('connected')\n"
-        "except OSError:\n    finish('blocked')\n"
-    )
-    box = _box()
-    try:
-        out = await box.run(make_ctx(run_id="net2"), code, SDK, Limits(), ())
-        assert out.result == "blocked"
-    finally:
-        await box.close_run("net2")
-
-
-@pytest.mark.docker
-async def test_root_is_read_only_and_tmp_is_writable() -> None:
+async def test_root_is_read_only_and_tmp_is_writable() -> None:  # container flags, guard off
     await build_image(ROOT / "backend" / "harness_sdk", ROOT / "docker" / "sandbox" / "Dockerfile")
     code = (
         "from harness_sdk import finish\nres = []\n"
@@ -91,7 +88,7 @@ async def test_root_is_read_only_and_tmp_is_writable() -> None:
         "    except OSError:\n        res.append('ro')\n"
         "finish(','.join(res))\n"
     )
-    box = _box()
+    box = _unguarded()
     try:
         out = await box.run(make_ctx(run_id="ro"), code, SDK, Limits(), ())
         assert out.result == "ro,ro,w"

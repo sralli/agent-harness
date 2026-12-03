@@ -14,13 +14,14 @@ import tempfile
 from collections.abc import Callable
 from pathlib import Path
 
-from harness.adapters.sandbox import bridge
 from harness.adapters.sandbox.checker import check_code, check_scripts, script_modules
+from harness.adapters.sandbox.prelude import build_prelude
 from harness.domain.context import StepContext
 from harness.domain.errors import SandboxViolation
-from harness.domain.results import CodeRunResult, Limits, SdkCall
+from harness.domain.results import CodeRunResult, Limits
 from harness.domain.types import CodeRunStatus
 from harness.ports import ToolPort
+from harness.sdk_runtime import bridge
 
 _BACKEND = Path(__file__).resolve().parents[4]  # backend/, which holds harness_sdk/
 
@@ -50,11 +51,12 @@ class SubprocessSandbox:
             return CodeRunResult(
                 code_hash=code_hash, status=CodeRunStatus.REJECTED, calls=[], error=str(exc)
             )
-        calls: list[SdkCall] = []
         view = ctx.model_copy(
             update={"allowed_tools": bridge.narrow(ctx.allowed_tools, allowed_tools)}
         )
-        program = bridge.bootstrap(code, limits, str(_BACKEND), skill_scripts_dir, True)
+        program = build_prelude(
+            code, limits, str(_BACKEND), skill_scripts_dir, cap_address_space=True
+        )
         with tempfile.TemporaryDirectory() as cwd:
             proc = await asyncio.create_subprocess_exec(
                 sys.executable,
@@ -69,16 +71,8 @@ class SubprocessSandbox:
             )
             self._procs.setdefault(ctx.run_id, set()).add(proc)
             try:
-                return await asyncio.wait_for(
-                    bridge.serve(self._tools, view, proc, code_hash, limits, calls),
-                    limits.wall_seconds,
-                )
-            except TimeoutError:
-                return bridge.stopped(code_hash, calls, "wall-clock limit")
+                return await bridge.drive(self._tools, view, proc, code_hash, limits, _noop)
             finally:
-                if proc.returncode is None:
-                    proc.kill()
-                await proc.wait()
                 self._procs[ctx.run_id].discard(proc)
 
     async def close_run(self, run_id: str) -> None:
@@ -88,3 +82,7 @@ class SubprocessSandbox:
 
     async def cleanup_orphans(self) -> int:
         return 0  # a subprocess dies with its parent; nothing outlives a restart
+
+
+async def _noop() -> None:
+    """Nothing beyond killing the process is needed when the wall-clock limit hits."""

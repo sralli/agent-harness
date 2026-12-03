@@ -15,7 +15,19 @@ ALLOWED_STDLIB = frozenset(
     {"json", "math", "re", "datetime", "hashlib", "collections", "typing", "dataclasses"}
     | {"itertools", "functools", "textwrap", "decimal", "statistics"}
 )
-BANNED_CALLS = frozenset({"eval", "exec", "compile", "open", "__import__", "input", "breakpoint"})
+# Builtins that reach files, the import system or the interpreter's namespaces. Banned as any
+# name (a call, a value, an alias), not only as a direct call.
+BANNED_NAMES = frozenset(
+    {"eval", "exec", "compile", "open", "input", "breakpoint", "getattr", "setattr", "delattr"}
+    | {"globals", "locals", "vars", "dir", "memoryview", "help", "exit", "quit"}
+)
+# Attributes that reach the interpreter or the OS through an allowed module (`dataclasses.sys`).
+BANNED_ATTRS = frozenset(
+    {"sys", "os", "modules", "builtins", "subprocess", "socket", "_socket", "tempfile", "shutil"}
+    | {"importlib", "ctypes", "threading", "asyncio", "open", "system", "popen", "codecs", "io"}
+    | {"inspect", "gc", "signal", "posix", "nt", "pathlib", "linecache", "traceback"}
+)
+BANNED_CALLS = BANNED_NAMES  # kept for callers that import the old name
 
 
 def check_code(
@@ -37,12 +49,25 @@ def check_code(
         for name in _imported(node):
             if not any(name == m or name.startswith(m + ".") for m in allowed):
                 raise SandboxViolation(f"import not allowed: {name}")
-        if (
-            isinstance(node, ast.Call)
-            and isinstance(node.func, ast.Name)
-            and node.func.id in BANNED_CALLS
-        ):
-            raise SandboxViolation(f"call not allowed: {node.func.id}")
+        _check_names(node)
+
+
+def _check_names(node: ast.AST) -> None:
+    """Reject dunders, banned builtins used in any way, and attributes that reach sys or os."""
+    if isinstance(node, ast.Name) and (node.id in BANNED_NAMES or _dunder(node.id)):
+        raise SandboxViolation(f"name not allowed: {node.id}")
+    if isinstance(node, ast.Attribute) and (node.attr in BANNED_ATTRS or _dunder(node.attr)):
+        raise SandboxViolation(f"attribute not allowed: {node.attr}")
+    if isinstance(node, ast.alias) and (node.name.split(".")[-1] in BANNED_ATTRS | BANNED_NAMES):
+        raise SandboxViolation(f"import not allowed: {node.name}")
+    if isinstance(node, ast.alias) and _dunder(node.name):
+        raise SandboxViolation(f"import not allowed: {node.name}")
+    if isinstance(node, ast.arg) and _dunder(node.arg):
+        raise SandboxViolation(f"name not allowed: {node.arg}")
+
+
+def _dunder(name: str) -> bool:
+    return name.startswith("__") and name != "__name__"
 
 
 def script_modules(scripts_dir: Path | None) -> frozenset[str]:

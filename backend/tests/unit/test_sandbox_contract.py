@@ -78,6 +78,15 @@ async def rig(request: pytest.FixtureRequest) -> AsyncIterator[Rig]:
         "__import__('os')",
         "async def f():\n    pass",
         "def (",
+        "o = open\no('/etc/hostname').read()",
+        "b = __builtins__ if isinstance(__builtins__, dict) else __builtins__.__dict__\n"
+        "b['__im'+'port__']('os').popen('id').read()",
+        "import dataclasses\ndataclasses.sys.modules['os'].popen('echo pwned').read()",
+        "().__class__.__mro__[1].__subclasses__()",
+        "import typing\ntyping.sys",
+        "getattr(__import__, 'x')",
+        "from dataclasses import sys",
+        "f = eval",
     ],
 )
 async def test_forbidden_code_is_rejected_before_running(rig: Rig, code: str) -> None:
@@ -180,3 +189,94 @@ async def test_runs_are_saved_to_code_runs() -> None:
     assert saved.result == ok.result and saved.calls[0]["tool"] == "artifacts.save"
     rejected = await store.get(ALICE, "s2", bad.code_hash)
     assert rejected and rejected.status is CodeRunStatus.REJECTED and rejected.error
+
+
+# Runtime lock: code that gets past the static check still cannot do harm. These run the code
+# through the unchecked path so only the audit hook (or the container) stands in the way.
+def _unchecked(code: str, modules: list[str], extra: frozenset[str]) -> None:
+    return None
+
+
+ESCAPES = [
+    "import socket\nsocket.create_connection(('1.1.1.1', 80), timeout=1)",
+    "import _socket\ns = _socket.socket()\ns.settimeout(1)\ns.connect(('1.1.1.1', 80))",
+    "import os\nos.popen('id').read()",
+    "import os\nos.system('id')",
+    "import subprocess\nsubprocess.run(['id'])",
+    "x = open('/etc/hostname').read()",
+    "import os\nos.listdir('/home')",
+    "open('/tmp/x', 'w').write('x')",
+]
+
+
+@pytest.mark.parametrize("code", ESCAPES)
+async def test_runtime_lock_stops_code_that_skips_the_static_check(code: str) -> None:
+    gateway = StubGateway(
+        MemoryArtifactStore(), MemoryToolCallLog(), SystemClock(), MemoryEventSink()
+    )
+    box = SubprocessSandbox(gateway, checker=_unchecked)
+    out = await box.run(CTX, code, SDK, Limits(), SAVE)
+    assert out.status is CodeRunStatus.FAILED and "blocked by the sandbox" in str(out.error)
+
+
+async def test_stderr_flood_cannot_outlive_the_wall_clock(rig: Rig) -> None:
+    out = await rig.sandbox.run(
+        CTX, "raise ValueError('e' * 300000)", SDK, Limits(wall_seconds=4), SAVE
+    )
+    assert out.status is CodeRunStatus.FAILED
+
+
+async def test_direct_stderr_write_flood_ends_within_the_wall_clock() -> None:
+    gateway = StubGateway(
+        MemoryArtifactStore(), MemoryToolCallLog(), SystemClock(), MemoryEventSink()
+    )
+    box = SubprocessSandbox(gateway, checker=_unchecked)
+    code = "import sys\nsys.stderr.write('e' * 300000)\nsys.stderr.flush()\nwhile True:\n    pass"
+    out = await box.run(CTX, code, SDK, Limits(wall_seconds=3, cpu_seconds=30), SAVE)
+    assert out.status is CodeRunStatus.LIMIT_EXCEEDED
+
+
+async def test_invalid_utf8_on_stdout_is_a_failed_result_not_an_exception() -> None:
+    gateway = StubGateway(
+        MemoryArtifactStore(), MemoryToolCallLog(), SystemClock(), MemoryEventSink()
+    )
+    box = SubprocessSandbox(gateway, checker=_unchecked)
+    code = (
+        "import sys\nsys.stdout.buffer.write(b'\\xff\\xfe\\n')\n"
+        "sys.stdout.flush()\nraise SystemExit(3)"
+    )
+    out = await box.run(CTX, code, SDK, Limits(), SAVE)
+    assert out.status is CodeRunStatus.FAILED
+
+
+async def test_stderr_flood_then_hang_hits_the_wall_clock(rig: Rig) -> None:
+    code = "raise_ = 'e' * 300000\nwhile True:\n    pass"
+    out = await rig.sandbox.run(CTX, code, SDK, Limits(wall_seconds=3, cpu_seconds=30), SAVE)
+    assert out.status is CodeRunStatus.LIMIT_EXCEEDED
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "print('\\x00SDK notjson')",
+        "print('\\x00DONE {bad')",
+        "print('\\x00SDK {}')",
+        'print(\'\\x00SDK {"tool": 1, "args": []}\')',
+        "print('x' * 200000)",
+    ],
+)
+async def test_bad_bridge_output_is_a_failed_result_not_an_exception(rig: Rig, body: str) -> None:
+    code = "from harness_sdk import artifacts\nartifacts.save('k', 'c')\n" + body
+    out = await rig.sandbox.run(CTX, code, SDK, Limits(), SAVE)
+    assert out.status is CodeRunStatus.FAILED and out.error
+    assert len(out.calls) == 1
+
+
+async def test_failed_bridge_run_is_still_saved_to_code_runs() -> None:
+    log, store = MemoryToolCallLog(), MemoryCodeRunStore()
+    gateway = StubGateway(MemoryArtifactStore(), log, SystemClock(), MemoryEventSink())
+    box = RecordingSandbox(SubprocessSandbox(gateway), store, SystemClock())
+    code = "from harness_sdk import artifacts\nartifacts.save('k', 'c')\nprint('\\x00SDK notjson')"
+    out = await box.run(CTX, code, SDK, Limits(), SAVE)
+    saved = await store.get(ALICE, CTX.step_id, out.code_hash)
+    assert saved and saved.status is CodeRunStatus.FAILED and len(saved.calls) == 1
