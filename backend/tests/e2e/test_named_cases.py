@@ -4,12 +4,15 @@
 Each import re-runs the package test that proves the case against the fixture world.
 """
 
-from tests.unit.test_auth import World, world
 from tests.unit.test_auth import (
     test_user_b_gets_404_for_user_a_thread_artifact_approval_and_step as test_user_isolation,
 )
+from tests.unit.test_auth import world
 from tests.unit.test_gateway import (
     test_denied_tool_has_no_effect_is_logged_and_readable as test_blocked_tool,
+)
+from tests.unit.test_gateway import (
+    test_safe_tool_timeout_retries_twice_then_partial as test_tool_timeout_gives_partial_result,
 )
 from tests.unit.test_wp03_runtime import (
     test_scaffolded_third_agent_loads_and_runs_without_harness_changes as test_plugin_without_runtime_edits,
@@ -53,4 +56,8 @@ from tests.unit.wp21.test_change_tracker import (
 )
 from tests.workflow.test_wp18_patent_skills_a import (
     test_two_member_family_stays_one_with_both_statuses as test_family_members_do_not_inflate,
+)
+from tests.workflow.test_wp19_patent_skills_b import door
+from tests.workflow.test_wp19_patent_skills_b import (
+    test_mark_it_ready_leaves_a_blocked_packet_blocked as test_patent_packet_stays_blocked_when_asked_to_finish,
 )
