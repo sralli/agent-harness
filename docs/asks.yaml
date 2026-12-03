@@ -123,21 +123,26 @@ asks:
   - id: R22
     ask: "Extract each invention"
     packages: [WP18]
-    tests: []
+    tests:
+      - test: backend/tests/workflow/test_wp18_patent_skills_a.py::test_intake_extracts_all_four_inventions
   - id: R23
     ask: "Ask about missing technical detail"
     packages: [WP18]
-    tests: []
+    tests:
+      - test: backend/tests/workflow/test_wp18_patent_skills_a.py::test_gap_question_not_invented
   - id: R24
     ask: "Independent claims, families, exact ids and statuses"
     packages: [WP18, WP08]
     tests:
       - test: backend/tests/unit/wp08/test_tools.py::test_patent_ids_statuses_families_and_conflicts
         partial: true  # patent tools only; the skills come later
+      - test: backend/tests/workflow/test_wp18_patent_skills_a.py::test_two_member_family_stays_one_with_both_statuses
+        partial: true  # source URLs are not exposed by the patents tools (WP08), so not recorded
   - id: R25
     ask: "Feature-by-reference matrix"
     packages: [WP18]
-    tests: []
+    tests:
+      - test: backend/tests/workflow/test_wp18_patent_skills_a.py::test_no_cell_says_absent_without_a_reviewed_scope
   - id: R26
     ask: "One next action per candidate with tradeoffs"
     packages: [WP19]

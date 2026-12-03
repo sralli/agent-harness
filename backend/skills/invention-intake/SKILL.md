@@ -1,0 +1,16 @@
+---
+name: invention-intake
+description: Extract each invention's problem, mechanism, alternatives, contributors and dated disclosures from the engineering notes.
+metadata:
+  version: "1"
+tools: [docs.list, docs.read, artifacts.save]
+---
+
+Reads every engineering note (`notes/...`), the contributor records and the disclosure history,
+and saves one `invention-record-inv-N` artifact per candidate.
+
+* Every field is copied from the source text. A field the notes do not give is saved as
+  `{"kind": "unknown", "reason": ...}`, never an empty string or a guess.
+* A `MISSING:` line in a note becomes an entry in `unknowns` (see `gap-questions`).
+* Contributors are matched to the contributor records (affiliation, internal or external).
+* Disclosures keep their id, date, kind and venue exactly as recorded.
