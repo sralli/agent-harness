@@ -53,6 +53,8 @@ asks:
     tests:
       - test: backend/tests/unit/test_gateway.py::test_denied_tool_has_no_effect_is_logged_and_readable
         partial: true  # tool-call log only; tracker comes later
+      - test: frontend/components/tracker/__tests__/tracker.test.ts::after a restart the tracker shows what resumed and settled
+        partial: true  # tracker view; page wiring pending
   - id: R10
     ask: "Approval before mock sends"
     packages: [WP14, WP11]
@@ -180,7 +182,9 @@ asks:
   - id: R37
     ask: "Changed inputs mark work stale and recheck"
     packages: [WP21, WP23]
-    tests: []
+    tests:
+      - test: frontend/components/tracker/__tests__/tracker.test.ts::stale and blocked marks appear within a second of the event
+        partial: true  # tracker marks only; change tracker is WP21
   - id: R38
     ask: "Partial results when evidence is thin"
     packages: [WP12, WP20]
@@ -238,7 +242,9 @@ asks:
   - id: R49
     ask: "Every run inspectable"
     packages: [WP23]
-    tests: []
+    tests:
+      - test: frontend/components/tracker/__tests__/tracker.test.ts::activity shows running skill and code, SDK calls, sub-agent lanes and the model mode
+        partial: true  # tracker panel; page wiring pending
   - id: R50
     ask: "Repo, README, fixtures, demo, limitations"
     packages: [WP25, WP00]
@@ -284,6 +290,8 @@ asks:
     tests:
       - test: backend/tests/unit/test_agui.py::test_history_returns_same_steps_as_stream
         partial: true  # history and stream only; tracker UI is WP23
+      - test: frontend/components/tracker/__tests__/tracker.test.ts::a run's tracker after reload matches the one seen live
+        partial: true  # tracker components and model; page wiring comes with the integrator
   - id: R58
     ask: "Code mode by default (ours)"
     packages: [WP05, WP06]
