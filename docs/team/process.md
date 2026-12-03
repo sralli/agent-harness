@@ -42,14 +42,14 @@ A builder may start a wave-2 package early against the ports, as long as its dep
 5. When both approval comments exist for the current head commit, the spec reviewer merges (below).
 
 ## Merging
-1. Take the merge lock: assign yourself to the GitHub issue titled `merge lock`. If someone else is assigned, wait.
+1. Take the merge lock: comment `LOCK WPnn` on issue #1 (`merge lock`) and follow `.claude/skills/merge-with-lock`. If another package holds it, wait.
 2. Rebase the branch on main. Run `make check`.
 3. If it passes, squash-merge, then run `make check` on main.
-4. Release the lock (unassign yourself). The integrator updates `STATUS.md`.
+4. Release the lock: comment `UNLOCK WPnn` on issue #1. The integrator updates `STATUS.md`.
 
 **If anything breaks** (a rebase conflict you cannot resolve inside the package's folders, `make check` failing before or after the merge, or a change needed in a shared file): stop. Do not merge further and do not revert. Add the `needs-owner` label to the PR, comment with what broke, the likely cause and the options, keep the lock, and wait for the owner.
 
 ## Progress tracking
-* `STATUS.md` has one row per package: owner session, status, branch, PR, blocker, next step.
+* `STATUS.md` has one row per package: owner session, status, branch, PR, blocker, next step. Only the integrator edits it, from PR state.
 * Statuses: `todo`, `building`, `in review`, `changes requested`, `needs-owner`, `merged`.
 * `make coverage` prints, for each brief ask in `docs/asks.yaml`, its tests and whether they pass. That is the single view of how close we are.

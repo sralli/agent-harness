@@ -2,7 +2,7 @@
 
 Updated by each agent when its package changes state. Integrator writes a three-line summary here every hour.
 
-**Summary:** spine built and in review (PR #2); make check passes on local Postgres + subprocess sandbox.
+**Summary:** WP00 spine merged 3 Dec (PR #2; make check passes on Linux and macOS). Wave 1 (WP01 to WP11) launched.
 
 | Package | Wave | Reviewer | Status | Session | Branch / PR | Blocker | Next |
 |---|---|---|---|---|---|---|---|

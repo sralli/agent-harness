@@ -17,5 +17,5 @@ description: Merge an approved PR into main safely, one at a time, and hold for 
 Do not merge anything else and do not revert anything.
 1. `gh pr edit <pr> --add-label needs-owner`.
 2. Comment on the PR: what broke (command and error), the likely cause, and two or three options with your recommendation.
-3. Keep the lock assigned so nobody else merges onto a broken state.
+3. Do not post `UNLOCK`, so nobody else merges onto a broken state.
 4. Wait for the owner's reply on the PR.
