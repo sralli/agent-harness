@@ -81,7 +81,7 @@ async def test_the_story_runs_offline_on_the_fake_model() -> None:
     out = io.StringIO()
     got = await demo.story(demo.build_model, out)
     # both agents ran through the same parent loop
-    assert got.research_status == "partial" and got.patent_status == "blocked"
+    assert got.research_status == "done" and got.patent_status == "blocked"
     # the approved v1 was not sent; INV-4 was sent exactly once (two send calls, one delivery)
     assert len(got.deliveries) == 1, got.deliveries
     # a change: INV-1's packet is stale, the unanswered request is cancelled, the step blocked

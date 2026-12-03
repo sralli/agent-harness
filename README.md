@@ -22,7 +22,7 @@ make record       # the same story on live Claude; the owner runs it, see docs/r
 
 `make demo` runs `scripts/demo.py` (walkthrough in [docs/demo.md](docs/demo.md)):
 
-1. Both agents run through the parent loop and the router: Research ends `partial` (see Limitations), Patent stops at the `select` gate, where only a person may choose candidates.
+1. Both agents run through the parent loop and the router: Research runs every phase, Patent stops at the `select` gate, where only a person may choose candidates.
 2. The person selects INV-1 and INV-4. Forms, field checks and counsel packets are built.
 3. The first request to send INV-1's packet to counsel is **rejected**: nothing is sent. The second is **approved** (v1). INV-1's v1 is sent to counsel; calling send twice still gives one delivery. INV-4 is a draft, so no request is made for it (as `request-handoff` does).
 4. The two change files are added to the fixtures (closer prior art; an outside contributor).
@@ -202,8 +202,7 @@ R1 to R50 are the brief's asks; R51 to R59 are ours. "(partial)" means the test 
 
 Stated plainly, so nobody finds them by surprise:
 
-* **The code sandbox is not a security boundary yet (D31, issue #34).** Hardening was deferred by the owner: the package merged on its functional tests. The static import check reads code text and **can be bypassed** (review rounds found routes through `functools`, string annotations and metaclasses that run arbitrary code). The subprocess fallback, which `make demo` uses, runs as the session user with full network and file access and is **not a security boundary**. The Docker sandbox (no network, read-only root, limits) has not yet been run on a machine with a daemon in CI; the owner runs those tests locally. Until #34 closes, run only the repo's own skills and fixture-model code, never code from an untrusted source. Every side effect still goes through the tool door, and sends need a stored approval.
-* **Research ends `partial` in the demo.** The shared output schema of `keywords.query` and `reviews.query` (`ItemsOut`, string-only items) rejects the typed fixture rows, so the voice-of-customer phase fails at the tool door. The run reports `partial` honestly, with its other outputs saved. This needs a fix in `harness.domain.tools`, which only the integrator may change.
+* **The code sandbox is not a security boundary yet (D31, issue #34).** Hardening was deferred by the owner: the package merged on its functional tests. The static import check reads code text and **can be bypassed** (review rounds found routes through `functools`, string annotations and metaclasses that run arbitrary code). The subprocess fallback, which `make demo` uses, runs as the session user with full network and file access and is **not a security boundary**. The Docker sandbox (no network, read-only root, limits) passes its contract tests on the owner's Mac with Docker (#37); CI has no daemon, so those tests skip there. Until #34 closes, run only the repo's own skills and fixture-model code, never code from an untrusted source. Every side effect still goes through the tool door, and sends need a stored approval.
 * **The chat endpoint is not mounted.** `api/app.py` serves login and run history; `POST /agui` waits for the parent loop to be wired in. The demo drives the loop directly.
 * **Approvals are not yet raised by the tool door.** `packets.request_send` returns "approval required" from the door; the demo creates the approval request through `ApprovalService`, as the handoff step will.
 * **Lineage is coarse.** Skills do not record which invention an artifact came from, so the demo builds the change-to-artifact table from the packet's form ids. Staleness reaches the packet, not the matrix or the recommendation.

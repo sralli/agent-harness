@@ -7,7 +7,7 @@ from harness_sdk.client import call
 
 
 class ReviewsQueryResult(TypedDict):
-    items: list[dict[str, str]]
+    items: list[dict[str, object]]
 
 
 def query(
