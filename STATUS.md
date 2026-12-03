@@ -3,7 +3,7 @@
 Edited only by the integrator, from PR state. Last checked 2026-12-03 15:13 UTC.
 
 - **Merged:** wave 1: WP00-WP04, WP06-WP11 (11 of 12). Wave 2: WP13, WP14, WP16, WP17, WP18, WP19 (15:11), WP20 (15:10), WP22, WP23 (9 of 12). INT #14, #15, #16, #22, #23, #25, #28.
-- **In review:** INT #30 (tracker mounted beside the chat). INT for WP23's history fields in progress.
+- **In review:** INT #30 (tracker mounted beside the chat). INT #31 (run history adds tool calls, artifacts, mode).
 - **Blocked:** WP05 (#8) paused for the owner's sandbox-scope ruling and Docker run (D28). It is now the only thing between the project and the rest of wave 2: WP12 waits on it, WP15 and WP21 wait on WP12.
 
 **Wave 2 ready to start (all dependencies merged, not yet opened):** none. Remaining: WP12, WP15, WP21, all behind WP05. Wave 3 (WP24, WP25) starts when wave 2 is merged.
@@ -51,9 +51,9 @@ Edited only by the integrator, from PR state. Last checked 2026-12-03 15:13 UTC.
 | WP13 #20 | Optional `question` field on `RouteDecision` (replaces `"clarify"` sentinel) | after WP13 merges; domain change, small INT PR |
 | WP11 #12, WP23 #18 | `frontend/package.json` `test` script run by `make frontend-check` | [INT PR #23](https://github.com/sralli/agent-harness/pull/23), merged 14:37 (36 frontend tests now in `make check`) |
 | WP23 #18 | Mount `<Tracker>` beside the chat page; `TrackerSource` adapter on `ChatController` events | [INT PR #30](https://github.com/sralli/agent-harness/pull/30), awaiting code review (40/40 frontend tests). Follow-up: WP11's `sse.ts` drops `TOOL_CALL_*` events, so live SDK calls reach the tracker only via history. |
-| WP23 #18 | `GET /runs/{id}/history` also returns `tool_calls`, `artifacts`, `mode`, `recovery` | after WP23 merges; check against `docs/architecture.md` (history shape) — if it changes the contract, `needs-owner` |
+| WP23 #18 | `GET /runs/{id}/history` also returns `tool_calls`, `artifacts`, `mode`, `recovery` | [INT PR #31](https://github.com/sralli/agent-harness/pull/31), awaiting code review. Additive; fits architecture §10 ("full history"). `mode` returns Unknown (stored only per model call), `recovery` waits on WP21, artifact `title`/`claims` are Unknown (not stored), artifact `content` is a string where the tracker expects a field map (design gap, non-blocking). |
 | WP16 #19, WP18 #21 | Skills take no arguments, so each re-runs its searches instead of taking the previous skill's artifact | Design question on the skill invocation contract (architecture): owner decides. Not started. |
-| WP01, WP02, WP03, WP04 (merged), WP05, WP09 | Composition-root wiring in `api/wiring.py` (Auth + `HARNESS_JWT_SECRET`, AguiService, PluginSkills, Gateway, sandbox, model switch) | one INT PR per package, after each merges |
+| WP01, WP02, WP03, WP04 (done in #16), WP05, WP09 | Composition-root wiring (note: WP02's `build_router` is not mounted in `api/wiring.py` yet) in `api/wiring.py` (Auth + `HARNESS_JWT_SECRET`, AguiService, PluginSkills, Gateway, sandbox, model switch) | one INT PR per package, after each merges |
 
 | Package | Wave | Reviewer | Status | Session | Branch / PR | Blocker | Next |
 |---|---|---|---|---|---|---|---|
