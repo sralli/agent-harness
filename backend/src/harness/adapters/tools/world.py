@@ -13,11 +13,9 @@ Layout used (see fixtures/README.md):
 from __future__ import annotations
 
 import hashlib
-import json
 from pathlib import Path
-from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, JsonValue, StrictInt, TypeAdapter
 
 from harness.adapters.tools.rows import Cell, to_cell
 from harness.domain.errors import NotFound, ToolFailure
@@ -72,26 +70,50 @@ class SearchHit(BaseModel):
     file: str
 
 
-def _read_json(path: Path) -> Any:  # noqa: ANN401  # Any: JSON document, shape set by the caller
-    return json.loads(path.read_text(encoding="utf-8"))
+class _SearchFile(BaseModel):
+    queries: dict[str, list[SearchHit]]
 
 
-def _need(doc: object, key: str, where: str) -> Any:  # noqa: ANN401  # Any: JSON value at `key`
-    """doc[key], or a typed failure when the fixture file has the wrong shape."""
-    if not isinstance(doc, dict) or key not in doc:
-        raise ToolFailure(f"fixture {where} has no {key!r}")
-    return doc[key]  # pyright: ignore[reportUnknownVariableType]
+class _PublicationsFile(BaseModel):
+    publications: list[PatentDoc]
+
+
+class _StatusFile(BaseModel):
+    records: list[StatusRecord]
+
+
+class _TemplateFile(BaseModel):
+    fields: list[FormField]
+
+
+class _FetchBlock(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    status: StrictInt
+    error: str | None = None
+    body: JsonValue = None
+
+
+class _CompetitorFile(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    url: str
+    fetch: _FetchBlock
+
+
+_FILE = TypeAdapter(dict[str, JsonValue])
+_ROWS = TypeAdapter(list[dict[str, JsonValue]])
 
 
 class FixtureWorld:
     def __init__(self, root: Path) -> None:
         self._root = root
 
-    def _json(self, rel: str) -> Any:  # noqa: ANN401  # Any: JSON document
+    def _load[M: BaseModel](self, rel: str, model: type[M]) -> M:
+        """Read a fixture file through a model: a wrong shape is a ValidationError, which the
+        toolbox turns into a typed failure."""
         path = self._root / rel
         if not path.is_file():
             raise NotFound(f"fixture {rel}")
-        return _read_json(path)
+        return model.model_validate_json(path.read_text(encoding="utf-8"))
 
     # documents
     def doc_ids(self) -> list[str]:
@@ -114,45 +136,44 @@ class FixtureWorld:
 
     # search, pages
     def search_hits(self) -> list[SearchHit]:
-        raw: dict[str, Any] = self._json("search/results.json")  # Any: JSON
-        queries: dict[str, list[Any]] = _need(raw, "queries", "search/results.json")  # Any: JSON
-        hits = [SearchHit.model_validate(r) for rows in queries.values() for r in rows]
+        file = self._load("search/results.json", _SearchFile)
+        hits = [h for rows in file.queries.values() for h in rows]
         return sorted({h.result_id: h for h in hits}.values(), key=lambda h: h.result_id)
 
     def page_index(self) -> dict[str, PageEntry]:
         """Every URL the fixtures know: search results, plus competitor json with a fetch block."""
         index = {h.url: PageEntry(url=h.url, file=h.file) for h in self.search_hits()}
         for path in sorted((self._root / "competitors").glob("*.json")):
-            doc: dict[str, Any] = _read_json(path)  # Any: JSON
             rel = path.relative_to(self._root).as_posix()
-            if "fetch" in doc and "url" in doc:
-                fetch: dict[str, Any] = doc["fetch"]  # Any: JSON
-                status = int(_need(fetch, "status", rel))
-                fails = None if status == 200 else f"HTTP {status}: {fetch.get('error', 'error')}"
-                index[doc["url"]] = PageEntry(url=doc["url"], file=rel, fails_with=fails)
+            doc = self._load(rel, _CompetitorFile)
+            status = doc.fetch.status
+            fails = None if status == 200 else f"HTTP {status}: {doc.fetch.error or 'error'}"
+            index[doc.url] = PageEntry(url=doc.url, file=rel, fails_with=fails)
         return index
 
     def page_text(self, entry: PageEntry) -> str:
-        path = self._root / entry.file
-        if path.suffix == ".json":
-            fetch = _need(_read_json(path), "fetch", entry.file)
-            body = _need(fetch, "body", entry.file)
-            if not isinstance(body, str):  # a missing or unverified body is not page text
+        if entry.file.endswith(".json"):
+            body = self._load(entry.file, _CompetitorFile).fetch.body
+            if not isinstance(body, str) or not body.strip():  # missing, empty or unverified
                 raise ToolFailure(f"page {entry.url} has no text to cite")
             return body
-        return path.read_text(encoding="utf-8")
+        return (self._root / entry.file).read_text(encoding="utf-8")
 
     # rows
     def rows(self, folder: str, key: str) -> list[dict[str, Cell]]:
         rel = f"{folder}/{folder}.json"
-        rows: list[dict[str, Any]] = _need(self._json(rel), key, rel)  # Any: JSON
+        path = self._root / rel
+        if not path.is_file():
+            raise NotFound(f"fixture {rel}")
+        file = _FILE.validate_json(path.read_text(encoding="utf-8"))
+        if key not in file:
+            raise ToolFailure(f"fixture {rel} has no {key!r}")
+        rows = _ROWS.validate_python(file[key])  # a non-list or non-object row is a ValidationError
         return [{k: to_cell(v) for k, v in row.items()} for row in rows]
 
     # patents
     def patents(self) -> list[PatentDoc]:
-        rel = "patents/publications.json"
-        pubs: list[Any] = _need(self._json(rel), "publications", rel)  # Any: JSON
-        return [PatentDoc.model_validate(p) for p in pubs]
+        return self._load("patents/publications.json", _PublicationsFile).publications
 
     def patent(self, publication_id: str) -> PatentDoc:
         for p in self.patents():
@@ -161,19 +182,12 @@ class FixtureWorld:
         raise NotFound(f"patent {publication_id}")
 
     def status_records(self, publication_id: str) -> list[StatusRecord]:
-        rel = "patents/legal_status.json"
-        records: list[Any] = _need(self._json(rel), "records", rel)  # Any: JSON
-        return [
-            r
-            for r in (StatusRecord.model_validate(x) for x in records)
-            if r.publication_id == publication_id
-        ]
+        records = self._load("patents/legal_status.json", _StatusFile).records
+        return [r for r in records if r.publication_id == publication_id]
 
     # forms
     def form_fields(self, template: str) -> list[FormField]:
-        rel = f"templates/{template}.json"
-        fields: list[Any] = _need(self._json(rel), "fields", rel)  # Any: JSON
-        return [FormField.model_validate(f) for f in fields]
+        return self._load(f"templates/{template}.json", _TemplateFile).fields
 
     def source_text(self, source_id: str) -> str:
         """Text behind a source id: a successfully fetched page, a document or a patent.

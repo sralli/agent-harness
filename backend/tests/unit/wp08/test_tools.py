@@ -181,6 +181,15 @@ async def test_bad_fixture_data_is_a_typed_failure_not_a_crash(
     assert (await toolbox.call(CTX, "keywords.query", {"query": ""})).outcome is ToolOutcome.FAILED
 
 
+WRONG_INSIDE = {  # right top-level key, wrong thing inside it
+    "keywords/keywords.json": ('{"keywords": [1]}', '{"keywords": 5}'),
+    "search/results.json": ('{"queries": []}', '{"queries": {"q": [3]}}'),
+    "patents/publications.json": ('{"publications": 3}',),
+    "patents/legal_status.json": ('{"records": [null]}',),
+    "templates/disclosure_form.json": ('{"fields": "x"}',),
+}
+
+
 async def test_wrong_shaped_fixtures_are_typed_failures(
     world_dir: Path, toolbox: FixtureToolbox
 ) -> None:
@@ -198,7 +207,7 @@ async def test_wrong_shaped_fixtures_are_typed_failures(
     }
     for rel, (tool, args, ctx) in cases.items():
         original = (world_dir / rel).read_text()
-        for broken in ("{}", "[]"):
+        for broken in ("{}", "[]", *WRONG_INSIDE.get(rel, ())):
             (world_dir / rel).write_text(broken)
             r = await toolbox.call(ctx, tool, args)
             assert r.outcome is ToolOutcome.FAILED and r.error, (rel, broken)
@@ -212,7 +221,11 @@ async def test_page_without_a_body_is_not_a_source(
     page = world_dir / "competitors" / "quillon_product.json"
     page.write_text(json.dumps({"url": url, "fetch": {"status": 200}}))
     assert (await toolbox.call(CTX, "pages.fetch", {"url": url})).outcome is ToolOutcome.FAILED
-    page.write_text(json.dumps({"url": url, "fetch": {"status": 200, "body": None}}))
+    for body in (None, "", "  \n", {"kind": "unverified", "reason": "x"}):
+        page.write_text(json.dumps({"url": url, "fetch": {"status": 200, "body": body}}))
+        got = await toolbox.call(CTX, "pages.fetch", {"url": url})
+        assert got.outcome is ToolOutcome.FAILED and got.data == {}, body
+    page.write_text(json.dumps({"url": url, "fetch": {"status": None, "body": "x"}}))
     assert (await toolbox.call(CTX, "pages.fetch", {"url": url})).outcome is ToolOutcome.FAILED
 
 
