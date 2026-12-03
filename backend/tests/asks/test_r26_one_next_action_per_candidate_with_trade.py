@@ -1,8 +1,11 @@
 """R26: One next action per candidate with tradeoffs  (packages: WP19)"""
 
-import pytest
+from tests.workflow.test_wp19_patent_skills_b import (  # noqa: F401
+    DoorStub,
+    door,
+    test_all_four_candidates_get_a_recommendation,
+)
 
 
-@pytest.mark.xfail(reason="One next action per candidate with tradeoffs", strict=True)
-def test_r26() -> None:
-    pytest.fail("not implemented: R26")
+async def test_r26(door: DoorStub) -> None:  # noqa: F811
+    await test_all_four_candidates_get_a_recommendation(door)

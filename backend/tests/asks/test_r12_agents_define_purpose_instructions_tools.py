@@ -1,8 +1,13 @@
 """R12: Agents define purpose, instructions, tools  (packages: WP03, WP17, WP19)"""
 
-import pytest
+from tests.unit.wp17.test_research_skills_b import (
+    test_research_agent_loads_with_phases_skills_and_tools,
+)
+from tests.workflow.test_wp19_patent_skills_b import (
+    test_patent_agent_loads_with_phases_skills_and_tools,
+)
 
 
-@pytest.mark.xfail(reason="Agents define purpose, instructions, tools", strict=True)
 def test_r12() -> None:
-    pytest.fail("not implemented: R12")
+    test_research_agent_loads_with_phases_skills_and_tools()
+    test_patent_agent_loads_with_phases_skills_and_tools()
