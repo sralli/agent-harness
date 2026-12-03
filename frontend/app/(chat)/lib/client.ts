@@ -45,7 +45,7 @@ export class AgUiClient {
 
   /** Answer a paused interrupt by its id. The server resumes the run it paused, never a new one. */
   resume(threadId: string, runId: string, payload: ResumePayload): Promise<AsyncGenerator<AgUiEvent>> {
-    const resume = [{ interruptId: payload.interruptId, payload }];
+    const resume = [{ interruptId: payload.interruptId, status: "resolved" as const, payload }];
     return this.post({ threadId, runId, messages: [], state: {}, tools: [], context: [], resume, forwardedProps: {} });
   }
 

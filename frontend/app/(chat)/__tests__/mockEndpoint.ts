@@ -25,6 +25,10 @@ export class MockEndpoint {
     if (url.endsWith("/history")) return Response.json({ run_id: SERVER_RUN, steps: this.steps });
     const input = JSON.parse(String(init?.body)) as RunAgentInput;
     this.requests.push(input);
+    // WP02 validates against ag-ui's RunAgentInput, where every resume entry needs a status.
+    if (input.resume?.some((r) => r.status !== "resolved" && r.status !== "cancelled")) {
+      return new Response("resume.0.status: Field required", { status: 422 });
+    }
     const thread = input.threadId;
     const started: AgUiEvent = { type: "RUN_STARTED", threadId: thread, runId: SERVER_RUN };
     const snapshot: AgUiEvent = { type: "STATE_SNAPSHOT", snapshot: { steps: this.steps } };

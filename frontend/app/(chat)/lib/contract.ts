@@ -17,7 +17,7 @@ export interface RunAgentInput {
   tools: never[];
   context: never[];
   // Answers to paused interrupts, matched by interrupt id (AG-UI RunAgentInput.resume).
-  resume?: { interruptId: string; payload: ResumePayload }[];
+  resume?: { interruptId: string; status: "resolved" | "cancelled"; payload: ResumePayload }[];
   forwardedProps: Record<string, never>;
 }
 

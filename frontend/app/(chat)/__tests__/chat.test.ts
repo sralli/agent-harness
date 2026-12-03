@@ -43,7 +43,7 @@ test("answering a question card resumes the paused run", async () => {
   assert.ok(built.ok);
   await controller.answer(question, built.answer);
   assert.deepEqual(mock.resumes, [{ kind: "answer", interruptId: "i1", answer: { region: "UK" } }]);
-  assert.deepEqual(mock.requests.at(-1)?.resume?.map((r) => r.interruptId), ["i1"]); // matched by interrupt id
+  assert.deepEqual(mock.requests.at(-1)?.resume?.map((r) => [r.interruptId, r.status]), [["i1", "resolved"]]); // matched by interrupt id
   assert.equal(controller.snapshot.runId, runId); // same run, not a new one
   assert.equal(controller.snapshot.pending, null);
   assert.equal(controller.snapshot.messages.at(-1)?.content, "Thanks, continuing.");
