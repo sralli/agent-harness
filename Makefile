@@ -1,9 +1,9 @@
-# make setup | check | test | test-fast | coverage | demo | eval-routing
+# make setup | check | test | test-fast | coverage | demo | record | eval-routing
 SHELL := /bin/bash
 UV := uv --project backend
 ADMIN_URL = $(shell scripts/ensure_postgres.sh)
 
-.PHONY: setup check test test-fast coverage demo lint types imports secrets frontend-check eval-routing
+.PHONY: setup check test test-fast coverage demo record demo-crash lint types imports secrets frontend-check eval-routing
 
 setup:
 	$(UV) sync
@@ -39,7 +39,13 @@ coverage:
 	  --junitxml=coverage-junit.xml -p no:cacheprovider >/dev/null || true
 	@$(UV) run python scripts/coverage_report.py coverage-junit.xml
 
-demo:
+demo:  # the whole story on the fake model: offline, no database, a few seconds
+	cd backend && PYTHONPATH=src:. uv run python ../scripts/demo.py
+
+record:  # the same story on live Claude; needs ANTHROPIC_API_KEY in your shell; see docs/recording.md
+	cd backend && PYTHONPATH=src:. uv run python ../scripts/demo.py --live ../recordings/claude_run.json
+
+demo-crash:  # the older thin-path crash demo; needs Postgres
 	@export HARNESS_DATABASE_URL="$$(echo '$(ADMIN_URL)' | sed 's#/postgres$$#/harness_demo#')"; \
 	  psql "$(ADMIN_URL)" -qc "DROP DATABASE IF EXISTS harness_demo" -c "CREATE DATABASE harness_demo"; \
 	  cd backend && export PYTHONPATH=src:. && \
