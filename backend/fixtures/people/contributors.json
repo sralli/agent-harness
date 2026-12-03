@@ -1,0 +1,44 @@
+{
+  "label": "SYNTHETIC: invented for testing; no real company, person or patent.",
+  "contributors": [
+    {
+      "person_id": "P-1",
+      "name": "Maren Oyelaran",
+      "affiliation": "Lumenwick Sensing",
+      "kind": "internal",
+      "inventions": [
+        "INV-1"
+      ]
+    },
+    {
+      "person_id": "P-2",
+      "name": "Tobias Quenby",
+      "affiliation": "Lumenwick Sensing",
+      "kind": "internal",
+      "inventions": [
+        "INV-1",
+        "INV-3",
+        "INV-4"
+      ]
+    },
+    {
+      "person_id": "P-3",
+      "name": "Idris Falconer",
+      "affiliation": "Lumenwick Sensing",
+      "kind": "internal",
+      "inventions": [
+        "INV-2"
+      ]
+    },
+    {
+      "person_id": "P-4",
+      "name": "Priya Lindqvist",
+      "affiliation": "Lumenwick Sensing",
+      "kind": "internal",
+      "inventions": [
+        "INV-2",
+        "INV-3"
+      ]
+    }
+  ]
+}
