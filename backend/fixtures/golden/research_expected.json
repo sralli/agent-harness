@@ -45,7 +45,10 @@
     },
     {
       "company": "Quillon Presence",
-      "product": "Unknown",
+      "product": {
+        "kind": "unverified",
+        "reason": "page fetch returned 503"
+      },
       "region": {
         "kind": "unverified",
         "reason": "page fetch returned 503"
@@ -119,7 +122,7 @@
       "review_ids": [
         "R-04"
       ],
-      "kind": "fact",
+      "kind": "inference",
       "note": "R-13 repeats R-04 and is counted once"
     },
     {
