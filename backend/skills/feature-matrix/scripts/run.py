@@ -68,7 +68,7 @@ def parse_pub(text: str) -> Rec:
     claims_block = text.split("Independent claims:", 1)[1] if "Independent claims:" in text else ""
     claims = [c[2:].strip() for c in claims_block.splitlines() if c.startswith("- ")]
     return {
-        "family": family.group(1).strip() if family else "",
+        "family": family.group(1).strip() if family else None,  # internal: item["family"] fills in
         "passages": ([abstract.group(1).strip()] if abstract else []) + claims,
     }
 
@@ -82,8 +82,21 @@ def missing_names(line: str) -> list[str]:
     ]
 
 
-def cell(feature: str, refs: list[tuple[str, list[str]]]) -> Rec:
-    """Best passage over all members of one family decides the cell."""
+def cell(feature: str, refs: list[tuple[str, list[str]]], failed: list[str]) -> Rec:
+    """Best passage over a family decides the cell. `failed`: its failed fetches."""
+    if not refs:
+        return {
+            "state": "unverified",
+            "excerpt": {
+                "kind": "unverified",
+                "reason": "no publication of this family was fetched",
+            },
+            "scope": {
+                "publications": [],
+                "parts_read": "nothing",
+                "unverified_publications": failed,
+            },
+        }
     best, best_id, best_score = "", "", 0.0
     wanted = stems(feature)
     for ref_id, passages in refs:
@@ -94,7 +107,7 @@ def cell(feature: str, refs: list[tuple[str, list[str]]]) -> Rec:
     scope = {
         "publications": [r for r, _ in refs],
         "parts_read": SCOPE_PARTS,
-        "unverified_publications": unverified,
+        "unverified_publications": failed,
     }
     if best_score >= 0.5:
         return {
@@ -113,7 +126,7 @@ def cell(feature: str, refs: list[tuple[str, list[str]]]) -> Rec:
         }
     sampled = next(((r, p[-1]) for r, p in refs if p), None)
     sample_id = sampled[0] if sampled else refs[0][0]
-    sample: Any = (
+    sample: str | Rec = (
         sampled[1]
         if sampled
         else {"kind": "unknown", "reason": "no passages were fetched for this family"}
@@ -128,13 +141,14 @@ def cell(feature: str, refs: list[tuple[str, list[str]]]) -> Rec:
     }
 
 
-unverified: list[str] = []  # fetches that failed: not reviewed, so never counted as absent
+unverified: dict[str, list[str]] = {}  # failed fetches by family: never counted as absent
 by_family: dict[str, list[tuple[str, list[str]]]] = {}
 for item in patents.search(query="")["items"]:
     try:
         pub = parse_pub(patents.fetch(id=item["id"])["text"])
     except ToolError:
-        unverified.append(item["id"])
+        unverified.setdefault(item["family"], []).append(item["id"])
+        by_family.setdefault(item["family"], [])
         continue
     by_family.setdefault(pub["family"] or item["family"], []).append((item["id"], pub["passages"]))
 
@@ -157,7 +171,7 @@ for note_id in note_ids:
         cells: Rec = {}
         for fam in sorted(by_family):
             if feat["known"]:
-                cells[fam] = cell(feat["feature"], by_family[fam])
+                cells[fam] = cell(feat["feature"], by_family[fam], unverified.get(fam, []))
             else:
                 cells[fam] = {
                     "state": "unclear",
@@ -167,7 +181,10 @@ for note_id in note_ids:
                 }
         rows.append({"invention_id": inv, "feature": feat["feature"], "cells": cells})
 
-ref = artifacts.save(kind="feature-matrix", content=json.dumps({"rows": rows}, sort_keys=True))
+ref = artifacts.save(
+    kind="feature-matrix",
+    content=json.dumps({"rows": rows, "unverified_publications": unverified}, sort_keys=True),
+)
 finish(
     json.dumps(
         {
@@ -175,6 +192,7 @@ finish(
             "version": ref["version"],
             "rows": len(rows),
             "families": sorted(by_family),
+            "unverified_publications": unverified,
         }
     )
 )

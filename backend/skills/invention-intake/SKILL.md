@@ -1,7 +1,8 @@
 ---
 name: invention-intake
 description: Extract each invention's problem, mechanism, alternatives, contributors and dated disclosures from the engineering notes.
-version: "1"
+metadata:
+  version: "1"
 tools: [docs.list, docs.read, artifacts.save]
 ---
 

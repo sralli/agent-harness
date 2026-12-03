@@ -1,7 +1,8 @@
 ---
 name: gap-questions
 description: Turn every missing technical detail in the notes into a question that names the candidate and the missing field. Never answers it.
-version: "1"
+metadata:
+  version: "1"
 tools: [docs.list, docs.read, artifacts.save]
 ---
 

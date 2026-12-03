@@ -1,7 +1,8 @@
 ---
 name: prior-art-search
 description: Fetch publications with independent claims, group them into families and keep each member's differences and exact status text.
-version: "1"
+metadata:
+  version: "1"
 tools: [patents.search, patents.family, patents.fetch, artifacts.save]
 ---
 

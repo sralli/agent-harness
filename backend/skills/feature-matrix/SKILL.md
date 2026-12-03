@@ -1,7 +1,8 @@
 ---
 name: feature-matrix
 description: Compare each invention's mechanism features with each reference family, one cell per pair, each cell with an excerpt.
-version: "1"
+metadata:
+  version: "1"
 tools: [docs.list, docs.read, patents.search, patents.fetch, artifacts.save]
 ---
 
@@ -13,6 +14,8 @@ cell is one of:
   and which parts were read: abstract and independent claims). It never says "absent".
 * `unclear`: a partial match, or the invention's own detail is missing (the excerpt is the note's
   own line). A feature the note marks MISSING is always `unclear`.
+* `unverified`: no publication of the family could be fetched. The failed ids are also saved at
+  the top level as `unverified_publications`; a failed fetch is never read as "not found".
 
 Technical overlap is `disclosed` cells; missing features are the other cells. The matching is a
 word-overlap rule, so counsel must confirm every cell.

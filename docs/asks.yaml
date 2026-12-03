@@ -126,7 +126,9 @@ asks:
     packages: [WP18, WP08]
     tests:
       - test: backend/tests/unit/wp08/test_tools.py::test_patent_ids_statuses_families_and_conflicts
+        partial: true  # patent tools only; the skills come later
       - test: backend/tests/workflow/test_wp18_patent_skills_a.py::test_two_member_family_stays_one_with_both_statuses
+        partial: true  # source URLs are not exposed by the patents tools (WP08), so not recorded
   - id: R25
     ask: "Feature-by-reference matrix"
     packages: [WP18]

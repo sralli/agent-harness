@@ -130,7 +130,11 @@ async def test_no_cell_says_absent_without_a_reviewed_scope(toolbox: FixtureTool
         assert set(row["cells"]) == {"SYN-FAM-A", "SYN-FAM-B", "SYN-FAM-C", "SYN-FAM-D"}
         for c in row["cells"].values():
             states.add(c["state"])
-            assert c["state"] in {"disclosed", "not_found_in_text_reviewed", "unclear"}
+            assert c["state"] in {
+                "disclosed",
+                "not_found_in_text_reviewed",
+                "unclear",
+            }
             assert c["excerpt"]
             if c["state"] == "not_found_in_text_reviewed":
                 assert c["scope"]["publications"] and c["scope"]["parts_read"]
@@ -170,8 +174,14 @@ async def test_failed_fetch_is_unverified_not_empty(world_dir: Path) -> None:
     members = [m for f in (await saved(box, out["artifact_id"]))["families"] for m in f["members"]]
     assert members and all(m["fetched"]["kind"] == "unverified" for m in members)
     assert all("independent_claims" not in m for m in members)
-    matrix = await run_skill(box, "feature-matrix")  # nothing reviewed: no cell can be built
-    assert matrix["families"] == []
+    matrix = await run_skill(box, "feature-matrix")  # nothing reviewed: the failure is recorded
+    assert sorted(matrix["families"]) == ["SYN-FAM-A", "SYN-FAM-B", "SYN-FAM-C", "SYN-FAM-D"]
+    assert matrix["unverified_publications"]["SYN-FAM-A"] == ["SYN-US-1100001", "SYN-EP-1100002"]
+    content = await saved(box, matrix["artifact_id"])
+    assert content["unverified_publications"] == matrix["unverified_publications"]
+    known = [r for r in content["rows"] if not r["feature"].endswith(": Unknown")]
+    cells = [c for r in known for c in r["cells"].values()]
+    assert cells and all(c["state"] == "unverified" for c in cells)
 
 
 async def test_missing_author_is_unknown_not_a_made_up_name(
