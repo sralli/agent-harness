@@ -316,6 +316,24 @@ async def test_edit_that_changes_nothing_is_refused() -> None:
     assert got is not None and got.status is ApprovalStatus.PENDING
 
 
+async def test_refused_edit_leaves_no_new_request_on_a_wrong_fingerprint() -> None:
+    w = World()
+    req = await w.request()
+    with pytest.raises(ApprovalMismatch):
+        await w.service.edit(ALICE, req.approval_id, "bad", "other@firm.example")
+    pending = await w.approvals.list_pending(ALICE, None)
+    assert [a.approval_id for a in pending] == [req.approval_id]
+
+
+async def test_refused_edit_of_a_decided_approval_leaves_no_new_request() -> None:
+    w = World()
+    req = await w.request()
+    await w.service.decide(ALICE, req.approval_id, req.fingerprint, Decision.APPROVE)
+    with pytest.raises(ApprovalMismatch):
+        await w.service.edit(ALICE, req.approval_id, req.fingerprint, "other@firm.example")
+    assert await w.approvals.list_pending(ALICE, None) == []
+
+
 async def test_second_approval_for_a_sent_packet_is_not_reported_as_delivered() -> None:
     w = World()
     first = await w.approved()

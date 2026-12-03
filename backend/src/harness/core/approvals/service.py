@@ -92,6 +92,8 @@ class ApprovalService:
         row = await self._store.get(user_id, approval_id)
         if row is None:
             raise NotFound(f"approval {approval_id}")
+        if row.fingerprint != fingerprint or row.status is not ApprovalStatus.PENDING:
+            raise ApprovalMismatch("wrong fingerprint or the approval is already decided")
         if recipient == row.recipient:
             raise ApprovalMismatch("the edit changes nothing; approve or reject instead")
         replacement = await self.request_send(
