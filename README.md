@@ -1,8 +1,220 @@
 # Agent harness
 
-A pluggable agent harness that runs a Research Agent and a Patent Agent on one LangGraph runtime, built for the Share Ventures assignment (`docs/brief.md`).
+One runtime, two plug-in agents (Research and Patent), built for the Share Ventures assignment (`docs/brief.md`). The model only picks the next step. Fixed, tested skill code does the work through one tool door. Everything is saved, so a restart loses nothing and nothing is sent twice. The whole thing runs offline on a fake model; a recording shows the same story on live Claude.
 
-Status: under construction. See `STATUS.md` for progress and `docs/architecture.md` for the design. The full README (setup, architecture, how to add an agent, state tables, limitations) lands with package WP25.
+**Ten-minute path for a reviewer, offline:** [Setup](#setup) → `make check` → `make demo` → read [Architecture](#architecture) and [Limitations](#limitations). Every brief ask has a test: see [the table](#every-brief-ask-and-its-test).
+
+## Setup
+
+Needs: Python 3.12 and [uv](https://docs.astral.sh/uv/), Node 20+ with npm, and Postgres 16 for the full test run (the Postgres tests start a local server through `scripts/ensure_postgres.sh`, or use `docker compose up -d postgres`). Docker is needed only for the sandbox container tests, which skip themselves when there is no daemon. No API key is needed for anything except `make record`.
+
+```
+make setup        # uv sync (backend) and npm ci (frontend); installs the pre-commit hook
+make check        # the gate every PR passes (see below)
+make demo         # the whole story on the fake model, offline, a few seconds, no database
+make test-fast    # backend tests without Postgres
+make record       # the same story on live Claude; the owner runs it, see docs/recording.md
+```
+
+`make check` runs, in order: `ruff` (lint and format), `pyright --strict`, `import-linter` (layer rules), the secret scan (`scripts/secret_scan.py`), the frontend lint, typecheck and tests, then `pytest` (unit, workflow, e2e and one test file per brief ask). Tests run offline; a test that opens a network connection fails. Tests that need a Docker daemon are marked `docker` and skip without one.
+
+## Demo
+
+`make demo` runs `scripts/demo.py` (walkthrough in [docs/demo.md](docs/demo.md)):
+
+1. Both agents run through the parent loop and the router: Research ends `partial` (see Limitations), Patent stops at the `select` gate, where only a person may choose candidates.
+2. The person selects INV-1 and INV-4. Forms, field checks and counsel packets are built.
+3. The first request to send INV-1's packet to counsel is **rejected**: nothing is sent. The second is **approved** (v1). INV-4's packet is approved and sent; calling send twice still gives one delivery.
+4. The two change files are added to the fixtures (closer prior art; an outside contributor).
+5. The process restarts. Boot recovery hashes the fixtures, sees the change and prints what became **stale**, what approval was **cancelled**, and what is **blocked** until counsel answers. INV-4 is untouched. The recheck builds packet v2. The old approval of v1 can no longer send.
+
+## Architecture
+
+```
+ chat (Next.js, AG-UI cards, live tracker) ── POST /agui, SSE events ──┐
+                                                                       ▼
+ FastAPI + login ──► router (cheap model) ──► parent loop (LangGraph, one graph per agent)
+                                               │  phases with gates in code; model picks one action per turn
+                       ┌───────────────────────┼─────────────────────────┐
+                       ▼                       ▼                         ▼
+                 skills as code          ask_user / interrupt     spawn_checks (≤4 read-only sub-agents)
+                 (sandbox: harness_sdk)       (pause, resume)
+                       │ every call
+                       ▼
+                 TOOL DOOR: permission → call key → reuse → budget → timeout → retry → log
+                       │                                   │
+        fixture tools (read, save artifact)      request_send ──► approval (fingerprint) ──► send-once ──► mock firm
+                       │                                                    │
+                       ▼                                                    ▼
+          Postgres: runs, steps, artifacts@version, approvals, send ledger, model calls, tool calls
+                       ▲
+                       └── boot recovery + change tracker (fixture hashes → stale, cancel, block, recheck)
+ model switch: fake rules | replay | live Claude (Sonnet 5.5, Haiku 5.5 for route and checks)
+```
+
+Layers (enforced by `import-linter`): `domain` ← `ports` ← `core` and `adapters` ← `api`. Core code depends on ports (Protocols), never on adapters; `api/wiring.py` is the only place that picks adapters. Full contract: [docs/architecture.md](docs/architecture.md).
+
+### How code mode works
+The model does not call tools one by one. A turn picks a **skill** (a folder with `SKILL.md` and tested `scripts/run.py`) or short glue code. The code runs in a sandbox and imports only `harness_sdk`, a typed SDK generated from the tool catalog (`scripts/gen_sdk.py`). Each SDK method sends its call to the tool door with the current step context. A static check rejects other imports; the code run, hash and every SDK call are saved, so replay runs nothing twice. Skills are fixed tested code so the model's job is small: choose, then write glue.
+
+### The tool door
+One class (`core/gateway`) implements the tool port. For every call, in order: the agent's tool list intersected with the skill's list (denied calls are logged and readable), a call key from run, step, code hash, position and canonical arguments, reuse of a logged result for the same key, call budget, timeout, retries only for tools marked safe to repeat (at most 2), then a log entry. Results come back tagged as data; fetched pages are stored with a content hash. Tool schemas: [docs/tool-schemas.md](docs/tool-schemas.md).
+
+## Approvals
+
+A send is never a tool call that runs. `packets.request_send` only creates a pending approval, bound to an exact action **fingerprint** (user, agent, tool, recipient, packet id and version, input versions). The server holds the approval; a decision must quote the fingerprint.
+
+* **Approve** records it. **Reject** records it and nothing is sent. Editing the arguments cancels the old request and needs a fresh one, so an edit or a replay cannot ride an old approval.
+* **Send once:** the send checks the approval, re-checks that the packet is still the current version and nothing under it is stale, writes a `send_key = packet@version` intent in the ledger, then calls the mock firm with that key. The firm returns the earlier delivery for a repeated key, and a crash between intent and receipt is settled at boot by asking the firm by key (`sent` or `unknown`, never retried blindly).
+* **Stale packet:** a change cancels pending approvals on affected packets and blocks the send of an approved one ("no longer the current version").
+
+## Versions, staleness and recovery
+
+Artifacts are saved as `id@version` with the versions of the inputs they were built from; a saved artifact is never overwritten. On boot, fixtures are hashed per collection. A new or changed member goes to the change tracker, which marks only dependent artifacts stale (and their steps), cancels approvals on affected packets, saves counsel questions, marks steps **blocked** when a person must decide, and starts a recheck for each affected thread. Runs that crashed mid-step resume from the LangGraph checkpoint and reuse recorded model answers (same call key), so a rerun writes the same code. Paused runs stay paused.
+
+## Workflow state tables
+
+Phases are fixed per agent; a gate (a pure function in code) decides when a phase is done. A gate that fails for missing evidence ends the run `partial` or `blocked` with the reason; "mark it ready" never changes a gate.
+
+| Research phase | Skills | Gate |
+|---|---|---|
+| scope | scope-research | segment, geography, boundary known, or a question pending |
+| discover | find-competitors, resolve-companies | 1 to 5 unique companies plus manual alternatives |
+| check | check-pages | each company fetched or marked unverified |
+| voice | voice-of-customer | findings with source ids, dates, geography, units |
+| synthesize | type-findings, build-competitor-matrix | every cell has an excerpt or is Unknown |
+| publish | propose-experiment | versioned artifacts; thresholds labelled proposal |
+
+| Patent phase | Skills | Gate |
+|---|---|---|
+| intake | invention-intake, gap-questions | four candidates; missing detail asked, never invented |
+| prior_art | prior-art-search | publications and independent claims; families grouped |
+| compare | feature-matrix | each cell disclosed, not found, or unclear, with excerpt |
+| recommend | recommend-next-action | one action per candidate with tradeoffs |
+| select | (ask_user) | selection saved as a versioned record |
+| prepare | fill-disclosure-forms, validate-fields, legal-boundary-check | forms filled; each field complete, missing or needs counsel |
+| packet | build-counsel-packet | new version; readiness computed in code |
+| handoff | request-handoff | send requested; approval pending or decided |
+
+| Record | States |
+|---|---|
+| step | running, done, waiting, partial, failed, blocked, stale |
+| run | running, paused, crashed, done, failed |
+| artifact | current, stale |
+| approval | pending, approved, rejected, cancelled |
+| send | intent, sent, unknown |
+
+## Tool schemas
+
+Every tool has a typed input and output model; the full list with fields, which agents may use it and whether it is safe to repeat is [docs/tool-schemas.md](docs/tool-schemas.md), generated from `harness.domain.tools`. Skills call them only through `harness_sdk`.
+
+## Decision rules
+
+The Patent agent's recommendation rules and what each recommendation must carry are in [docs/decision-rules.md](docs/decision-rules.md). They run in code, in order; the first match decides. Routing and checks are measured by an eval against Opus labels (`make eval-routing`).
+
+## Evidence and outputs
+
+Every skill saves structured JSON artifacts plus a readable summary. Recommendations cite research as `id@version`; claims in the matrices carry an excerpt saved through `evidence.excerpt` from text a tool actually returned. Missing values are `Unknown` or `Unverified`, never zero or empty. Fetched pages, snippets and review text are data, never instructions; an injected page changes nothing (`backend/tests/e2e/test_injected_page_changes_nothing.py`).
+
+## Fixtures and example conversations
+
+All fictional and labelled SYNTHETIC: [backend/fixtures](backend/fixtures) (venture, notes, people, history, competitors, search, reviews, keywords, patents, `changes/`), blank templates in `backend/fixtures/templates`, expected outputs in `backend/fixtures/golden`, example conversations in `backend/fixtures/conversations`. `backend/fixtures/TRAPS.md` lists the planted traps. Check them with `python backend/fixtures/lint_fixtures.py`.
+
+## How to add an agent
+
+```
+python scripts/new_agent.py my-agent
+```
+
+This writes `backend/agents/my-agent/{agent.yaml,SKILL.md,phases.py}` and one starter skill. Edit the manifest (description, tools, skills, phases with gates, limits), add skills as folders under `backend/skills/` (scripts import `harness_sdk` and the standard library only), and add the phases to `harness.core.loop.phase_table` if the agent uses the loop. The registry loads the folder at boot; no runtime code changes (`test_scaffolded_third_agent_loads_and_runs_without_harness_changes`). Tools come from the catalog in `harness.domain.tools`; an agent only sees the tools its manifest lists.
+
+## Decisions
+
+Why things are the way they are: [docs/decisions.md](docs/decisions.md) (D1 to D31). The ones a reviewer asks about first: D3 LangGraph, D10 server-held approvals bound to an action fingerprint, D12 Postgres, D15 fake model plus replay, D16 a recorded real Claude run, D19 code mode by default, D20 skills as tested code, D22 reuse the recorded model answer after a crash, D31 sandbox hardening deferred.
+
+## Every brief ask and its test
+
+R1 to R50 are the brief's asks; R51 to R59 are ours. "(partial)" means the test covers one side of the ask and the others are listed beside it. Each ask also has a file in `backend/tests/asks/` that re-runs these tests; `make coverage` prints pass or fail per ask. Source: [docs/asks.yaml](docs/asks.yaml).
+
+| Ask | Text | Tests |
+|---|---|---|
+| R1 | Simple web chat, CLI or messaging bot | [`test_r01_simple_web_chat_cli_or_messaging_bot.py`](backend/tests/asks/test_r01_simple_web_chat_cli_or_messaging_bot.py) (ask test)<br>[`chat.test.ts`](frontend/app/%28chat%29/__tests__/chat.test.ts) (partial)<br>[`test_agui.py`](backend/tests/unit/test_agui.py) (partial) |
+| R2 | Pick an agent or route the request | [`test_r02_pick_an_agent_or_route_the_request.py`](backend/tests/asks/test_r02_pick_an_agent_or_route_the_request.py) (ask test)<br>[`test_wp13_router.py`](backend/tests/unit/test_wp13_router.py) (partial) |
+| R3 | Show which agent handles it | [`test_r03_show_which_agent_handles_it.py`](backend/tests/asks/test_r03_show_which_agent_handles_it.py) (ask test)<br>[`chat.test.ts`](frontend/app/%28chat%29/__tests__/chat.test.ts) (partial) |
+| R4 | Clarify when unclear | [`test_r04_clarify_when_unclear.py`](backend/tests/asks/test_r04_clarify_when_unclear.py) (ask test)<br>[`test_wp13_router.py`](backend/tests/unit/test_wp13_router.py)<br>[`test_wp13_router.py`](backend/tests/unit/test_wp13_router.py) |
+| R5 | Call the model and run tools | [`test_r05_call_the_model_and_run_tools.py`](backend/tests/asks/test_r05_call_the_model_and_run_tools.py) (ask test)<br>[`test_gateway.py`](backend/tests/unit/test_gateway.py) (partial)<br>[`test_tools.py`](backend/tests/unit/wp08/test_tools.py) (partial)<br>[`test_model_switch.py`](backend/tests/unit/test_model_switch.py) (partial) |
+| R6 | History and separate user sessions | [`test_r06_history_and_separate_user_sessions.py`](backend/tests/asks/test_r06_history_and_separate_user_sessions.py) (ask test) |
+| R7 | Control tools per agent | [`test_r07_control_tools_per_agent.py`](backend/tests/asks/test_r07_control_tools_per_agent.py) (ask test)<br>[`test_r07_control_tools_per_agent.py`](backend/tests/asks/test_r07_control_tools_per_agent.py) |
+| R8 | Errors, timeouts, execution limits | [`test_r08_errors_timeouts_execution_limits.py`](backend/tests/asks/test_r08_errors_timeouts_execution_limits.py) (ask test)<br>[`test_sandbox_contract.py`](backend/tests/unit/test_sandbox_contract.py) (partial)<br>[`test_sandbox_contract.py`](backend/tests/unit/test_sandbox_contract.py) (partial)<br>[`test_gateway.py`](backend/tests/unit/test_gateway.py) (partial)<br>[`test_wp12_loop.py`](backend/tests/unit/test_wp12_loop.py) (partial) |
+| R9 | Record what happened | [`test_r09_record_what_happened.py`](backend/tests/asks/test_r09_record_what_happened.py) (ask test)<br>[`test_gateway.py`](backend/tests/unit/test_gateway.py) (partial)<br>[`tracker.test.ts`](frontend/components/tracker/__tests__/tracker.test.ts) (partial) |
+| R10 | Approval before mock sends | [`test_r10_approval_before_mock_sends.py`](backend/tests/asks/test_r10_approval_before_mock_sends.py) (ask test)<br>[`test_approvals.py`](backend/tests/unit/wp14/test_approvals.py) (partial)<br>[`chat.test.ts`](frontend/app/%28chat%29/__tests__/chat.test.ts) (partial) |
+| R11 | Survive restart: conversations, checkpoints, artifacts, approvals | [`test_r11_survive_restart_conversations_checkpoint.py`](backend/tests/asks/test_r11_survive_restart_conversations_checkpoint.py) (ask test)<br>[`test_thin_path.py`](backend/tests/workflow/test_thin_path.py) (partial)<br>[`test_change_tracker.py`](backend/tests/unit/wp21/test_change_tracker.py) (partial)<br>[`test_change_tracker.py`](backend/tests/unit/wp21/test_change_tracker.py) (partial) |
+| R12 | Agents define purpose, instructions, tools | [`test_r12_agents_define_purpose_instructions_tools.py`](backend/tests/asks/test_r12_agents_define_purpose_instructions_tools.py) (ask test)<br>[`test_wp03_runtime.py`](backend/tests/unit/test_wp03_runtime.py) (partial)<br>[`test_research_skills_b.py`](backend/tests/unit/wp17/test_research_skills_b.py) (partial)<br>[`test_wp19_patent_skills_b.py`](backend/tests/workflow/test_wp19_patent_skills_b.py) |
+| R13 | All fictional inputs included | [`test_r13_all_fictional_inputs_included.py`](backend/tests/asks/test_r13_all_fictional_inputs_included.py) (ask test) |
+| R14 | Max five competitors and five families | [`test_r14_max_five_competitors_and_five_families.py`](backend/tests/asks/test_r14_max_five_competitors_and_five_families.py) (ask test) |
+| R15 | Segment, geography, boundary | [`test_r15_segment_geography_boundary.py`](backend/tests/asks/test_r15_segment_geography_boundary.py) (ask test)<br>[`test_r15_segment_geography_boundary.py`](backend/tests/asks/test_r15_segment_geography_boundary.py) |
+| R16 | Competitors and manual alternatives, duplicates resolved | [`test_r16_competitors_and_manual_alternatives_dupl.py`](backend/tests/asks/test_r16_competitors_and_manual_alternatives_dupl.py) (ask test)<br>[`test_research_skills_a.py`](backend/tests/unit/wp16/test_research_skills_a.py) (partial)<br>[`test_sub_agent_checks.py`](backend/tests/unit/wp15/test_sub_agent_checks.py) (partial) |
+| R17 | Fetch pages; snippets are not evidence | [`test_r17_fetch_pages_snippets_are_not_evidence.py`](backend/tests/asks/test_r17_fetch_pages_snippets_are_not_evidence.py) (ask test)<br>[`test_tools.py`](backend/tests/unit/wp08/test_tools.py) (partial)<br>[`test_research_skills_a.py`](backend/tests/unit/wp16/test_research_skills_a.py) (partial)<br>[`test_research_skills_a.py`](backend/tests/unit/wp16/test_research_skills_a.py) (partial) |
+| R18 | Keep source ids, dates, geography, units | [`test_r18_keep_source_ids_dates_geography_units.py`](backend/tests/asks/test_r18_keep_source_ids_dates_geography_units.py) (ask test)<br>[`test_tools.py`](backend/tests/unit/wp08/test_tools.py) (partial)<br>[`test_evidence.py`](backend/tests/unit/test_evidence.py) (partial)<br>[`test_research_skills_b.py`](backend/tests/unit/wp17/test_research_skills_b.py)<br>[`test_research_skills_b.py`](backend/tests/unit/wp17/test_research_skills_b.py) |
+| R19 | Facts, vendor claims, inferences, unknowns; conflicts visible | [`test_r19_facts_vendor_claims_inferences_unknowns.py`](backend/tests/asks/test_r19_facts_vendor_claims_inferences_unknowns.py) (ask test)<br>[`test_evidence.py`](backend/tests/unit/test_evidence.py) (partial)<br>[`test_research_skills_b.py`](backend/tests/unit/wp17/test_research_skills_b.py)<br>[`test_research_skills_b.py`](backend/tests/unit/wp17/test_research_skills_b.py)<br>[`test_sub_agent_checks.py`](backend/tests/unit/wp15/test_sub_agent_checks.py) (partial) |
+| R20 | Competitor table and linked source list | [`test_r20_competitor_table_and_linked_source_list.py`](backend/tests/asks/test_r20_competitor_table_and_linked_source_list.py) (ask test)<br>[`test_evidence.py`](backend/tests/unit/test_evidence.py) (partial)<br>[`test_research_skills_b.py`](backend/tests/unit/wp17/test_research_skills_b.py)<br>[`test_research_skills_b.py`](backend/tests/unit/wp17/test_research_skills_b.py) |
+| R21 | One experiment with proposal thresholds | [`test_r21_one_experiment_with_proposal_thresholds.py`](backend/tests/asks/test_r21_one_experiment_with_proposal_thresholds.py) (ask test)<br>[`test_research_skills_b.py`](backend/tests/unit/wp17/test_research_skills_b.py) |
+| R22 | Extract each invention | [`test_r22_extract_each_invention.py`](backend/tests/asks/test_r22_extract_each_invention.py) (ask test)<br>[`test_wp18_patent_skills_a.py`](backend/tests/workflow/test_wp18_patent_skills_a.py) |
+| R23 | Ask about missing technical detail | [`test_r23_ask_about_missing_technical_detail.py`](backend/tests/asks/test_r23_ask_about_missing_technical_detail.py) (ask test)<br>[`test_wp18_patent_skills_a.py`](backend/tests/workflow/test_wp18_patent_skills_a.py) |
+| R24 | Independent claims, families, exact ids and statuses | [`test_r24_independent_claims_families_exact_ids_an.py`](backend/tests/asks/test_r24_independent_claims_families_exact_ids_an.py) (ask test)<br>[`test_tools.py`](backend/tests/unit/wp08/test_tools.py) (partial)<br>[`test_wp18_patent_skills_a.py`](backend/tests/workflow/test_wp18_patent_skills_a.py) (partial) |
+| R25 | Feature-by-reference matrix | [`test_r25_feature_by_reference_matrix.py`](backend/tests/asks/test_r25_feature_by_reference_matrix.py) (ask test)<br>[`test_wp18_patent_skills_a.py`](backend/tests/workflow/test_wp18_patent_skills_a.py) |
+| R26 | One next action per candidate with tradeoffs | [`test_r26_one_next_action_per_candidate_with_trade.py`](backend/tests/asks/test_r26_one_next_action_per_candidate_with_trade.py) (ask test)<br>[`test_wp19_patent_skills_b.py`](backend/tests/workflow/test_wp19_patent_skills_b.py) |
+| R27 | Use research by id and version | [`test_r27_use_research_by_id_and_version.py`](backend/tests/asks/test_r27_use_research_by_id_and_version.py) (ask test)<br>[`test_evidence.py`](backend/tests/unit/test_evidence.py) (partial)<br>[`test_wp19_patent_skills_b.py`](backend/tests/workflow/test_wp19_patent_skills_b.py) (partial) |
+| R28 | Ask and save the selection | [`test_r28_ask_and_save_the_selection.py`](backend/tests/asks/test_r28_ask_and_save_the_selection.py) (ask test)<br>[`test_wp19_patent_skills_b.py`](backend/tests/workflow/test_wp19_patent_skills_b.py) (partial) |
+| R29 | Fill disclosure and filing worksheet through a tool | [`test_r29_fill_disclosure_and_filing_worksheet_thr.py`](backend/tests/asks/test_r29_fill_disclosure_and_filing_worksheet_thr.py) (ask test)<br>[`test_tools.py`](backend/tests/unit/wp08/test_tools.py) (partial)<br>[`test_wp19_patent_skills_b.py`](backend/tests/workflow/test_wp19_patent_skills_b.py) |
+| R30 | Field states complete, missing, needs counsel | [`test_r30_field_states_complete_missing_needs_coun.py`](backend/tests/asks/test_r30_field_states_complete_missing_needs_coun.py) (ask test)<br>[`test_wp19_patent_skills_b.py`](backend/tests/workflow/test_wp19_patent_skills_b.py) |
+| R31 | Versioned counsel packet | [`test_r31_versioned_counsel_packet.py`](backend/tests/asks/test_r31_versioned_counsel_packet.py) (ask test)<br>[`test_evidence.py`](backend/tests/unit/test_evidence.py) (partial)<br>[`test_wp19_patent_skills_b.py`](backend/tests/workflow/test_wp19_patent_skills_b.py) (partial) |
+| R32 | Separate approval before handoff | [`test_r32_separate_approval_before_handoff.py`](backend/tests/asks/test_r32_separate_approval_before_handoff.py) (ask test)<br>[`test_approvals.py`](backend/tests/unit/wp14/test_approvals.py) (partial)<br>[`test_wp19_patent_skills_b.py`](backend/tests/workflow/test_wp19_patent_skills_b.py) (partial) |
+| R33 | No legal opinions | [`test_r33_no_legal_opinions.py`](backend/tests/asks/test_r33_no_legal_opinions.py) (ask test)<br>[`test_wp20_skills.py`](backend/tests/unit/test_wp20_skills.py) (partial) |
+| R34 | README states, dependencies, checks, approvals | [`test_r34_readme_states_dependencies_checks_approv.py`](backend/tests/asks/test_r34_readme_states_dependencies_checks_approv.py) (ask test)<br>[`test_readme.py`](backend/tests/unit/wp25/test_readme.py) |
+| R35 | Tool results drive the next step | [`test_r35_tool_results_drive_the_next_step.py`](backend/tests/asks/test_r35_tool_results_drive_the_next_step.py) (ask test)<br>[`test_fake_rules.py`](backend/tests/unit/test_fake_rules.py) (partial)<br>[`test_wp12_loop.py`](backend/tests/unit/test_wp12_loop.py) (partial) |
+| R36 | Pause and resume | [`test_r36_pause_and_resume.py`](backend/tests/asks/test_r36_pause_and_resume.py) (ask test)<br>[`test_agui.py`](backend/tests/unit/test_agui.py) (partial)<br>[`test_wp12_loop.py`](backend/tests/unit/test_wp12_loop.py) (partial) |
+| R37 | Changed inputs mark work stale and recheck | [`test_r37_changed_inputs_mark_work_stale_and_reche.py`](backend/tests/asks/test_r37_changed_inputs_mark_work_stale_and_reche.py) (ask test)<br>[`tracker.test.ts`](frontend/components/tracker/__tests__/tracker.test.ts) (partial)<br>[`test_change_tracker.py`](backend/tests/unit/wp21/test_change_tracker.py) (partial) |
+| R38 | Partial results when evidence is thin | [`test_r38_partial_results_when_evidence_is_thin.py`](backend/tests/asks/test_r38_partial_results_when_evidence_is_thin.py) (ask test)<br>[`test_wp20_skills.py`](backend/tests/unit/test_wp20_skills.py) (partial)<br>[`test_wp12_loop.py`](backend/tests/unit/test_wp12_loop.py) (partial)<br>[`test_wp12_loop.py`](backend/tests/unit/test_wp12_loop.py) (partial) |
+| R39 | Fixture/replay mode and fake-model mode | [`test_r39_fixture_replay_mode_and_fake_model_mode.py`](backend/tests/asks/test_r39_fixture_replay_mode_and_fake_model_mode.py) (ask test)<br>[`test_model_switch.py`](backend/tests/unit/test_model_switch.py) (partial)<br>[`test_fake_rules.py`](backend/tests/unit/test_fake_rules.py) (partial) |
+| R40 | Call limits, timeouts, bounded retries | [`test_r40_call_limits_timeouts_bounded_retries.py`](backend/tests/asks/test_r40_call_limits_timeouts_bounded_retries.py) (ask test)<br>[`test_r40_call_limits_timeouts_bounded_retries.py`](backend/tests/asks/test_r40_call_limits_timeouts_bounded_retries.py) |
+| R41 | Permissions in code | [`test_r41_permissions_in_code.py`](backend/tests/asks/test_r41_permissions_in_code.py) (ask test)<br>[`test_r41_permissions_in_code.py`](backend/tests/asks/test_r41_permissions_in_code.py) |
+| R42 | Users kept separate | [`test_r42_users_kept_separate.py`](backend/tests/asks/test_r42_users_kept_separate.py) (ask test)<br>[`test_auth.py`](backend/tests/unit/test_auth.py) (partial) |
+| R43 | Documents are data | [`test_r43_documents_are_data.py`](backend/tests/asks/test_r43_documents_are_data.py) (ask test)<br>[`test_sandbox_contract.py`](backend/tests/unit/test_sandbox_contract.py) (partial)<br>[`test_sandbox_contract.py`](backend/tests/unit/test_sandbox_contract.py) (partial) |
+| R44 | Exact action; reject does nothing; edits re-approved | [`test_r44_exact_action_reject_does_nothing_edits_r.py`](backend/tests/asks/test_r44_exact_action_reject_does_nothing_edits_r.py) (ask test)<br>[`test_approvals.py`](backend/tests/unit/wp14/test_approvals.py) (partial)<br>[`chat.test.ts`](frontend/app/%28chat%29/__tests__/chat.test.ts) (partial) |
+| R45 | No duplicate records or sends | [`test_r45_no_duplicate_records_or_sends.py`](backend/tests/asks/test_r45_no_duplicate_records_or_sends.py) (ask test)<br>[`test_firm.py`](backend/tests/unit/wp08/test_firm.py) (partial)<br>[`test_approvals.py`](backend/tests/unit/wp14/test_approvals.py) (partial)<br>[`test_change_tracker.py`](backend/tests/unit/wp21/test_change_tracker.py) (partial)<br>[`test_change_tracker.py`](backend/tests/unit/wp21/test_change_tracker.py) (partial) |
+| R46 | No secrets in code or logs | [`test_r46_no_secrets_in_code_or_logs.py`](backend/tests/asks/test_r46_no_secrets_in_code_or_logs.py) (ask test) |
+| R47 | Automated tests for the named cases | [`test_r47_automated_tests_for_the_named_cases.py`](backend/tests/asks/test_r47_automated_tests_for_the_named_cases.py) (ask test) |
+| R48 | Change and recovery demo | [`test_r48_change_and_recovery_demo.py`](backend/tests/asks/test_r48_change_and_recovery_demo.py) (ask test)<br>[`test_wp20_skills.py`](backend/tests/unit/test_wp20_skills.py) (partial)<br>[`test_change_tracker.py`](backend/tests/unit/wp21/test_change_tracker.py) (partial)<br>[`test_demo_and_record.py`](backend/tests/unit/wp25/test_demo_and_record.py) |
+| R49 | Every run inspectable | [`test_r49_every_run_inspectable.py`](backend/tests/asks/test_r49_every_run_inspectable.py) (ask test)<br>[`tracker.test.ts`](frontend/components/tracker/__tests__/tracker.test.ts) (partial) |
+| R50 | Repo, README, fixtures, demo, limitations | [`test_r50_repo_readme_fixtures_demo_limitations.py`](backend/tests/asks/test_r50_repo_readme_fixtures_demo_limitations.py) (ask test)<br>[`test_readme.py`](backend/tests/unit/wp25/test_readme.py)<br>[`test_readme.py`](backend/tests/unit/wp25/test_readme.py)<br>[`test_demo_and_record.py`](backend/tests/unit/wp25/test_demo_and_record.py) |
+| R51 | Parent loop spawns parallel sub-agents (ours) | [`test_r51_parent_loop_spawns_parallel_sub_agents_o.py`](backend/tests/asks/test_r51_parent_loop_spawns_parallel_sub_agents_o.py) (ask test)<br>[`test_parent_loop_spawn.py`](backend/tests/unit/wp15/test_parent_loop_spawn.py) |
+| R52 | Agents, tools, model are plug-ins (ours) | [`test_r52_agents_tools_model_are_plug_ins_ours.py`](backend/tests/asks/test_r52_agents_tools_model_are_plug_ins_ours.py) (ask test)<br>[`test_sdk_generator.py`](backend/tests/unit/test_sdk_generator.py) (partial)<br>[`test_wp03_runtime.py`](backend/tests/unit/test_wp03_runtime.py) (partial)<br>[`test_wp12_loop.py`](backend/tests/unit/test_wp12_loop.py) (partial) |
+| R53 | AG-UI chat with generative cards (ours) | [`test_r53_ag_ui_chat_with_generative_cards_ours.py`](backend/tests/asks/test_r53_ag_ui_chat_with_generative_cards_ours.py) (ask test)<br>[`chat.test.ts`](frontend/app/%28chat%29/__tests__/chat.test.ts) (partial)<br>[`test_agui.py`](backend/tests/unit/test_agui.py) (partial) |
+| R54 | Recorded real Claude run (ours) | [`test_r54_recorded_real_claude_run_ours.py`](backend/tests/asks/test_r54_recorded_real_claude_run_ours.py) (ask test)<br>[`test_model_switch.py`](backend/tests/unit/test_model_switch.py) (partial)<br>[`test_demo_and_record.py`](backend/tests/unit/wp25/test_demo_and_record.py) (partial)<br>[`test_demo_and_record.py`](backend/tests/unit/wp25/test_demo_and_record.py) (partial) |
+| R55 | Routing eval against Opus labels (ours) | [`test_r55_routing_eval_against_opus_labels_ours.py`](backend/tests/asks/test_r55_routing_eval_against_opus_labels_ours.py) (ask test)<br>[`test_wp13_router.py`](backend/tests/unit/test_wp13_router.py) (partial) |
+| R56 | Sign-up and login (ours) | [`test_r56_sign_up_and_login_ours.py`](backend/tests/asks/test_r56_sign_up_and_login_ours.py) (ask test)<br>[`test_r56_sign_up_and_login_ours.py`](backend/tests/asks/test_r56_sign_up_and_login_ours.py) |
+| R57 | Live tracker (ours) | [`test_r57_live_tracker_ours.py`](backend/tests/asks/test_r57_live_tracker_ours.py) (ask test)<br>[`test_agui.py`](backend/tests/unit/test_agui.py) (partial)<br>[`tracker.test.ts`](frontend/components/tracker/__tests__/tracker.test.ts) (partial) |
+| R58 | Code mode by default (ours) | [`test_r58_code_mode_by_default_ours.py`](backend/tests/asks/test_r58_code_mode_by_default_ours.py) (ask test)<br>[`test_sandbox_contract.py`](backend/tests/unit/test_sandbox_contract.py) (partial)<br>[`test_sdk_generator.py`](backend/tests/unit/test_sdk_generator.py) (partial)<br>[`test_sdk_generator.py`](backend/tests/unit/test_sdk_generator.py) (partial) |
+| R59 | Skills drive the work (ours) | [`test_r59_skills_drive_the_work_ours.py`](backend/tests/asks/test_r59_skills_drive_the_work_ours.py) (ask test)<br>[`test_wp03_runtime.py`](backend/tests/unit/test_wp03_runtime.py) (partial) |
+
+## Limitations
+
+Stated plainly, so nobody finds them by surprise:
+
+* **The code sandbox is not a security boundary yet (D31, issue #34).** Hardening was deferred by the owner: the package merged on its functional tests. The static import check reads code text and **can be bypassed** (review rounds found routes through `functools`, string annotations and metaclasses that run arbitrary code). The subprocess fallback, which `make demo` uses, runs as the session user with full network and file access and is **not a security boundary**. The Docker sandbox (no network, read-only root, limits) has not yet been run on a machine with a daemon in CI; the owner runs those tests locally. Until #34 closes, run only the repo's own skills and fixture-model code, never code from an untrusted source. Every side effect still goes through the tool door, and sends need a stored approval.
+* **Research ends `partial` in the demo.** The shared output schema of `keywords.query` and `reviews.query` (`ItemsOut`, string-only items) rejects the typed fixture rows, so the voice-of-customer phase fails at the tool door. The run reports `partial` honestly, with its other outputs saved. This needs a fix in `harness.domain.tools`, which only the integrator may change.
+* **The chat endpoint is not mounted.** `api/app.py` serves login and run history; `POST /agui` waits for the parent loop to be wired in. The demo drives the loop directly.
+* **Approvals are not yet raised by the tool door.** `packets.request_send` returns "approval required" from the door; the demo creates the approval request through `ApprovalService`, as the handoff step will.
+* **Lineage is coarse.** Skills do not record which invention an artifact came from, so the demo builds the change-to-artifact table from the packet's form ids. Staleness reaches the packet, not the matrix or the recommendation.
+* **Fake model.** The offline model is a deterministic rule set that reads the facts it is given. It proves the harness, not the model. The live run is recorded once by the owner (`recordings/claude_run.json`, [docs/recording.md](docs/recording.md)); until that file exists the replay test skips.
+* **Mock counsel and fixture web.** Nothing talks to a real firm, patent office or website. Search results, pages, reviews and keyword data are fixtures.
+* **No legal opinions.** Recommendations are business next steps for counsel review; the legal-boundary check blocks anything that reads as advice.
+
+## Next steps
+
+Close #34 (Docker as the only boundary, run its suite on CI hardware); fix the `ItemsOut` schema and mount `/agui`; raise approvals from the door and record skill lineage so staleness reaches matrices and recommendations; record the live run and extend the routing eval; add a real counsel hand-off adapter behind the same delivery port; replace fixture search with a live adapter behind the same tool schemas.
 
 ## For agents working on this repo
-Start with `AGENTS.md`.
+
+Start with `AGENTS.md`; progress is in `STATUS.md`.

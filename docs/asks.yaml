@@ -235,7 +235,8 @@ asks:
   - id: R34
     ask: "README states, dependencies, checks, approvals"
     packages: [WP25, WP00]
-    tests: []
+    tests:
+      - test: backend/tests/unit/wp25/test_readme.py::test_readme_states_setup_dependencies_checks_and_approvals
   - id: R35
     ask: "Tool results drive the next step"
     packages: [WP12, WP22]
@@ -338,6 +339,7 @@ asks:
         partial: true  # WP20 skill only; the demo is WP21 and WP25
       - test: backend/tests/unit/wp21/test_change_tracker.py::test_boot_hashes_fixtures_and_a_new_member_reopens_affected_work
         partial: true  # change tracker and boot recovery; the end-to-end demo is WP24 and WP25
+      - test: backend/tests/unit/wp25/test_demo_and_record.py::test_the_story_runs_offline_on_the_fake_model
   - id: R49
     ask: "Every run inspectable"
     packages: [WP23]
@@ -347,7 +349,10 @@ asks:
   - id: R50
     ask: "Repo, README, fixtures, demo, limitations"
     packages: [WP25, WP00]
-    tests: []
+    tests:
+      - test: backend/tests/unit/wp25/test_readme.py::test_readme_covers_every_item_in_what_to_submit
+      - test: backend/tests/unit/wp25/test_readme.py::test_every_ask_r1_to_r59_is_in_the_table_with_its_tests
+      - test: backend/tests/unit/wp25/test_demo_and_record.py::test_the_story_runs_offline_on_the_fake_model
   - id: R51
     ask: "Parent loop spawns parallel sub-agents (ours)"
     packages: [WP12, WP15]
@@ -377,6 +382,10 @@ asks:
     tests:
       - test: backend/tests/unit/test_model_switch.py::test_recordings_never_contain_an_api_key
         partial: true  # record/replay plumbing; the recorded run is WP25
+      - test: backend/tests/unit/wp25/test_demo_and_record.py::test_record_writes_one_json_file_with_no_key_and_both_models
+        partial: true  # `make record` against a mocked client; the live run is the owner's (docs/recording.md)
+      - test: backend/tests/unit/wp25/test_demo_and_record.py::test_the_recording_replays_the_same_story_offline
+        partial: true  # replay of a mocked-client recording; the real claude_run.json is the owner's
   - id: R55
     ask: "Routing eval against Opus labels (ours)"
     packages: [WP13]
