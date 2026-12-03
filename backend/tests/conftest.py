@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import os
+import shutil
 import socket
+import subprocess
 import uuid
 from collections.abc import Iterator
 from pathlib import Path
@@ -14,6 +16,25 @@ from psycopg import sql
 
 MIGRATIONS = Path(__file__).resolve().parents[1] / "migrations"
 _LOOPBACK = {"127.0.0.1", "::1", "localhost"}
+
+
+def _docker_daemon_up() -> bool:
+    if shutil.which("docker") is None:
+        return False
+    try:
+        probe = subprocess.run(["docker", "info"], capture_output=True, timeout=15, check=False)
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    return probe.returncode == 0
+
+
+def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
+    """Tests marked `docker` need a Docker daemon; skip them cleanly when there is none."""
+    wanted = [i for i in items if "docker" in i.keywords]
+    if wanted and not _docker_daemon_up():
+        skip = pytest.mark.skip(reason="no Docker daemon reachable")
+        for item in wanted:
+            item.add_marker(skip)
 
 
 @pytest.fixture(autouse=True)
