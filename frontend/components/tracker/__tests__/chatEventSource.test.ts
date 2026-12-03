@@ -6,7 +6,7 @@ import type { RawInterrupt } from "../../../app/(chat)/lib/contract";
 import { MockEndpoint } from "../../../app/(chat)/__tests__/mockEndpoint";
 import { ChatEventSource } from "../chatEventSource";
 import { TrackerController } from "../controller";
-import { stepList, type TrackerEvent } from "../model";
+import { stepList, type RunHistoryView, type TrackerEvent } from "../model";
 
 const raw: RawInterrupt = { id: "i1", reason: "question", message: "Which region?", metadata: { response_schema: { type: "object", properties: { region: { type: "string" } } } } };
 const store: SessionStore = { load: () => null, save: () => undefined };
@@ -16,7 +16,7 @@ function setup() {
   const client = new AgUiClient("http://api.test", mock.fetch, () => "tok");
   const chat = new ChatController(client, store, () => "id1");
   const order: string[] = [];
-  const source = new ChatEventSource(async (id) => { order.push("history"); return client.history(id); }, (fn) => { order.push("subscribe"); return chat.observe(fn); });
+  const source = new ChatEventSource(async (id) => { order.push("history"); return client.history(id); }, (fn) => { order.push("observe"); return chat.observe(fn); });
   return { chat, source, order };
 }
 
@@ -38,11 +38,11 @@ test("unsubscribing stops delivery", async () => {
   assert.equal(seen.length, 0);
 });
 
-test("the tracker loads history first, then follows the chat's live events", async () => {
+test("the tracker loads history, then follows the chat's live events", async () => {
   const { chat, source, order } = setup();
   const tracker = new TrackerController(source);
   await tracker.start("run-from-server");
-  assert.deepEqual(order, ["history", "subscribe"]);
+  assert.deepEqual(order, ["observe", "history"]);
   assert.deepEqual(stepList(tracker.snapshot).map((s) => s.step_id), ["s1"]);
   await chat.send("hi"); // the live snapshot reaches the tracker too
   assert.deepEqual(stepList(tracker.snapshot).map((s) => s.step_id), ["s1"]);
@@ -54,4 +54,35 @@ test("observing does not change what the chat state does", async () => {
   source.subscribe("r", () => undefined);
   await chat.send("hi");
   assert.equal(chat.snapshot.pending?.type, "question");
+});
+
+test("events the chat emits while history is loading are applied after it, in order", async () => {
+  const mock = new MockEndpoint(raw);
+  const client = new AgUiClient("http://api.test", mock.fetch, () => "tok");
+  const chat = new ChatController(client, store, () => "id1");
+  let release: (h: RunHistoryView) => void = () => undefined;
+  const source = new ChatEventSource(() => new Promise<RunHistoryView>((r) => { release = r; }), (fn) => chat.observe(fn));
+  const tracker = new TrackerController(source);
+  const started = tracker.start("run-from-server");
+  await chat.send("hi"); // the whole run streams while history is still in flight
+  assert.deepEqual(stepList(tracker.snapshot), []);
+  release({ steps: {} });
+  await started;
+  assert.deepEqual(stepList(tracker.snapshot).map((s) => s.step_id), ["s1"]); // from the buffered STATE_SNAPSHOT
+  tracker.stop();
+});
+
+test("events of another run are dropped", () => {
+  const listeners: ((e: TrackerEvent) => void)[] = [];
+  const source = new ChatEventSource(async () => ({ steps: {} }), (fn) => { listeners.push(fn); return () => undefined; });
+  const seen: string[] = [];
+  source.subscribe("r1", (e) => seen.push(e.type));
+  const emit = (e: object) => listeners.forEach((l) => l(e as TrackerEvent));
+  emit({ type: "RUN_STARTED", runId: "r1" });
+  emit({ type: "TEXT_MESSAGE_START" });
+  emit({ type: "RUN_STARTED", runId: "r2" });
+  emit({ type: "TEXT_MESSAGE_END" });
+  emit({ type: "RUN_STARTED", runId: "r1" });
+  emit({ type: "RUN_FINISHED" });
+  assert.deepEqual(seen, ["RUN_STARTED", "TEXT_MESSAGE_START", "RUN_STARTED", "RUN_FINISHED"]);
 });
