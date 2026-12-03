@@ -227,3 +227,10 @@ def test_every_gate_exists_and_blocks_without_its_artifact() -> None:
         }
     )
     assert mod.recommend_gate(fresh).status is GateStatus.PASSED
+
+
+async def test_jurisdictions_come_from_the_venture_overview(door: DoorStub) -> None:
+    filled = await run(door, "fill-disclosure-forms", {"selected": ["INV-1"]})
+    sheet = await saved(door, filled["forms"][0]["form_ids"][1])
+    value = sheet["fields"]["jurisdictions_to_consider"]
+    assert "office buildings in the US and the UK" in value and "counsel to confirm" in value

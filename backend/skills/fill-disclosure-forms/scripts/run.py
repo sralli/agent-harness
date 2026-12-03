@@ -35,6 +35,8 @@ else:
             pub_ids.append(item["id"])
         except ToolError:
             continue  # not read, so not cited
+    market = field(docs.read(id="venture/overview")["text"], "Market")
+    market = (market or "").split(". Buyer")[0].rstrip(".")
     notes = {
         i["id"]: i["id"]
         for i in docs.list(query="engineering note")["items"]
@@ -90,7 +92,11 @@ else:
             "applicant_entity": ", ".join(affiliations) or "Unknown",
             "inventors": ", ".join(names) or "Unknown",
             "ownership_notes": "Unknown: agreements not in the records; counsel to confirm",
-            "jurisdictions_to_consider": "US, UK (the venture's markets)",
+            "jurisdictions_to_consider": (
+                "the venture's stated market: " + market + " (counsel to confirm; not a choice)"
+                if market
+                else "Unknown: the venture overview states no market"
+            ),
             "earliest_public_disclosure": public[0] if public else "none recorded",
         }
         a = forms.fill(form="disclosure_form:" + inv, fields=disclosure_fields)
