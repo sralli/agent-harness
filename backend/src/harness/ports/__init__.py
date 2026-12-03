@@ -9,6 +9,7 @@ from harness.ports.runtime import (
     IdFactory,
     SandboxPort,
     SkillsPort,
+    ToolBackend,
     ToolPort,
 )
 from harness.ports.stores import (
@@ -44,6 +45,7 @@ __all__ = [
     "SkillsPort",
     "StepStore",
     "SubtaskStore",
+    "ToolBackend",
     "ToolCallLog",
     "ToolPort",
 ]
