@@ -92,6 +92,12 @@ class EvidenceService:
         if kind in (FindingKind.FACT, FindingKind.VENDOR_CLAIM) and not excerpt_ids:
             raise ExcerptMismatch(f"a {kind.value} needs at least one excerpt")
         others = conflicts_with or []
+        targets: list[FindingRecord] = []
+        for oid in others:
+            other = await self._store.get_finding(user_id, oid)
+            if other is None:
+                raise NotFound(f"finding {oid}")
+            targets.append(other)
         record = FindingRecord(
             finding_id=self._ids.new_id("fnd"),
             user_id=user_id,
@@ -101,10 +107,7 @@ class EvidenceService:
             conflicts_with=others,
         )
         await self._store.put_finding(record)
-        for oid in others:
-            other = await self._store.get_finding(user_id, oid)
-            if other is None:
-                raise NotFound(f"finding {oid}")
+        for other in targets:
             if record.finding_id not in other.conflicts_with:
                 updated = other.model_copy(
                     update={"conflicts_with": [*other.conflicts_with, record.finding_id]}

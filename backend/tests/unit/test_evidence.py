@@ -2,13 +2,13 @@
 
 import pytest
 from tests.support import ALICE, BOB, T0
+from tests.support_evidence import MemoryEvidenceStore
 
 from harness.adapters.memory import MemoryArtifactStore, MemoryCollectionVersionStore
 from harness.core.evidence import (
     ArtifactVersioner,
     CollectionVersioner,
     EvidenceService,
-    MemoryEvidenceStore,
     sum_known,
 )
 from harness.core.evidence.service import ExcerptMismatch
@@ -143,6 +143,24 @@ async def test_unknown_never_sums_to_zero() -> None:
     allmiss = sum_known([Unknown(), Unverified()])
     assert isinstance(allmiss.value, Unknown) and allmiss.missing == 2
     mixed = sum_known([Known(value=2.0), Unknown(), Known(value=3.5)])
-    assert mixed.value == Known(value=5.5) and (mixed.known, mixed.missing) == (2, 1)
+    assert isinstance(mixed.value, Unknown) and (mixed.known, mixed.missing) == (2, 1)
+    assert mixed.known_subtotal == Known(value=5.5)
+    full = sum_known([Known(value=2.0), Known(value=3.5)])
+    assert full.value == Known(value=5.5)
     zero = sum_known([Known(value=0.0)])
     assert zero.value == Known(value=0.0)  # a real zero stays distinguishable
+
+
+async def test_unknown_conflict_id_raises_and_stores_nothing() -> None:
+    store = MemoryEvidenceStore()
+    svc = EvidenceService(store, FixedClock(), CountingIds())
+    src = await svc.add_source(ALICE, "https://x", "text")
+    exc = await svc.add_excerpt(ALICE, src.source_id, "text", "text", "p1")
+    ok = await svc.add_finding(ALICE, FindingKind.FACT, "a", [exc.excerpt_id])
+    with pytest.raises(NotFound):
+        await svc.add_finding(
+            ALICE, FindingKind.FACT, "b", [exc.excerpt_id], [ok.finding_id, "fnd_missing"]
+        )
+    stored = await store.list_findings(ALICE)
+    assert [f.finding_id for f in stored] == [ok.finding_id]
+    assert stored[0].conflicts_with == []

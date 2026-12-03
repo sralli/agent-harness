@@ -8,9 +8,13 @@ from harness.domain.types import Frozen, Known, Maybe, Unknown, Unverified
 
 
 class Total(Frozen):
-    """A sum over known values. `value` is Unknown when no value was known, never 0."""
+    """`value` is Known only when every input was known; otherwise Unknown, never a partial sum.
+
+    `known_subtotal` holds the sum of the known inputs, for display next to the missing count.
+    """
 
     value: Maybe[float]
+    known_subtotal: Maybe[float]
     known: int
     missing: int
 
@@ -20,12 +24,18 @@ def count_unknown(values: Sequence[Maybe[float]]) -> int:
 
 
 def sum_known(values: Sequence[Maybe[float]]) -> Total:
-    """Sum the known values. The missing ones are counted, not added.
-
-    With no known value the total is Unknown, so an empty or all-missing column cannot read as 0.
-    """
+    """Total is Known only when no input is missing; a partial sum goes in `known_subtotal`."""
     known = [v.value for v in values if isinstance(v, Known)]
     missing = len(values) - len(known)
     if not known:
-        return Total(value=Unknown(reason="no known values"), known=0, missing=missing)
-    return Total(value=Known(value=sum(known)), known=len(known), missing=missing)
+        none = Unknown(reason="no known values")
+        return Total(value=none, known_subtotal=none, known=0, missing=missing)
+    subtotal = Known(value=sum(known))
+    if missing:
+        return Total(
+            value=Unknown(reason=f"{missing} of {len(values)} values missing"),
+            known_subtotal=subtotal,
+            known=len(known),
+            missing=missing,
+        )
+    return Total(value=subtotal, known_subtotal=subtotal, known=len(known), missing=0)
