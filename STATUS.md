@@ -28,16 +28,17 @@ Edited only by the integrator, from PR state. Last checked 2026-12-03 11:30 UTC.
 1. **WP11 and WP01/WP02 disagree on endpoints.** WP11 calls `POST /agent` and `POST /auth/jwt/login`; WP02 serves `POST /agui` and WP01 serves `POST /auth/login`. Reconnect after reload (empty `messages`, no `resume`) must replay, not resume; raised by spec review on #11. The builders of #10, #11 and #12 need to agree on one contract before WP11 merges.
 2. **WP08 fixture layout vs WP07.** WP08 reads its own test world in a layout documented in `adapters/tools/world.py`; WP07's `backend/fixtures/` must match it, or `world.py` must change, before WP08 switches to the real fixtures.
 3. **`docs/asks.yaml`**: nearly every wave-1 PR edits it, so expect rebase conflicts there at merge time. Resolve by keeping both sides' entries.
+5. **`make check` frontend step** fails in fresh cloud sessions only because frontend deps are not installed. Run `cd frontend && npm ci` once; then `make check` passes in full on main.
 4. **WP01 (#10) edits WP00's `backend/tests/unit/test_migration.py`** (drops the "no `users` table" assertion that migration 0101 contradicts). Acceptable as part of WP01; noted for the code reviewer.
 
 ## Shared-file requests (integrator queue)
 
 | From | Request | Plan |
 |---|---|---|
-| WP09 #5 | `MissingApiKey`, `UnsafeRecording` in `domain/errors.py` | INT PR now |
-| WP01 #10, WP02 #11 | `httpx` as a pinned dev dependency (tests import it); `sqlalchemy` is already pulled in by `fastapi-users[sqlalchemy]` | INT PR now |
+| WP09 #5 | `MissingApiKey`, `UnsafeRecording` in `domain/errors.py` | [INT PR #14](https://github.com/sralli/agent-harness/pull/14), awaiting code review |
+| WP01 #10, WP02 #11 | `httpx` as a pinned dev dependency (tests import it); `sqlalchemy` is already pulled in by `fastapi-users[sqlalchemy]` | [INT PR #15](https://github.com/sralli/agent-harness/pull/15), awaiting code review |
 | WP04 #4 | `SourceStore` port in `ports/` | after WP04 merges (promote its `SourceSink`) |
-| WP04 #4 | `ToolOutcome.partial` value? | owner question: needs `docs/architecture.md` change, so `needs-owner` |
+| WP04 #4 | `ToolOutcome.partial` value? | Not made. The enum is fixed in `docs/architecture.md` §58 and WP04's `timeout` + `partial:` error fits it. Owner decides if a distinct value is wanted (would need an architecture PR with `needs-owner`). |
 | WP08 #9 | `ToolBackend` Protocol in `ports/` | after WP04 and WP08 merge |
 | WP10 #7 | Promote `EvidenceStore` to `ports/`; Postgres adapter; `adapters/postgres.py` vs `adapters/postgres/` package clash | after WP10 merges |
 | WP05 #8 | Replace spine `adapters/subprocess_sandbox.py` with re-export; sandbox image build in `docker-compose.yml` | after WP05 merges |
