@@ -1,8 +1,10 @@
 """R42: Users kept separate  (packages: WP01)"""
 
-import pytest
+from tests.unit.test_auth import (
+    test_user_b_gets_404_for_user_a_thread_artifact_approval_and_step as test_r42,
+)
+from tests.unit.test_auth import (
+    world,
+)
 
-
-@pytest.mark.xfail(reason="Users kept separate", strict=True)
-def test_r42() -> None:
-    pytest.fail("not implemented: R42")
+__all__ = ["test_r42", "world"]

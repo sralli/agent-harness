@@ -1,8 +1,10 @@
 """R3: Show which agent handles it  (packages: WP11, WP23)"""
 
-import pytest
+from tests.unit.test_wp12_loop import (
+    test_every_turn_writes_a_step_record_with_the_contract_fields as test_r03,
+)
+from tests.unit.test_wp13_router import (
+    test_three_prompts_route_to_research_patent_and_a_question as test_r03_1,
+)
 
-
-@pytest.mark.xfail(reason="Show which agent handles it", strict=True)
-def test_r03() -> None:
-    pytest.fail("not implemented: R3")
+__all__ = ["test_r03", "test_r03_1"]

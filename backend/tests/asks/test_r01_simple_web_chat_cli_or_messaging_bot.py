@@ -1,8 +1,6 @@
 """R1: Simple web chat, CLI or messaging bot  (packages: WP02, WP11)"""
 
-import pytest
+from tests.unit.test_agui import rig
+from tests.unit.test_agui import test_events_arrive_in_order_with_step_ids as test_r01
 
-
-@pytest.mark.xfail(reason="Simple web chat, CLI or messaging bot", strict=True)
-def test_r01() -> None:
-    pytest.fail("not implemented: R1")
+__all__ = ["test_r01", "rig"]

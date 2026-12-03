@@ -1,8 +1,7 @@
 """R59: Skills drive the work (ours)  (packages: WP03)"""
 
-import pytest
+from tests.unit.test_wp03_runtime import (
+    test_every_step_that_ran_a_skill_stores_name_at_version as test_r59,
+)
 
-
-@pytest.mark.xfail(reason="Skills drive the work (ours)", strict=True)
-def test_r59() -> None:
-    pytest.fail("not implemented: R59")
+__all__ = ["test_r59"]

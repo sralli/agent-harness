@@ -1,10 +1,16 @@
 """R11: Survive restart: conversations, checkpoints, artifacts, approvals  (packages: WP00, WP21)"""
 
-import pytest
-
-
-@pytest.mark.xfail(
-    reason="Survive restart: conversations, checkpoints, artifacts, approvals", strict=True
+from tests.unit.wp21.test_change_tracker import (
+    test_a_run_that_cannot_resume_is_marked_failed_and_reported as test_r11_2,
 )
-def test_r11() -> None:
-    pytest.fail("not implemented: R11")
+from tests.unit.wp21.test_change_tracker import (
+    test_kill_during_form_write_then_restart_gives_one_form_and_one_done_step as test_r11,
+)
+from tests.unit.wp21.test_change_tracker import (
+    test_kill_during_send_then_restart_gives_one_delivery as test_r11_1,
+)
+from tests.workflow.test_thin_path import (
+    test_killed_mid_run_then_restarted_finishes_with_one_artifact as test_r11_3,
+)
+
+__all__ = ["test_r11", "test_r11_1", "test_r11_2", "test_r11_3"]
