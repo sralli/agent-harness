@@ -107,6 +107,8 @@ asks:
     tests:
       - test: backend/tests/unit/wp16/test_research_skills_a.py::test_duplicate_company_becomes_one_row
         partial: true  # the skills only; the check phase fan-out is WP15
+      - test: backend/tests/unit/wp15/test_sub_agent_checks.py::test_one_failing_worker_keeps_its_siblings_results
+        partial: true  # WP15 fan-out side only
   - id: R17
     ask: "Fetch pages; snippets are not evidence"
     packages: [WP16, WP08]
@@ -135,6 +137,8 @@ asks:
         partial: true  # WP10 store side only
       - test: backend/tests/unit/wp17/test_research_skills_b.py::test_findings_are_typed_and_every_fact_has_a_saved_excerpt
       - test: backend/tests/unit/wp17/test_research_skills_b.py::test_conflicting_price_shows_both_values_with_sources
+      - test: backend/tests/unit/wp15/test_sub_agent_checks.py::test_claims_are_checked_against_their_excerpts
+        partial: true  # WP15 sub-agent claim verification only
   - id: R20
     ask: "Competitor table and linked source list"
     packages: [WP17, WP10]
@@ -335,7 +339,8 @@ asks:
   - id: R51
     ask: "Parent loop spawns parallel sub-agents (ours)"
     packages: [WP12, WP15]
-    tests: []
+    tests:
+      - test: backend/tests/unit/wp15/test_sub_agent_checks.py::test_at_most_four_checks_run_in_parallel
   - id: R52
     ask: "Agents, tools, model are plug-ins (ours)"
     packages: [WP03, WP06]
