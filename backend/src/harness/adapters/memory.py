@@ -119,16 +119,15 @@ class MemoryToolCallLog:
 
 class MemoryEvidenceStore:
     def __init__(self) -> None:
-        self._sources: dict[str, SourceRecord] = {}
+        self._sources: dict[tuple[UUID, str], SourceRecord] = {}
         self._excerpts: dict[str, ExcerptRecord] = {}
         self._findings: dict[str, FindingRecord] = {}
 
     async def put_source(self, record: SourceRecord) -> None:
-        self._sources.setdefault(record.source_id, record)
+        self._sources.setdefault((record.user_id, record.source_id), record)
 
     async def get_source(self, user_id: UUID, source_id: str) -> SourceRecord | None:
-        row = self._sources.get(source_id)
-        return row if row and row.user_id == user_id else None
+        return self._sources.get((user_id, source_id))
 
     async def list_sources(self, user_id: UUID) -> list[SourceRecord]:
         return [r for r in self._sources.values() if r.user_id == user_id]
@@ -156,7 +155,9 @@ class MemoryEvidenceStore:
         return [r for r in self._findings.values() if r.user_id == user_id]
 
     async def replace_finding(self, record: FindingRecord) -> None:
-        self._findings[record.finding_id] = record
+        current = self._findings.get(record.finding_id)
+        if current is None or current.user_id == record.user_id:
+            self._findings[record.finding_id] = record
 
 
 class MemoryModelCallStore:

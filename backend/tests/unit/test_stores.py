@@ -373,3 +373,42 @@ async def test_evidence_findings_round_trip_replace_and_are_user_scoped(stores: 
     await stores.evidence.replace_finding(linked)
     assert await stores.evidence.list_findings(alice) == [linked]
     assert await stores.evidence.list_findings(bob) == []
+
+
+async def test_evidence_same_source_id_is_stored_per_user(stores: Stores) -> None:
+    alice, bob, sid = uuid.uuid4(), uuid.uuid4(), "src_" + uid()
+    await stores.evidence.put_source(source(alice, sid, content_hash="alice-hash"))
+    await stores.evidence.put_source(source(bob, sid, content_hash="bob-hash"))
+    got_a, got_b = (
+        await stores.evidence.get_source(alice, sid),
+        await stores.evidence.get_source(bob, sid),
+    )
+    assert got_a is not None and got_a.content_hash == "alice-hash"
+    assert got_b is not None and got_b.content_hash == "bob-hash"
+    assert [s.content_hash for s in await stores.evidence.list_sources(bob)] == ["bob-hash"]
+
+
+async def test_evidence_excerpt_saves_on_a_source_id_another_user_also_holds(
+    stores: Stores,
+) -> None:
+    alice, bob, sid, eid = uuid.uuid4(), uuid.uuid4(), "src_" + uid(), "ex_" + uid()
+    await stores.evidence.put_source(source(alice, sid))
+    await stores.evidence.put_source(source(bob, sid))
+    rec = ExcerptRecord(
+        excerpt_id=eid, user_id=bob, source_id=sid, quote="q", locator="p1", units=Unknown()
+    )
+    await stores.evidence.put_excerpt(rec)
+    assert await stores.evidence.get_excerpt(bob, eid) == rec
+    assert await stores.evidence.list_excerpts(bob, sid) == [rec]
+    assert await stores.evidence.list_excerpts(alice, sid) == []
+
+
+async def test_replace_finding_does_not_overwrite_another_users_row(stores: Stores) -> None:
+    alice, bob, fid = uuid.uuid4(), uuid.uuid4(), "f_" + uid()
+    rec = FindingRecord(finding_id=fid, user_id=alice, kind=FindingKind.FACT, statement="mine")
+    await stores.evidence.put_finding(rec)
+    await stores.evidence.replace_finding(
+        rec.model_copy(update={"user_id": bob, "statement": "hijacked"})
+    )
+    assert await stores.evidence.get_finding(alice, fid) == rec
+    assert await stores.evidence.get_finding(bob, fid) is None

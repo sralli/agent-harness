@@ -87,8 +87,16 @@ class _Table:
         self._table = sql.Identifier(table)
         self._key = key
 
-    async def put(self, record: BaseModel, conflict: Conflict, skip: Sequence[str] = ()) -> bool:
-        """Insert. Returns False when `conflict` is 'nothing' and the key already existed."""
+    async def put(
+        self,
+        record: BaseModel,
+        conflict: Conflict,
+        skip: Sequence[str] = (),
+        same_user_only: bool = False,
+    ) -> bool:
+        """Insert. Returns False when `conflict` is 'nothing' and the key already existed.
+
+        With `same_user_only`, a 'replace' leaves a row owned by another user untouched."""
         params = _params(record, skip)
         cols = [sql.Identifier(c) for c in params]
         holders = [sql.Placeholder(c) for c in params]
@@ -104,6 +112,8 @@ class _Table:
             tail = sql.SQL("ON CONFLICT ({}) DO UPDATE SET {}").format(
                 sql.SQL(", ").join(keys), sql.SQL(", ").join(sets)
             )
+            if same_user_only:
+                tail += sql.SQL(" WHERE {}.user_id = EXCLUDED.user_id").format(self._table)
         query = sql.SQL("INSERT INTO {} ({}) VALUES ({}) {}").format(
             self._table, sql.SQL(", ").join(cols), sql.SQL(", ").join(holders), tail
         )
@@ -434,7 +444,7 @@ class PgEvidenceStore:
     """Sources, excerpts and findings. Every read filters by user_id."""
 
     def __init__(self, db: Database) -> None:
-        self._sources = _Table(db, "sources", ["source_id"])
+        self._sources = _Table(db, "sources", ["user_id", "source_id"])
         self._excerpts = _Table(db, "excerpts", ["excerpt_id"])
         self._findings = _Table(db, "findings", ["finding_id"])
 
@@ -480,4 +490,4 @@ class PgEvidenceStore:
         return [FindingRecord.model_validate(r) for r in rows]
 
     async def replace_finding(self, record: FindingRecord) -> None:
-        await self._findings.put(record, "replace")
+        await self._findings.put(record, "replace", same_user_only=True)
