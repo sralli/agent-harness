@@ -1,16 +1,16 @@
 # Status
 
-Edited only by the integrator, from PR state. Last checked 2026-12-03 18:22 UTC.
+Edited only by the integrator, from PR state. Last checked 2026-12-03 18:38 UTC.
 
-- **Merged:** wave 1: WP00-WP04, WP06-WP11 (11 of 12). Wave 2: WP13, WP14, WP16, WP17, WP18, WP19 (15:11), WP20 (15:10), WP22, WP23 (9 of 12). INT #14, #15, #16, #22, #23, #25, #28, #31 (15:44), #30 (15:46), #32 (16:02), #33 (16:04).
-- **In review:** WP05 (#8): resumed per D31 at 18:18, head c10d996, ready for spec + code review on its functional acceptance tests.
-- **Blocked:** none. Owner ruled D31: WP05 merges on its functional acceptance tests; static-check bypasses and the Docker run are tracked in issue #34. WP12 starts once WP05 merges, then WP15 and WP21.
+- **Merged:** wave 1 complete: WP00-WP11 (WP05 landed 18:23 per D31). Wave 2: WP13, WP14, WP16, WP17, WP18, WP19, WP20, WP22, WP23 (9 of 12). INT #14, #15, #16, #22, #23, #25, #28, #30, #31, #32, #33.
+- **In review:** WP12 (#35, opened 18:33; first review round).
+- **Blocked:** none. WP15 and WP21 start when WP12 merges. Sandbox hardening and the Docker run are tracked in issue #34 (D31).
 
-**Wave 2 ready to start (all dependencies merged, not yet opened):** none. Remaining: WP12, WP15, WP21, all behind WP05. Wave 3 (WP24, WP25) starts when wave 2 is merged.
+**Wave 2 ready to start (all dependencies merged, not yet opened):** none. WP12 open (#35); WP15 and WP21 follow WP12. Wave 3 (WP24, WP25) starts when wave 2 is merged.
 
 | Wave-2 package | Depends on | Still waiting on |
 |---|---|---|
-| WP12 | WP03, WP04, WP05, WP09, WP10 | WP05 |
+| WP12 | WP03, WP04, WP05, WP09, WP10 | **ready** (PR #35 open) |
 | WP13 | WP03, WP09 | merged |
 | WP14 | WP04, WP10 | merged |
 | WP15 | WP12 | WP12 |
@@ -19,7 +19,7 @@ Edited only by the integrator, from PR state. Last checked 2026-12-03 18:22 UTC.
 | WP18 | WP03, WP06, WP08 | merged |
 | WP19 | WP18, WP10, WP14 | merged |
 | WP20 | WP03, WP06 | merged |
-| WP21 | WP10, WP12, WP14, WP05 | WP05, WP12 |
+| WP21 | WP10, WP12, WP14, WP05 | WP12 |
 | WP22 | WP09, WP16, WP18 | merged |
 | WP23 | WP02, WP11 | merged |
 
@@ -44,7 +44,8 @@ Edited only by the integrator, from PR state. Last checked 2026-12-03 18:22 UTC.
 | WP04 #4 | `SourceStore` port in `ports/` | WP04 merged. Will promote `core/gateway/handlers.SourceSink` together with WP10's `EvidenceStore` (which also stores sources) once WP10 merges, so there is one port, not two. |
 | WP04 #4 | `ToolOutcome.partial` value? | Not made. The enum is fixed in `docs/architecture.md` §58 and WP04's `timeout` + `partial:` error fits it. Owner decides if a distinct value is wanted (would need an architecture PR with `needs-owner`). |
 | WP10 #7 | Promote `EvidenceStore` to `ports/`; Postgres adapter; `adapters/postgres.py` vs `adapters/postgres/` package clash | [INT PR #28](https://github.com/sralli/agent-harness/pull/28) (with WP04's `SourceStore`; `MemorySourceSink` removed; `PgEvidenceStore` in `adapters/postgres.py`): merged 15:03, with integrator migration `1002_int_sources_per_user.sql` (sources keyed `(user_id, source_id)`). `docs/architecture.md` says one migration file per package; this one is an integrator schema fix. |
-| WP05 #8 | Replace spine `adapters/subprocess_sandbox.py` with re-export; sandbox image build in `docker-compose.yml` | after WP05 merges |
+| WP05 #8 | Replace spine `adapters/subprocess_sandbox.py` with re-export; sandbox image build in `docker-compose.yml` | WP05 merged 18:23: integrator next |
+| WP12 #35 | Wire `ParentLoop` (AsyncPostgresSaver, `setup()` at boot) in place of `ThinPath` in `api/wiring.py` and `demo.py`; remove `ThinPath`, `CheckpointStore`/`CheckpointRecord`, Pg/Memory checkpoint stores and drop `run_checkpoints`; mount `/agui` in `api/app.py` | after WP12 merges |
 | WP11 #12 | `/` redirects to `/chat` | WP11 merged: INT PR next |
 | Orchestrator, for WP20 #17 | `FakeModel(preferred_skill=...)`; wiring passes `demo-echo` | [INT PR #22](https://github.com/sralli/agent-harness/pull/22) (opened by the orchestrator): merged 14:43 after code re-review of 963ad46. Touches `api/wiring.py`, as does #16: whichever merges second rebases. |
 | WP20 #17 | `partial: true` entries in `docs/asks.yaml` for R33, R38, R48 | Builder adds them (AGENTS.md: builders edit asks.yaml for their own tests). |
@@ -63,14 +64,14 @@ Edited only by the integrator, from PR state. Last checked 2026-12-03 18:22 UTC.
 | WP02 AG-UI endpoint and sessions | 1 | SR1 | merged | | wp/02-agui-endpoint / [PR #11](https://github.com/sralli/agent-harness/pull/11) | | Done. Integrator: wire AguiService |
 | WP03 Agents and skills runtime | 1 | SR2 | merged | | wp/03-agents-skills-runtime / [PR #13](https://github.com/sralli/agent-harness/pull/13) | | Done. Integrator: wire PluginSkills |
 | WP04 Tool door | 1 | SR3 | merged | | wp/04-tool-door / [PR #4](https://github.com/sralli/agent-harness/pull/4) | | Done. Integrator: wiring + SourceStore port |
-| WP05 Code sandbox | 1 | SR2 | in review | | wp/05-code-sandbox / [PR #8](https://github.com/sralli/agent-harness/pull/8) | | Spec + code review of c10d996 (D31: functional tests only; hardening in #34) |
+| WP05 Code sandbox | 1 | SR2 | merged | | wp/05-code-sandbox / [PR #8](https://github.com/sralli/agent-harness/pull/8) | | Done (D31). Integrator: sandbox wiring, compose entry |
 | WP06 SDK generator and tool schemas | 1 | SR2 | merged | | wp/06-sdk-generator / [PR #3](https://github.com/sralli/agent-harness/pull/3) | | Done |
 | WP07 The synthetic world | 1 | SR4 | merged | | wp/07-synthetic-world / [PR #6](https://github.com/sralli/agent-harness/pull/6) | | Done |
 | WP08 Fixture tools and mock firm | 1 | SR4 | merged | | wp/08-fixture-tools / [PR #9](https://github.com/sralli/agent-harness/pull/9) | | Done. Integrator: ToolBackend port, wire handlers into Gateway |
 | WP09 Model switch | 1 | SR4 | merged | | wp/09-model-switch / [PR #5](https://github.com/sralli/agent-harness/pull/5) | | Done. Integrator: wiring for model modes |
 | WP10 Artifacts and evidence store | 1 | SR5 | merged | | wp/10-artifacts-evidence / [PR #7](https://github.com/sralli/agent-harness/pull/7) | | Done. Integrator: EvidenceStore + SourceStore ports, Pg adapter |
 | WP11 Chat UI | 1 | SR1 | merged | | wp/11-chat-ui / [PR #12](https://github.com/sralli/agent-harness/pull/12) | | Done. Integrator: frontend test script, `/` redirect |
-| WP12 Parent loop and phases | 2 | SR5 | todo | | | | |
+| WP12 Parent loop and phases | 2 | SR5 | in review | | wp/12-parent-loop / [PR #35](https://github.com/sralli/agent-harness/pull/35) | | First review round |
 | WP13 Router and routing eval | 2 | SR5 | merged | | wp/13-router-eval / [PR #20](https://github.com/sralli/agent-harness/pull/20) | | Done. Integrator: `eval-routing` Makefile target |
 | WP14 Approvals and send-once | 2 | SR3 | merged | | wp/14-approvals-send-once / [PR #27](https://github.com/sralli/agent-harness/pull/27) | | Done |
 | WP15 Sub-agent checks | 2 | SR5 | todo | | | | |
