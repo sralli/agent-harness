@@ -27,6 +27,9 @@ BANNED_ATTRS = frozenset(
     {"sys", "os", "modules", "builtins", "subprocess", "socket", "_socket", "tempfile", "shutil"}
     | {"importlib", "ctypes", "threading", "asyncio", "open", "system", "popen", "codecs", "io"}
     | {"inspect", "gc", "signal", "posix", "nt", "pathlib", "linecache", "traceback"}
+    # Helpers that take attribute names as strings, which this check cannot see.
+    | {"operator", "attrgetter", "methodcaller", "itemgetter", "_thread", "thread"}
+    | {"start_new_thread", "get_objects", "get_referrers", "get_referents", "cell_contents"}
 )
 BANNED_CALLS = BANNED_NAMES  # kept for callers that import the old name
 # Frame, code and traceback internals: a generator or traceback hands back the caller's frame.
@@ -52,15 +55,7 @@ def check_code(
     except SyntaxError as exc:
         raise SandboxViolation(f"syntax error: {exc.msg}") from exc
     allowed = [*allowed_modules, *extra_modules, *ALLOWED_STDLIB]
-    imported = _imported_names(tree)
     for node in ast.walk(tree):
-        if (
-            isinstance(node, ast.Attribute)
-            and node.attr.startswith("_")
-            and isinstance(node.value, ast.Name)
-            and node.value.id in imported
-        ):
-            raise SandboxViolation(f"private module attribute not allowed: {node.attr}")
         if isinstance(node, ast.AsyncFunctionDef | ast.Await | ast.AsyncFor | ast.AsyncWith):
             raise SandboxViolation("async code is not allowed")
         for name in _imported(node):
@@ -70,7 +65,23 @@ def check_code(
 
 
 def _check_names(node: ast.AST) -> None:
-    """Reject dunders, banned builtins used in any way, and attributes that reach sys or os."""
+    """Reject dunders, banned builtins used in any way, and attributes that reach sys or os.
+
+    Underscore-prefixed attributes are private to whatever owns them, so they are refused unless
+    reached through `self` or `cls` (a skill script's own classes).
+    """
+    if (
+        isinstance(node, ast.Attribute)
+        and node.attr.startswith("_")
+        and not (isinstance(node.value, ast.Name) and node.value.id in {"self", "cls"})
+    ):
+        raise SandboxViolation(f"private attribute not allowed: {node.attr}")
+    if isinstance(node, ast.MatchClass):
+        for attr in node.kwd_attrs:
+            if attr in BANNED_ATTRS or attr in BANNED_FRAME_ATTRS or attr.startswith("_"):
+                raise SandboxViolation(f"attribute not allowed: {attr}")
+    if isinstance(node, ast.alias) and node.name.split(".")[-1].startswith("_"):
+        raise SandboxViolation(f"private import not allowed: {node.name}")
     if isinstance(node, ast.Name) and (node.id in BANNED_NAMES or _dunder(node.id)):
         raise SandboxViolation(f"name not allowed: {node.id}")
     if isinstance(node, ast.Attribute) and (
@@ -83,15 +94,6 @@ def _check_names(node: ast.AST) -> None:
         raise SandboxViolation(f"import not allowed: {node.name}")
     if isinstance(node, ast.arg) and _dunder(node.arg):
         raise SandboxViolation(f"name not allowed: {node.arg}")
-
-
-def _imported_names(tree: ast.AST) -> set[str]:
-    """Names bound by import statements: `import a.b` binds `a`, `import a as x` binds `x`."""
-    names: set[str] = set()
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Import | ast.ImportFrom):
-            names.update((a.asname or a.name.split(".")[0]) for a in node.names)
-    return names
 
 
 def _dunder(name: str) -> bool:

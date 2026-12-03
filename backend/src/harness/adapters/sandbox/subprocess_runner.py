@@ -2,7 +2,8 @@
 
 Same SandboxPort as the Docker runner. Fresh interpreter in isolated mode, empty environment,
 temp working directory, CPU and address-space limits, wall-clock timeout, sockets disabled at
-runtime. It is NOT a security boundary against hostile code; the real sandbox is Docker.
+runtime. It stops accidental misuse, not hostile code: it is NOT a security boundary.
+The real sandbox is Docker, and the README must say so.
 """
 
 from __future__ import annotations

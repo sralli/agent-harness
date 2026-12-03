@@ -4,8 +4,12 @@ It sets the CPU (and, locally, address-space) limit, preloads the allowed module
 an audit hook and runs the code. The audit hook is the runtime lock and it sees the interpreter's
 own events, so it holds even when code reaches a module through a route the static check missed:
 no sockets, no processes, no `os.exec*`/`fork`, no file writes or deletes, and reads only under the
-interpreter, the SDK and the skill's scripts. In Docker the container's own limits come on top;
-in the subprocess fallback this hook is the lock (best effort, not a security boundary).
+interpreter, the SDK and the skill's scripts, and no new threads.
+
+The hook is a best-effort lock: it stops accidental misuse and the routes the static check lets
+through, but code that reaches interpreter internals could still undo it, because an in-process
+lock cannot be made watertight. Docker is the security boundary; in Docker the container's own
+limits (no network, read-only root, memory, pids) come on top of this hook.
 """
 
 from __future__ import annotations
@@ -25,7 +29,7 @@ def _main():
     if P["as_limit"]:
         resource.setrlimit(resource.RLIMIT_AS, (P["as_limit"], P["as_limit"]))
     sys.path[:0] = P["paths"]
-    root = tempfile.mkdtemp()
+    root = tempfile.mkdtemp(dir=os.getcwd())  # inside the run's own temp dir, removed with it
     for rel, text in P["scripts"].items():
         dest = os.path.join(root, rel)
         os.makedirs(os.path.dirname(dest), exist_ok=True)
@@ -44,7 +48,7 @@ def _main():
                 "os.spawn", "os.remove", "os.rename", "os.mkdir", "os.rmdir", "os.chmod",
                 "os.chown", "os.truncate", "os.symlink", "os.link", "os.utime", "os.kill",
                 "os.putenv", "shutil.", "ctypes.", "pty.", "fcntl.", "mmap.", "os.startfile",
-                "resource.setrlimit")
+                "resource.setrlimit", "_thread.start_new_thread")
         writing = os.O_WRONLY | os.O_RDWR | os.O_CREAT | os.O_APPEND | os.O_TRUNC
         realpath, fsdecode, sep = os.path.realpath, os.fsdecode, os.sep
         def readable(path):

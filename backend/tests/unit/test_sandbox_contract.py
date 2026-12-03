@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from collections.abc import AsyncIterator
 from pathlib import Path
+from typing import Any
 
 import pytest
 from tests.support import ALICE, make_ctx
@@ -21,7 +22,8 @@ from harness.adapters.memory import (
 )
 from harness.adapters.sandbox import DockerSandbox, RecordingSandbox, SubprocessSandbox, build_image
 from harness.adapters.stub_gateway import StubGateway
-from harness.domain.results import Limits
+from harness.domain.context import StepContext
+from harness.domain.results import Limits, ToolResult
 from harness.domain.types import CodeRunStatus, ToolOutcome
 from harness.ports import SandboxPort
 
@@ -90,6 +92,13 @@ async def rig(request: pytest.FixtureRequest) -> AsyncIterator[Rig]:
         "def gen():\n    yield g.gi_frame.f_back\ng = gen()\nf = next(g)\nG = f.f_back.f_globals",
         "import collections\ncollections._sys._getframe(0)",
         "import json as j\nj._default_encoder",
+        "import typing\nA = typing.operator.attrgetter\nS = A('sys')(typing)",
+        "from collections import _sys",
+        "import re\nr = re\nr._compiler",
+        "import collections as c\nm = c\nm._sys.getrecursionlimit()",
+        "match 1:\n    case object(_sys=s):\n        pass",
+        "try:\n    1 / 0\nexcept ZeroDivisionError as e:\n    e.__traceback__.tb_frame",
+        "import gc\ngc.get_objects()",
     ],
 )
 async def test_forbidden_code_is_rejected_before_running(rig: Rig, code: str) -> None:
@@ -209,6 +218,7 @@ ESCAPES = [
     "x = open('/etc/hostname').read()",
     "import os\nos.listdir('/home')",
     "open('/tmp/x', 'w').write('x')",
+    "import _thread\n_thread.start_new_thread(lambda: None, ())",
 ]
 
 
@@ -292,7 +302,7 @@ async def test_hook_state_cannot_be_rewritten_through_the_frame_route() -> None:
     )
     out = await box.run(CTX, code, SDK, Limits(), SAVE)
     assert out.status is CodeRunStatus.FAILED and "uid=" not in str(out.result)
-    assert "blocked by the sandbox" in str(out.error) or "Error" in str(out.error)
+    assert "blocked by the sandbox" in str(out.error)
     out = await box.run(
         CTX,
         code.replace("os.popen('id').read()", "open('/etc/hostname').read()"),
@@ -305,10 +315,10 @@ async def test_hook_state_cannot_be_rewritten_through_the_frame_route() -> None:
 
 async def test_tool_door_errors_propagate_instead_of_blaming_the_code() -> None:
     class Broken:
-        async def call(self, ctx, tool, args):  # type: ignore[no-untyped-def]
+        async def call(self, ctx: StepContext, tool: str, args: dict[str, Any]) -> ToolResult:
             raise ConnectionRefusedError("db down")
 
-    box = SubprocessSandbox(Broken())  # type: ignore[arg-type]
+    box = SubprocessSandbox(Broken())
     with pytest.raises(ConnectionRefusedError):
         await box.run(CTX, SAVE_CODE, SDK, Limits(), SAVE)
 
