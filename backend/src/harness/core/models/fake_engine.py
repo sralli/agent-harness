@@ -7,6 +7,7 @@ from typing import Any
 
 from pydantic import BaseModel
 
+from harness.core.models.errors import DuplicateRule
 from harness.domain.context import StepContext
 from harness.domain.errors import NotFound
 from harness.domain.results import ModelInputs
@@ -22,7 +23,7 @@ class RuleRegistry:
 
     def register(self, purpose: Purpose, rule: RuleFn) -> None:
         if purpose in self._rules:
-            raise ValueError(f"a rule for {purpose.value} is already registered")
+            raise DuplicateRule(f"a rule for {purpose.value} is already registered")
         self._rules[purpose] = rule
 
     def get(self, purpose: Purpose) -> RuleFn:

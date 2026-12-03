@@ -21,15 +21,13 @@ from harness.adapters.models import (
 )
 from harness.adapters.models.claude import HAIKU, SONNET, anthropic_client_factory
 from harness.adapters.postgres import Database, PgModelCallStore
-from harness.core.models import FakeEngine, ModelSwitch, RuleRegistry, SchemaMismatch
+from harness.core.models import DuplicateRule, FakeEngine, ModelSwitch, RuleRegistry, SchemaMismatch
 from harness.domain.decisions import NextActionDecision, RouteDecision, SummarizeOut
 from harness.domain.errors import NotFound, ReplayMismatch
 from harness.domain.keys import model_call_key
 from harness.domain.results import ModelInputs
 from harness.domain.types import Purpose
 from harness.ports import ModelCallStore
-
-SECRET_PATTERN = re.compile(r"sk-ant-[A-Za-z0-9_-]{20,}|sk-[A-Za-z0-9]{32,}")
 
 
 class _Clock:
@@ -217,3 +215,24 @@ async def test_crash_rerun_reuses_answer_from_postgres(database_url: str) -> Non
     )
     assert again == first
     assert rule.calls == 1
+
+
+def test_duplicate_rule_raises_typed_error() -> None:
+    registry = RuleRegistry()
+    registry.register(Purpose.ROUTE, _CountingRule())
+    with pytest.raises(DuplicateRule):
+        registry.register(Purpose.ROUTE, _CountingRule())
+
+
+async def test_malformed_recording_is_a_replay_mismatch(tmp_path: Path) -> None:
+    key = model_call_key(make_ctx(), Purpose.ROUTE, _inputs())
+    (tmp_path / f"{key}.json").write_text("{not json")
+    with pytest.raises(ReplayMismatch):
+        await ReplayModel(RecordingStore(tmp_path)).decide(
+            Purpose.ROUTE, _inputs(), RouteDecision, make_ctx()
+        )
+
+
+def test_prose_mentioning_api_key_is_not_blocked(tmp_path: Path) -> None:
+    RecordingStore(tmp_path).write("k", {"output": {"reason": "set your API key first"}})
+    assert (tmp_path / "k.json").exists()

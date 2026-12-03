@@ -16,7 +16,9 @@ from harness.domain.results import ModelInputs
 from harness.domain.types import Purpose
 from harness.ports import ModelPort
 
-_KEY_LIKE = re.compile(r"sk-[A-Za-z0-9_-]{20,}|(?i:api[_-]?key)")
+_KEY_LIKE = re.compile(
+    r"""sk-[A-Za-z0-9_-]{20,}|(?i:api[_-]?key)["']?\s*[:=]\s*["'][A-Za-z0-9/+_-]{16,}["']"""
+)
 
 
 class UnsafeRecording(HarnessError):
@@ -36,7 +38,10 @@ class RecordingStore:
         path = self._path(key)
         if not path.exists():
             return None
-        loaded: JsonObj = json.loads(path.read_text(encoding="utf-8"))
+        try:
+            loaded: JsonObj = json.loads(path.read_text(encoding="utf-8"))
+        except json.JSONDecodeError as exc:
+            raise ReplayMismatch(f"recording {key} is not valid JSON") from exc
         return loaded
 
     def write(self, key: str, entry: JsonObj) -> None:
@@ -61,6 +66,8 @@ class ReplayModel:
                 f"no recording for {purpose.value} at step {ctx.step_id} "
                 f"attempt {ctx.attempt} inputs {inputs_hash(inputs)[:12]}"
             )
+        if "output" not in entry:
+            raise ReplayMismatch(f"recording {key} has no output")
         return schema.model_validate(entry["output"])
 
 
