@@ -35,24 +35,17 @@ CHANGES_AGENT = "changes"  # the agent name on the run that carries a change com
 COLLECTION = "world"
 
 
-class SeenWork:
-    """Whose work to look at: every user and thread this process has served."""
+class StoredWork:
+    """Whose work to look at, read from the run store: every user that has runs."""
 
     def __init__(self, runs: RunStore) -> None:
         self._runs = runs
-        self._threads: dict[UUID, set[str]] = {}
-
-    def note(self, user_id: UUID, thread_id: str) -> None:
-        self._threads.setdefault(user_id, set()).add(thread_id)
 
     async def user_ids(self) -> list[UUID]:
-        return list(self._threads)
+        return list(dict.fromkeys(r.user_id for r in await self._runs.list_all()))
 
     async def runs_for_user(self, user_id: UUID) -> list[RunRecord]:
-        out: list[RunRecord] = []
-        for thread in sorted(self._threads.get(user_id, set())):
-            out += await self._runs.list_for_thread(user_id, thread)
-        return out
+        return [r for r in await self._runs.list_all() if r.user_id == user_id]
 
 
 class NoRecheck:
@@ -65,13 +58,15 @@ class NoRecheck:
 
 
 class IntoRun:
-    """Sends the tracker's events to the run that is streaming now."""
+    """Sends the asking user's tracker events to the run that is streaming now. Other users'
+    events are not streamed to anyone: their marks are in the stores for their next load."""
 
-    def __init__(self, sink: EventSink, run_id: str) -> None:
-        self._sink, self._run_id = sink, run_id
+    def __init__(self, sink: EventSink, user_id: UUID, run_id: str) -> None:
+        self._sink, self._user, self._run_id = sink, user_id, run_id
 
     async def emit(self, event: HarnessEvent) -> None:
-        await self._sink.emit(event.model_copy(update={"run_id": self._run_id}))
+        if event.user_id == self._user:
+            await self._sink.emit(event.model_copy(update={"run_id": self._run_id}))
 
 
 class ChangeCommand:
@@ -92,14 +87,11 @@ class ChangeCommand:
         self._store = versions
         self._runs, self._artifacts, self._steps = runs, artifacts, steps
         self._approvals, self._sink, self._clock = approvals, sink, clock
-        self._seen = SeenWork(runs)
+        self._index = StoredWork(runs)
 
     @staticmethod
     def matches(message: str) -> bool:
         return COMMAND.match(message) is not None
-
-    def note(self, user_id: UUID, thread_id: str) -> None:
-        self._seen.note(user_id, thread_id)
 
     async def restore(self) -> None:
         """After a restart, put the working fixtures back to the recorded version."""
@@ -109,7 +101,6 @@ class ChangeCommand:
 
     async def apply(self, user_id: UUID, thread_id: str, run_id: str) -> str:
         """Merge the change files once per collection version, run the tracker, say what it did."""
-        self.note(user_id, thread_id)
         await self._own_run(user_id, thread_id, run_id)
         files = ChangeFiles(self._changes)
         before = await self._versions.record(COLLECTION, files.members(self._working))
@@ -119,8 +110,8 @@ class ChangeCommand:
             return "The change files are already applied; nothing new to track."
         table = files.impacts()
         tracker = ChangeTracker(
-            MemberImpacts(table), self._seen, self._artifacts, self._steps, self._approvals,
-            IntoRun(self._sink, run_id), NoRecheck(), self._clock,
+            MemberImpacts(table), self._index, self._artifacts, self._steps, self._approvals,
+            IntoRun(self._sink, user_id, run_id), NoRecheck(), self._clock,
         )  # fmt: skip
         delta = CollectionDelta(
             collection=COLLECTION,
@@ -128,7 +119,7 @@ class ChangeCommand:
             new=VersionRef(id=COLLECTION, version=after.version),
             changes=[MemberChange(member_id=m, kind="added") for m in table],
         )
-        return await self._summary(await tracker.apply(delta))
+        return await self._summary(user_id, await tracker.apply(delta))
 
     async def _own_run(self, user_id: UUID, thread_id: str, run_id: str) -> None:
         """A run of its own, so the tracker can follow the thread; it holds no steps."""
@@ -148,13 +139,14 @@ class ChangeCommand:
         inventions = sorted({i.id for i in row.inputs if isinstance(i, EntityRef)})
         return f"{row.kind} ({', '.join(inventions)})" if inventions else row.kind
 
-    async def _summary(self, outcome: ChangeOutcome) -> str:
-        if not outcome.work:
+    async def _summary(self, user_id: UUID, outcome: ChangeOutcome) -> str:
+        mine = [w for w in outcome.work if w.user_id == user_id]  # never another user's work
+        if not mine:
             return "Applied change files CH-1 and CH-2. No saved work depends on them."
         stale: list[str] = []
         blocked: list[str] = []
         cancelled: list[str] = []
-        for work in outcome.work:
+        for work in mine:
             stale += [await self._name(work.user_id, r) for r in work.artifacts]
             blocked += [await self._name(work.user_id, r) for r in work.blocked]
             cancelled += work.cancelled_approvals

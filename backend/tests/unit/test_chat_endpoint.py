@@ -12,7 +12,7 @@ from typing import Any
 import httpx
 import pytest
 from fastapi import FastAPI
-from tests.support import ALICE
+from tests.support import ALICE, BOB
 
 from harness.api.agui import AguiService, build_router
 from harness.api.owners import MemoryThreadOwners
@@ -25,6 +25,7 @@ type Events = list[dict[str, Any]]  # Any: AG-UI event JSON
 
 class Chat:
     def __init__(self, database_url: str | None = None) -> None:
+        self.user = ALICE
         self.stack: ChatStack = build_chat("fake", {}, database_url)
         service = AguiService(
             self.stack.graph, self.stack.steps, MemoryThreadOwners(), self.stack.buffer,
@@ -34,7 +35,7 @@ class Chat:
         app.include_router(
             build_router(
                 service, self.stack.steps, self.stack.runs, self.stack.tool_calls,
-                self.stack.artifacts, lambda: ALICE, self.stack.model_mode,
+                self.stack.artifacts, lambda: self.user, self.stack.model_mode,
             )
         )  # fmt: skip
         self.http = httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t")
@@ -265,3 +266,23 @@ async def test_run_history_reports_the_model_mode() -> None:
     http = httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t")
     body = (await http.get(f"/runs/{events[0]['runId']}/history")).json()
     assert body["mode"] == "fake"
+
+
+@pytest.mark.asyncio
+async def test_change_by_one_user_marks_the_other_stale_without_leaking() -> None:
+    chat = Chat()
+    chat.user = BOB
+    card = interrupt_of(
+        await chat.say("t-b", "Review our patent disclosures: which deserve review?")
+    )
+    await chat.resume(
+        "t-b", card, {"kind": "answer", "interruptId": card["id"], "answer": {"first": "INV-1"}}
+    )
+    bob_ids = {a.artifact_id for a in await chat.stack.artifacts.list_for_user(BOB)}
+    chat.user = ALICE
+    events = await chat.say("t-a", "apply the change files")
+    text = json.dumps(events)
+    assert not any(i in text for i in bob_ids)  # nothing of Bob's in Alice's stream or reply
+    assert "INV-1" not in text and "artifact.stale" not in text
+    rows = await chat.stack.artifacts.list_for_user(BOB)
+    assert any(a.status is ArtifactStatus.STALE for a in rows)

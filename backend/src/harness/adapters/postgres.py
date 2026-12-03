@@ -164,6 +164,10 @@ class PgRunStore:
         )
         return [RunRecord.model_validate(r) for r in rows]
 
+    async def list_all(self) -> list[RunRecord]:
+        rows = await self._t.rows("TRUE", {}, "created_at")
+        return [RunRecord.model_validate(r) for r in rows]
+
     async def list_unfinished(self) -> list[RunRecord]:
         rows = await self._t.rows("status IN ('running','crashed')", {}, "created_at")
         return [RunRecord.model_validate(r) for r in rows]
