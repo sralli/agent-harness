@@ -1,10 +1,10 @@
 # Status
 
-Edited only by the integrator, from PR state. Last checked 2026-12-03 16:05 UTC.
+Edited only by the integrator, from PR state. Last checked 2026-12-03 18:22 UTC.
 
 - **Merged:** wave 1: WP00-WP04, WP06-WP11 (11 of 12). Wave 2: WP13, WP14, WP16, WP17, WP18, WP19 (15:11), WP20 (15:10), WP22, WP23 (9 of 12). INT #14, #15, #16, #22, #23, #25, #28, #31 (15:44), #30 (15:46), #32 (16:02), #33 (16:04).
-- **In review:** none.
-- **Blocked:** WP05 (#8) paused for the owner's sandbox-scope ruling and Docker run (D28). It is now the only thing between the project and the rest of wave 2: WP12 waits on it, WP15 and WP21 wait on WP12.
+- **In review:** WP05 (#8): resumed per D31 at 18:18, head c10d996, ready for spec + code review on its functional acceptance tests.
+- **Blocked:** none. Owner ruled D31: WP05 merges on its functional acceptance tests; static-check bypasses and the Docker run are tracked in issue #34. WP12 starts once WP05 merges, then WP15 and WP21.
 
 **Wave 2 ready to start (all dependencies merged, not yet opened):** none. Remaining: WP12, WP15, WP21, all behind WP05. Wave 3 (WP24, WP25) starts when wave 2 is merged.
 
@@ -63,7 +63,7 @@ Edited only by the integrator, from PR state. Last checked 2026-12-03 16:05 UTC.
 | WP02 AG-UI endpoint and sessions | 1 | SR1 | merged | | wp/02-agui-endpoint / [PR #11](https://github.com/sralli/agent-harness/pull/11) | | Done. Integrator: wire AguiService |
 | WP03 Agents and skills runtime | 1 | SR2 | merged | | wp/03-agents-skills-runtime / [PR #13](https://github.com/sralli/agent-harness/pull/13) | | Done. Integrator: wire PluginSkills |
 | WP04 Tool door | 1 | SR3 | merged | | wp/04-tool-door / [PR #4](https://github.com/sralli/agent-harness/pull/4) | | Done. Integrator: wiring + SourceStore port |
-| WP05 Code sandbox | 1 | SR2 | needs-owner | | wp/05-code-sandbox / [PR #8](https://github.com/sralli/agent-harness/pull/8) | Paused by orchestrator: owner to rule on sandbox scope; Docker run (D28) | Wait for owner decision on #8 |
+| WP05 Code sandbox | 1 | SR2 | in review | | wp/05-code-sandbox / [PR #8](https://github.com/sralli/agent-harness/pull/8) | | Spec + code review of c10d996 (D31: functional tests only; hardening in #34) |
 | WP06 SDK generator and tool schemas | 1 | SR2 | merged | | wp/06-sdk-generator / [PR #3](https://github.com/sralli/agent-harness/pull/3) | | Done |
 | WP07 The synthetic world | 1 | SR4 | merged | | wp/07-synthetic-world / [PR #6](https://github.com/sralli/agent-harness/pull/6) | | Done |
 | WP08 Fixture tools and mock firm | 1 | SR4 | merged | | wp/08-fixture-tools / [PR #9](https://github.com/sralli/agent-harness/pull/9) | | Done. Integrator: ToolBackend port, wire handlers into Gateway |
