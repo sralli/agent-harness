@@ -13,14 +13,16 @@ import asyncio
 import hashlib
 import json
 import resource
+import signal
 import sys
 import tempfile
 from pathlib import Path
 from typing import Any
 
-from harness.domain.context import StepContext
-from harness.domain.errors import LimitExceeded, SandboxViolation
+from harness.domain.context import CallSite, StepContext
+from harness.domain.errors import SandboxViolation
 from harness.domain.results import CodeRunResult, Limits, SdkCall, ToolResult
+from harness.domain.types import CodeRunStatus
 from harness.ports import ToolPort
 
 _REQ = "\x00SDK "
@@ -64,18 +66,31 @@ def _limit_resources(limits: Limits) -> None:
 class SubprocessSandbox:
     def __init__(self, tools: ToolPort) -> None:
         self._tools = tools
+        self._procs: dict[str, set[asyncio.subprocess.Process]] = {}
 
     async def run(
-        self, ctx: StepContext, code: str, sdk_modules: list[str], limits: Limits
+        self,
+        ctx: StepContext,
+        code: str,
+        sdk_modules: list[str],
+        limits: Limits,
+        allowed_tools: tuple[str, ...],
+        skill_scripts_dir: Path | None = None,
     ) -> CodeRunResult:
-        check_code(code, sdk_modules)
         code_hash = hashlib.sha256(code.encode()).hexdigest()
+        try:
+            check_code(code, sdk_modules)
+        except (SandboxViolation, SyntaxError) as exc:
+            return CodeRunResult(
+                code_hash=code_hash, status=CodeRunStatus.REJECTED, calls=[], error=str(exc)
+            )
+        calls: list[SdkCall] = []
         with tempfile.TemporaryDirectory() as cwd:
             proc = await asyncio.create_subprocess_exec(
                 sys.executable,
                 "-I",
                 "-c",
-                _bootstrap(code),
+                _bootstrap(code, skill_scripts_dir),
                 stdin=asyncio.subprocess.PIPE,
                 stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.PIPE,
@@ -83,22 +98,39 @@ class SubprocessSandbox:
                 env={},
                 preexec_fn=lambda: _limit_resources(limits),  # noqa: PLW1509
             )
+            self._procs.setdefault(ctx.run_id, set()).add(proc)
+            site = ctx.model_copy(
+                update={"allowed_tools": _narrow(ctx.allowed_tools, allowed_tools)}
+            )
             try:
                 return await asyncio.wait_for(
-                    self._serve(ctx, proc, code_hash, limits), limits.wall_seconds
+                    self._serve(site, proc, code_hash, limits, calls), limits.wall_seconds
                 )
-            except TimeoutError as exc:
-                raise LimitExceeded("wall-clock limit") from exc
+            except TimeoutError:
+                return _stopped(code_hash, calls, "wall-clock limit")
             finally:
                 if proc.returncode is None:
                     proc.kill()
                 await proc.wait()
+                self._procs[ctx.run_id].discard(proc)
+
+    async def close_run(self, run_id: str) -> None:
+        for proc in list(self._procs.get(run_id, ())):
+            if proc.returncode is None:
+                proc.kill()
+
+    async def cleanup_orphans(self) -> int:
+        return 0  # a subprocess dies with its parent; nothing outlives a restart
 
     async def _serve(
-        self, ctx: StepContext, proc: asyncio.subprocess.Process, code_hash: str, limits: Limits
+        self,
+        ctx: StepContext,
+        proc: asyncio.subprocess.Process,
+        code_hash: str,
+        limits: Limits,
+        calls: list[SdkCall],
     ) -> CodeRunResult:
         assert proc.stdin is not None and proc.stdout is not None and proc.stderr is not None
-        calls: list[SdkCall] = []
         result: str | None = None
         while line := await proc.stdout.readline():
             text = line.decode()
@@ -106,9 +138,12 @@ class SubprocessSandbox:
                 result = json.loads(text[len(_DONE) :])
             elif text.startswith(_REQ):
                 if len(calls) >= limits.max_sdk_calls:
-                    raise LimitExceeded("SDK call limit")
+                    return _stopped(code_hash, calls, "SDK call limit")
                 req: dict[str, Any] = json.loads(text[len(_REQ) :])  # Any: JSON request
-                tool_result = await self._tools.call(ctx, req["tool"], req["args"])
+                site = ctx.model_copy(
+                    update={"call_site": CallSite(code_hash=code_hash, position=len(calls))}
+                )
+                tool_result = await self._tools.call(site, req["tool"], req["args"])
                 calls.append(
                     SdkCall(
                         position=len(calls), tool=req["tool"], args=req["args"], result=tool_result
@@ -117,18 +152,36 @@ class SubprocessSandbox:
                 proc.stdin.write((_reply(tool_result) + "\n").encode())
                 await proc.stdin.drain()
         code = await proc.wait()
-        error = None if code == 0 else (await proc.stderr.read()).decode()[-500:]
+        stderr = (await proc.stderr.read()).decode()[-500:]
+        if code == 0:
+            return CodeRunResult(
+                code_hash=code_hash, status=CodeRunStatus.OK, calls=calls, result=result
+            )
+        if code == -signal.SIGXCPU or "MemoryError" in stderr:
+            return _stopped(code_hash, calls, "cpu or memory limit")
         return CodeRunResult(
-            code_hash=code_hash, ok=code == 0, calls=calls, result=result, error=error
+            code_hash=code_hash, status=CodeRunStatus.FAILED, calls=calls, error=stderr
         )
 
 
+def _narrow(current: tuple[str, ...] | None, requested: tuple[str, ...]) -> tuple[str, ...]:
+    """The tool view of a run can only shrink: intersect with what the context already allows."""
+    return requested if current is None else tuple(t for t in requested if t in current)
+
+
+def _stopped(code_hash: str, calls: list[SdkCall], why: str) -> CodeRunResult:
+    return CodeRunResult(
+        code_hash=code_hash, status=CodeRunStatus.LIMIT_EXCEEDED, calls=calls, error=why
+    )
+
+
 def _reply(r: ToolResult) -> str:
-    return json.dumps({"ok": r.ok, "data": r.data, "error": r.error})
+    return json.dumps({"outcome": r.outcome.value, "data": r.data, "error": r.error})
 
 
-def _bootstrap(code: str) -> str:
+def _bootstrap(code: str, scripts: Path | None) -> str:
+    paths = [str(_SDK_DIR), *([str(scripts)] if scripts else [])]
     return (
-        f"import sys; sys.path.insert(0, {str(_SDK_DIR)!r}); "
+        f"import sys; sys.path[:0] = {paths!r}; "
         f"exec(compile({code!r}, '<sandbox>', 'exec'), {{'__name__': '__main__'}})"
     )

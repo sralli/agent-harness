@@ -7,8 +7,10 @@ from pathlib import Path
 BACKEND = Path(__file__).resolve().parents[2]
 
 
-def test_skill_scripts_import_only_sdk_and_stdlib() -> None:
-    for script in (BACKEND / "skills").rglob("*.py"):
+def test_skill_and_agent_code_imports_only_sdk_and_stdlib() -> None:
+    scripts = [*(BACKEND / "skills").rglob("*.py"), *(BACKEND / "agents").rglob("*.py")]
+    assert scripts, "expected at least the demo skill script"
+    for script in scripts:
         for node in ast.walk(ast.parse(script.read_text())):
             roots: list[str] = []
             if isinstance(node, ast.Import):

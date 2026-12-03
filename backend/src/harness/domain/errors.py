@@ -35,3 +35,19 @@ class NotFound(HarnessError):
 
 class StaleInput(HarnessError):
     """An input version changed since the step started."""
+
+
+class ManifestInvalid(HarnessError):
+    """An agent manifest or skill file is malformed or points at something missing."""
+
+
+class ApprovalMismatch(HarnessError):
+    """A decision does not match the pending approval (wrong fingerprint, or already decided)."""
+
+
+class InterruptPending(HarnessError):
+    """A run reached a point that needs a person; it pauses instead of continuing."""
+
+
+class CodeRunFailed(HarnessError):
+    """A code run ended in a state the caller cannot continue from."""

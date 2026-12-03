@@ -20,8 +20,15 @@ class FakeModel:
         answer: dict[str, Any] = {}  # Any: JSON answer validated by `schema` below
         if purpose is Purpose.ROUTE:
             text = str(inputs.facts.get("message", "")).lower()
-            answer = {"agent": "patent" if any(w in text for w in _PATENT_WORDS) else "research"}
+            hit = any(w in text for w in _PATENT_WORDS)
+            answer = {"agent": "patent" if hit else "research", "reason": "keyword rules"}
         elif purpose is Purpose.NEXT_ACTION:
             skills = list(inputs.facts.get("skills", []))
-            answer = {"action": "run_skill", "skill": skills[0]} if skills else {"action": "finish"}
+            phase = str(inputs.facts.get("phase", "finish"))
+            action = (
+                {"kind": "run_skill", "skill": skills[0]}
+                if skills
+                else {"kind": "finish_phase", "phase": phase}
+            )
+            answer = {"action": action}
         return schema.model_validate(answer)

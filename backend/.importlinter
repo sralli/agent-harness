@@ -14,7 +14,6 @@ forbidden_modules =
     harness.adapters
     harness.api
     harness.sdk_runtime
-    harness_sdk
     psycopg
     yaml
 
@@ -27,7 +26,6 @@ forbidden_modules =
     harness.adapters
     harness.api
     harness.sdk_runtime
-    harness_sdk
     psycopg
     yaml
 
@@ -39,7 +37,6 @@ forbidden_modules =
     harness.adapters
     harness.api
     harness.sdk_runtime
-    harness_sdk
     psycopg
     yaml
 

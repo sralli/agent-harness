@@ -35,6 +35,87 @@ class Profile(StrEnum):
     TEST = "test"
 
 
+class ToolOutcome(StrEnum):
+    """How one tool call ended. Anything but OK carries an error message."""
+
+    OK = "ok"
+    DENIED = "denied"
+    FAILED = "failed"
+    TIMEOUT = "timeout"
+    UNKNOWN = "unknown"  # the call may or may not have happened (for example a lost reply)
+    BUDGET_EXHAUSTED = "budget_exhausted"
+    APPROVAL_REQUIRED = "approval_required"
+
+
+class CodeRunStatus(StrEnum):
+    OK = "ok"
+    FAILED = "failed"
+    LIMIT_EXCEEDED = "limit_exceeded"  # a budget ran out; `calls` holds what happened so far
+    REJECTED = "rejected"  # the code was refused before it ran (forbidden import or call)
+
+
+class RunStatus(StrEnum):
+    RUNNING = "running"
+    PAUSED = "paused"  # waiting for a person
+    CRASHED = "crashed"  # found unfinished at boot; recovery resumes it
+    DONE = "done"
+    FAILED = "failed"
+
+
+class ArtifactStatus(StrEnum):
+    CURRENT = "current"
+    STALE = "stale"
+
+
+class ApprovalStatus(StrEnum):
+    PENDING = "pending"
+    APPROVED = "approved"
+    REJECTED = "rejected"
+    CANCELLED = "cancelled"
+
+
+class SendStatus(StrEnum):
+    INTENT = "intent"
+    SENT = "sent"
+    UNKNOWN = "unknown"  # shown to the person; never retried blindly
+
+
+class FetchStatus(StrEnum):
+    OK = "ok"
+    FAILED = "failed"
+    BLOCKED = "blocked"
+
+
+class FindingKind(StrEnum):
+    FACT = "fact"
+    VENDOR_CLAIM = "vendor_claim"
+    INFERENCE = "inference"
+    UNKNOWN = "unknown"
+
+
+class FieldStatus(StrEnum):
+    COMPLETE = "complete"
+    MISSING = "missing"
+    NEEDS_COUNSEL = "needs_counsel"
+
+
+class Readiness(StrEnum):
+    DRAFT = "draft"
+    NEEDS_COUNSEL = "needs_counsel"
+    READY = "ready"
+
+
+class EventKind(StrEnum):
+    ARTIFACT_SAVED = "artifact.saved"
+    ARTIFACT_STALE = "artifact.stale"
+    CODE_STARTED = "code.started"
+    CODE_FINISHED = "code.finished"
+    SUBAGENT_STARTED = "subagent.started"
+    SUBAGENT_FINISHED = "subagent.finished"
+    RECOVERY_STARTED = "recovery.started"
+    RECOVERY_FINISHED = "recovery.finished"
+
+
 class ToolKind(StrEnum):
     READ = "read"
     SAFE_WRITE = "safe_write"
@@ -46,6 +127,16 @@ class Frozen(BaseModel):
     """Base for immutable value models."""
 
     model_config = ConfigDict(frozen=True)
+
+
+class VersionRef(Frozen):
+    """A pointer to one version of an artifact or collection: `id@version`."""
+
+    id: str
+    version: int
+
+    def __str__(self) -> str:
+        return f"{self.id}@{self.version}"
 
 
 class Known[T](Frozen):

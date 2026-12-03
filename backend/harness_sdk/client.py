@@ -12,7 +12,7 @@ _DONE = "\x00DONE "
 
 
 class ToolError(Exception):
-    """The tool door returned ok=false."""
+    """The tool door did not return outcome "ok"."""
 
 
 def call(tool: str, args: dict[str, Any]) -> dict[str, Any]:  # Any: JSON payload
@@ -20,8 +20,8 @@ def call(tool: str, args: dict[str, Any]) -> dict[str, Any]:  # Any: JSON payloa
     sys.stdout.write(_REQ + json.dumps({"tool": tool, "args": args}) + "\n")
     sys.stdout.flush()
     reply = json.loads(sys.stdin.readline())
-    if not reply["ok"]:
-        raise ToolError(reply["error"])
+    if reply["outcome"] != "ok":
+        raise ToolError(f"{reply['outcome']}: {reply['error']}")
     data: dict[str, Any] = reply["data"]  # Any: JSON payload
     return data
 
