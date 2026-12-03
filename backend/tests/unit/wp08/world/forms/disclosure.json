@@ -1,0 +1,1 @@
+{"fields":[{"name":"title"},{"name":"inventors"},{"name":"public_disclosure_date","required":false},{"name":"legal_opinion","needs_counsel":true}]}
