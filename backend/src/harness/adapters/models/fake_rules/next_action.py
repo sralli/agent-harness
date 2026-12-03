@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from harness.adapters.models.fake_rules.facts import row, strings
+from harness.adapters.models.fake_rules.facts import require, row, strings
 from harness.domain.context import StepContext
 from harness.domain.keys import stable_hash
 from harness.domain.results import Limits, ModelInputs
@@ -39,7 +39,7 @@ def split_items(items: list[str]) -> list[list[str]]:
 
 def next_action_rule(inputs: ModelInputs, ctx: StepContext) -> dict[str, Any]:  # Any: JSON answer
     facts = inputs.facts
-    phase = str(facts.get("phase", "finish"))
+    phase = str(require(facts, "phase"))
     question = row(facts.get("pending_question"))
     if question.get("question"):
         ask = {

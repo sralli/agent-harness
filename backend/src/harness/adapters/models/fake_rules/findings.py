@@ -6,7 +6,8 @@ never supports a claim. A pricing page states a fact; a vendor page states a ven
 review or keyword result is an inference, because reviews do not prove demand.
 
 verify_results facts: `expected` (names that must have results) and `results` (a list of
-`{"name": str, "status": str}`; status `unverified` or `failed` is a gap).
+`{"name": str, "status": str}`). Only ok, done, passed or verified is success; a missing
+status or any other status is a gap. No `expected` names: blocked, nothing was checked.
 """
 
 from __future__ import annotations
@@ -17,6 +18,7 @@ from harness.adapters.models.fake_rules.facts import rows, strings
 from harness.domain.context import StepContext
 from harness.domain.results import ModelInputs
 
+_GOOD = frozenset({"ok", "done", "passed", "verified"})  # only these count as success
 _KIND_BY_SOURCE = {
     "pricing_page": "fact",
     "vendor_page": "vendor_claim",
@@ -42,12 +44,20 @@ def verify_results_rule(
     inputs: ModelInputs, ctx: StepContext
 ) -> dict[str, Any]:  # Any: JSON answer
     expected = strings(inputs.facts.get("expected"))
-    status = {str(r.get("name")): str(r.get("status")) for r in rows(inputs.facts.get("results"))}
-    absent = [n for n in expected if n not in status]
-    weak = [n for n in expected if status.get(n) in ("unverified", "failed")]
-    problems = [f"{n}: no result" for n in absent] + [f"{n}: {status[n]}" for n in weak]
-    if absent and not status:
-        gate = {"status": "blocked", "reason": "no results at all: " + ", ".join(absent)}
+    if not expected:
+        reason = "nothing to check: no `expected` names were given"
+        return {"gate": {"status": "blocked", "reason": reason}, "problems": [reason]}
+    status = {str(r.get("name")): r.get("status") for r in rows(inputs.facts.get("results"))}
+    problems: list[str] = []
+    for name in expected:
+        if name not in status:
+            problems.append(f"{name}: no result")
+        elif status[name] is None:
+            problems.append(f"{name}: no status given")
+        elif str(status[name]) not in _GOOD:
+            problems.append(f"{name}: status {status[name]}")
+    if len(problems) == len(expected) and not any(n in status for n in expected):
+        gate = {"status": "blocked", "reason": "no results at all: " + "; ".join(problems)}
     elif problems:
         gate = {"status": "partial", "reason": "; ".join(problems)}
     else:

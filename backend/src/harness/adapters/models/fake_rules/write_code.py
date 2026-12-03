@@ -10,7 +10,7 @@ from __future__ import annotations
 import json
 from typing import Any
 
-from harness.adapters.models.fake_rules.facts import strings
+from harness.adapters.models.fake_rules.facts import require, strings
 from harness.domain.context import StepContext
 from harness.domain.errors import NotFound
 from harness.domain.results import ModelInputs
@@ -39,14 +39,14 @@ def write_code_rule(inputs: ModelInputs, ctx: StepContext) -> dict[str, Any]:  #
     template = facts.get("template")
     if template == "save_artifact":
         code = _SAVE.format(
-            kind=json.dumps(str(facts.get("kind", "note"))),
-            content=json.dumps(str(facts.get("content", ""))),
+            kind=json.dumps(str(require(facts, "kind"))),
+            content=json.dumps(str(require(facts, "content"))),
         )
         return {"code": code, "sdk_modules": ["artifacts"]}
     if template == "fetch_and_save":
         code = _FETCH.format(
-            urls=json.dumps(strings(facts.get("urls"))),
-            kind=json.dumps(str(facts.get("kind", "page-fetch"))),
+            urls=json.dumps(strings(require(facts, "urls"))),
+            kind=json.dumps(str(require(facts, "kind"))),
         )
         return {"code": code, "sdk_modules": ["artifacts", "pages"]}
     raise NotFound(f"no write_code template named {template!r}")

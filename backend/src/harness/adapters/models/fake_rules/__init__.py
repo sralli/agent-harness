@@ -1,6 +1,7 @@
 """Fake model rules (WP22): deterministic rules per purpose that read the facts they are given."""
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
+from types import MappingProxyType
 from typing import Any, Protocol
 
 from harness.adapters.models.fake_rules.extract import extract_invention_rule
@@ -23,15 +24,17 @@ class RuleRegistrar(Protocol):
     def register(self, purpose: Purpose, rule: Rule) -> None: ...
 
 
-RULES: dict[Purpose, Rule] = {
-    Purpose.ROUTE: route_rule,
-    Purpose.NEXT_ACTION: next_action_rule,
-    Purpose.EXTRACT_INVENTION: extract_invention_rule,
-    Purpose.TYPE_FINDING: type_finding_rule,
-    Purpose.VERIFY_RESULTS: verify_results_rule,
-    Purpose.SUMMARIZE: summarize_rule,
-    Purpose.WRITE_CODE: write_code_rule,
-}
+RULES: Mapping[Purpose, Rule] = MappingProxyType(
+    {
+        Purpose.ROUTE: route_rule,
+        Purpose.NEXT_ACTION: next_action_rule,
+        Purpose.EXTRACT_INVENTION: extract_invention_rule,
+        Purpose.TYPE_FINDING: type_finding_rule,
+        Purpose.VERIFY_RESULTS: verify_results_rule,
+        Purpose.SUMMARIZE: summarize_rule,
+        Purpose.WRITE_CODE: write_code_rule,
+    }
+)
 
 
 def register_fake_rules(registry: RuleRegistrar) -> None:
