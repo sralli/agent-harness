@@ -22,6 +22,8 @@ asks:
     tests:
       - test: backend/tests/unit/test_gateway.py::test_same_call_key_runs_once
         partial: true  # the door only; fixture tools and model switch come later
+      - test: backend/tests/unit/wp08/test_tools.py::test_same_inputs_give_same_outputs
+        partial: true  # tools run over fixtures; door and model switch come later
   - id: R6
     ask: "History and separate user sessions"
     packages: [WP01, WP02]
