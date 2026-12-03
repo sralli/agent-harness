@@ -10,6 +10,7 @@ from uuid import UUID
 import httpx
 import pytest
 from fastapi import FastAPI
+from pydantic import JsonValue
 from tests.support import ALICE, BOB, T0
 
 from harness.adapters.memory import MemoryRunStore, MemoryStepStore, UuidIds
@@ -40,6 +41,7 @@ class FakeGraph:
         self.steps, self.buffer = steps, buffer
         self.pending: PendingInterrupt | None = None
         self.calls: list[str] = []
+        self.answers: list[JsonValue] = []
 
     async def pending_interrupt(self, user_id: UUID, thread_id: str) -> PendingInterrupt | None:
         return self.pending
@@ -80,9 +82,10 @@ class FakeGraph:
         yield AskInterrupt(interrupt=pending)
 
     async def resume(
-        self, user_id: UUID, pending: PendingInterrupt, answer: str
+        self, user_id: UUID, pending: PendingInterrupt, answer: JsonValue
     ) -> AsyncIterator[GraphSignal]:
         self.calls.append(f"resume:{pending.run_id}:{answer}")
+        self.answers.append(answer)
         self.pending = None
         await self._step(user_id, pending.run_id, f"{pending.run_id}-s1", StepStatus.DONE)
         yield TextReply(message_id="m2", text="Thanks")
@@ -171,7 +174,7 @@ async def test_history_returns_same_steps_as_stream(rig: Rig) -> None:
     assert resp.json()["steps"] == streamed
 
 
-async def test_other_users_thread_and_history_are_refused(rig: Rig) -> None:
+async def test_other_users_thread_and_history_look_missing(rig: Rig) -> None:
     events = await rig.post("go")
     run_id = events[0]["runId"]
     await rig.runs.put(
@@ -195,5 +198,32 @@ async def test_other_users_thread_and_history_are_refused(rig: Rig) -> None:
         "forwardedProps": {},
         "messages": [],
     }
-    assert (await rig.client.post("/agui", json=body)).status_code == 403
+    assert (await rig.client.post("/agui", json=body)).status_code == 404
     assert (await rig.client.get(f"/runs/{run_id}/history")).status_code == 404
+
+
+async def test_structured_resume_payload_reaches_graph_unchanged(rig: Rig) -> None:
+    await rig.post("go")
+    payload = {"decision": "approve", "fingerprint": "abc", "edited_args": {"to": "x"}}
+    body = {
+        "threadId": "t1",
+        "runId": "c",
+        "state": {},
+        "tools": [],
+        "context": [],
+        "forwardedProps": {},
+        "messages": [],
+        "resume": [{"interruptId": "i1", "status": "resolved", "payload": payload}],
+    }
+    resp = await rig.client.post("/agui", json=body, headers={"accept": "text/event-stream"})
+    assert resp.status_code == 200
+    assert rig.graph.answers == [payload]
+
+
+async def test_reconnect_without_answer_replays_interrupt_and_runs_nothing(rig: Rig) -> None:
+    first = await rig.post("go")
+    again = await rig.post("")
+    assert rig.graph.calls == [f"start:{first[0]['runId']}"]
+    assert again[0]["runId"] == first[0]["runId"]
+    assert [e["type"] for e in again] == ["RUN_STARTED", "STATE_SNAPSHOT", "RUN_FINISHED"]
+    assert again[-1]["outcome"]["type"] == "interrupt"

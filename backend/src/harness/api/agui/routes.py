@@ -11,7 +11,7 @@ from fastapi.responses import StreamingResponse
 
 from harness.api.agui.mapping import step_view
 from harness.api.agui.service import AguiService
-from harness.domain.errors import PermissionDenied
+from harness.domain.errors import NotFound
 from harness.ports import RunStore, StepStore
 
 
@@ -27,8 +27,8 @@ def build_router(
     ) -> StreamingResponse:
         try:
             await service.authorize(user_id, body.thread_id)
-        except PermissionDenied as error:
-            raise HTTPException(status_code=403, detail=str(error)) from error
+        except NotFound as error:
+            raise HTTPException(status_code=404, detail="thread not found") from error
         encoder = EventEncoder(accept=request.headers.get("accept", "text/event-stream"))
 
         async def body_stream() -> AsyncIterator[str]:

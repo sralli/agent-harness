@@ -10,7 +10,7 @@ from collections.abc import AsyncIterator
 from typing import Any, Literal, Protocol
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, JsonValue
 
 
 class Frozen(BaseModel):
@@ -52,9 +52,10 @@ class RootGraph(Protocol):
     async def pending_interrupt(self, user_id: UUID, thread_id: str) -> PendingInterrupt | None: ...
 
     def resume(
-        self, user_id: UUID, pending: PendingInterrupt, answer: str
+        self, user_id: UUID, pending: PendingInterrupt, answer: JsonValue
     ) -> AsyncIterator[GraphSignal]:
-        """Continue the paused run with its own run_id and step."""
+        """Continue the paused run with its own run_id and step. `answer` is the resume payload
+        as sent (text, or a structured decision such as an approval), never flattened."""
         ...
 
     def start(

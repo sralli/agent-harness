@@ -19,6 +19,7 @@ from ag_ui.core import (
     TextMessageStartEvent,
 )
 from ag_ui.core import CustomEvent as AgCustom
+from pydantic import JsonValue
 
 from harness.api.agui import mapping
 from harness.api.agui.buffer import RunEventBuffer
@@ -31,7 +32,7 @@ from harness.api.agui.seams import (
     TextReply,
     ThreadOwnership,
 )
-from harness.domain.errors import HarnessError, PermissionDenied
+from harness.domain.errors import HarnessError, NotFound
 from harness.domain.records import StepRecord
 from harness.ports import IdFactory, StepStore
 
@@ -43,11 +44,13 @@ def _last_user_text(request: RunAgentInput) -> str:
     return ""
 
 
-def _answer(request: RunAgentInput, pending: PendingInterrupt) -> str:
+def _answer(request: RunAgentInput, pending: PendingInterrupt) -> JsonValue | None:
+    """The person's answer, or None when the request carries none (a reload reconnecting)."""
     for entry in request.resume or []:
         if entry.interrupt_id == pending.interrupt_id and entry.payload is not None:
-            return str(entry.payload)
-    return _last_user_text(request)
+            return entry.payload
+    text = _last_user_text(request).strip()
+    return text or None
 
 
 class AguiService:
@@ -67,7 +70,8 @@ class AguiService:
 
     async def authorize(self, user_id: UUID, thread_id: str) -> None:
         if not await self._owners.claim(user_id, thread_id):
-            raise PermissionDenied(f"thread {thread_id} belongs to another user")
+            # Same error as a missing thread: another user's thread must not be revealed.
+            raise NotFound(f"thread {thread_id}")
 
     async def stream(self, user_id: UUID, request: RunAgentInput) -> AsyncIterator[BaseEvent]:
         """Caller has already run `authorize`, so a refused owner is a 403 not a stream."""
@@ -78,12 +82,17 @@ class AguiService:
         try:
             known = await self._steps.list_for_run(user_id, run_id)
             yield mapping.snapshot(known)
+            outcome: AskInterrupt | None = None
+            answer = _answer(request, pending) if pending else None
+            if pending is not None and answer is None:
+                # Reconnect (page reload): show the snapshot and the open question, run nothing.
+                yield self._finish(request.thread_id, run_id, AskInterrupt(interrupt=pending))
+                return
             signals = (
-                self._graph.resume(user_id, pending, _answer(request, pending))
-                if pending
+                self._graph.resume(user_id, pending, answer)
+                if pending is not None and answer is not None
                 else self._graph.start(user_id, request.thread_id, run_id, _last_user_text(request))
             )
-            outcome: AskInterrupt | None = None
             async for signal in signals:
                 for event in self._signal_events(signal):
                     yield event
