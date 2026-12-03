@@ -119,10 +119,13 @@ class MemorySourceSink:
     """Saved pages by source_id. WP10's evidence store replaces it."""
 
     def __init__(self) -> None:
-        self.rows: dict[str, SourceRecord] = {}
+        self._rows: dict[str, SourceRecord] = {}
 
     async def save(self, record: SourceRecord) -> None:
-        self.rows.setdefault(record.source_id, record)
+        self._rows.setdefault(record.source_id, record)
+
+    def saved(self) -> list[SourceRecord]:
+        return list(self._rows.values())
 
 
 class MemoryModelCallStore:

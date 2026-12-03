@@ -32,7 +32,7 @@ from harness.adapters.recording_model import RecordingModel
 from harness.adapters.skills_dir import FilesystemSkills
 from harness.adapters.subprocess_sandbox import SubprocessSandbox
 from harness.adapters.tools.registry import build_toolbox
-from harness.core.gateway import CallBudget, EventingToolPort, Gateway, backend_handlers
+from harness.core.gateway import CallBudget, Gateway, backend_handlers, with_artifact_events
 from harness.core.thin_path import Hook, ThinPath
 from harness.ports import (
     ArtifactStore,
@@ -81,15 +81,12 @@ def build(database_url: str | None, hook: Hook | None = None) -> Wired:
         model_calls, checkpoints = MemoryModelCallStore(), MemoryCheckpointStore()
     clock = SystemClock()
     events = MemoryEventSink()
-    gateway = EventingToolPort(
-        Gateway(
-            backend_handlers(build_toolbox(BACKEND / "fixtures", artifacts, clock)),
-            tool_calls,
-            CallBudget(MAX_CALLS_PER_RUN),
-            MemorySourceSink(),  # WP10's evidence store replaces this
-            clock,
-        ),
-        events,
+    handlers = backend_handlers(build_toolbox(BACKEND / "fixtures", artifacts, clock))
+    gateway = Gateway(
+        with_artifact_events(handlers, events, clock),
+        tool_calls,
+        CallBudget(MAX_CALLS_PER_RUN),
+        MemorySourceSink(),  # WP10's evidence store replaces this
         clock,
     )
     path = ThinPath(

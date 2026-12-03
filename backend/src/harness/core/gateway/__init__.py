@@ -1,7 +1,7 @@
 """The tool door (architecture section 7)."""
 
 from harness.core.gateway.budget import CallBudget
-from harness.core.gateway.eventing import EventingToolPort
+from harness.core.gateway.eventing import EventingToolHandler, with_artifact_events
 from harness.core.gateway.gateway import Gateway, RetryPolicy
 from harness.core.gateway.handlers import (
     BackendToolHandler,
@@ -13,10 +13,11 @@ from harness.core.gateway.handlers import (
 __all__ = [
     "BackendToolHandler",
     "CallBudget",
-    "EventingToolPort",
+    "EventingToolHandler",
     "Gateway",
     "RetryPolicy",
     "SourceSink",
     "ToolHandler",
     "backend_handlers",
+    "with_artifact_events",
 ]

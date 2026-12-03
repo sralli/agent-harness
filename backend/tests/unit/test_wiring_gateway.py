@@ -22,3 +22,7 @@ async def test_wired_gateway_still_denies_before_the_backend() -> None:
     wired = build(None)
     res = await wired.gateway.call(make_ctx(agent="research"), "patents.search", {"query": "x"})
     assert res.outcome is ToolOutcome.DENIED
+    rows = await wired.tool_calls.list_for_run(ALICE, "r1")
+    assert [(r.tool, r.outcome, r.attempt) for r in rows] == [
+        ("patents.search", ToolOutcome.DENIED, 0)
+    ]
