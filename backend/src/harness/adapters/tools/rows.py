@@ -3,13 +3,11 @@ fixtures write it. A missing value is never "", 0 or "None"."""
 
 from __future__ import annotations
 
-from pydantic import BaseModel, ConfigDict
-
 from harness.domain.errors import ToolFailure
+from harness.domain.tools import Cell, RowsOut, Scalar
 from harness.domain.types import Known, Unknown, Unverified
 
-type Scalar = str | int | float | bool
-type Cell = Scalar | Known[Scalar] | Unknown | Unverified
+__all__ = ["Cell", "RowsOut", "Scalar", "cell_text", "to_cell"]
 
 
 def to_cell(value: object) -> Cell:  # any JSON value from a fixture
@@ -24,11 +22,6 @@ def to_cell(value: object) -> Cell:  # any JSON value from a fixture
         if kind in ("unknown", "unverified") and isinstance(reason, str) and reason:
             return Unknown(reason=reason) if kind == "unknown" else Unverified(reason=reason)
     raise ToolFailure(f"fixture value is not a scalar or a typed value: {value!r}")
-
-
-class RowsOut(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    items: list[dict[str, Cell]]
 
 
 def cell_text(cell: Cell) -> str:

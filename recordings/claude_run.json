@@ -1,0 +1,341 @@
+{
+  "calls": {
+    "00d16a14dd045037e93163034a98e4ffd00af6d4419364e56057757a38fa02a7": {
+      "call_key": "00d16a14dd045037e93163034a98e4ffd00af6d4419364e56057757a38fa02a7",
+      "inputs_hash": "c2a08ac885787795d1f8a99fa4da9b94a575dc8df69e850a9fd4256a575f6b22",
+      "output": {
+        "action": {
+          "kind": "run_skill",
+          "skill": "prior-art-search"
+        }
+      },
+      "purpose": "next_action"
+    },
+    "015355b0910d1cd3cd6f9403d7ae531d89bc9516673c66f0d9ac778b31c72234": {
+      "call_key": "015355b0910d1cd3cd6f9403d7ae531d89bc9516673c66f0d9ac778b31c72234",
+      "inputs_hash": "7a263f430b41a3e758856baa1749286ce4abc70b1a0c2f45b06a4caca1ae43ff",
+      "output": {
+        "action": {
+          "kind": "finish_phase",
+          "phase": "compare"
+        }
+      },
+      "purpose": "next_action"
+    },
+    "036845bbdd49db3b1bb129bc5f6687f1ef64f116ad60535c41d6ccc1fe774e8a": {
+      "call_key": "036845bbdd49db3b1bb129bc5f6687f1ef64f116ad60535c41d6ccc1fe774e8a",
+      "inputs_hash": "5bf3b1e7c11f0be60834831fe5e50792dcf325a87b7be228840589d34ea2e0a2",
+      "output": {
+        "action": {
+          "kind": "finish_phase",
+          "phase": "voice"
+        }
+      },
+      "purpose": "next_action"
+    },
+    "0f3885cec87807c0809d52e8aa5eca9febb93c68868d5ef47f89e108de999f2c": {
+      "call_key": "0f3885cec87807c0809d52e8aa5eca9febb93c68868d5ef47f89e108de999f2c",
+      "inputs_hash": "effc525f775f78ca251f70b019c825ec231aac516a4fa810a044e67b250b33b2",
+      "output": {
+        "action": {
+          "kind": "run_skill",
+          "skill": "check-pages"
+        }
+      },
+      "purpose": "next_action"
+    },
+    "11befe8e444420e3865ddd6f6e5d53873671eb8672a4f20f775eca8464852f62": {
+      "call_key": "11befe8e444420e3865ddd6f6e5d53873671eb8672a4f20f775eca8464852f62",
+      "inputs_hash": "14855cad3269469c4eaffe5a78844dca41ab07208a91450ad8e5323780350395",
+      "output": {
+        "action": {
+          "kind": "run_skill",
+          "skill": "voice-of-customer"
+        }
+      },
+      "purpose": "next_action"
+    },
+    "1bda39115fc880e77eab5e8cb1cf0e010e80efd04a7fc01d3e603ab65693c59c": {
+      "call_key": "1bda39115fc880e77eab5e8cb1cf0e010e80efd04a7fc01d3e603ab65693c59c",
+      "inputs_hash": "b4617dcf587169bc26379e0697044796151b22e106d483b3d95e2f9cd1b2be8f",
+      "output": {
+        "action": {
+          "kind": "run_skill",
+          "skill": "find-competitors"
+        }
+      },
+      "purpose": "next_action"
+    },
+    "1e54514f2027958dfa80fc909a59d36e66daa88ef9ddbc5b8f4cf3af2cc979a3": {
+      "call_key": "1e54514f2027958dfa80fc909a59d36e66daa88ef9ddbc5b8f4cf3af2cc979a3",
+      "inputs_hash": "c3b28a5c92ec78304f31c05fad021fd39d8bbd34b0f5903082b1197fd7e3f03b",
+      "output": {
+        "action": {
+          "kind": "finish_phase",
+          "phase": "publish"
+        }
+      },
+      "purpose": "next_action"
+    },
+    "2fc8bbf6b311f2a447f52c24a816be142be0db3c1a1f9f280ef28807babb5eac": {
+      "call_key": "2fc8bbf6b311f2a447f52c24a816be142be0db3c1a1f9f280ef28807babb5eac",
+      "inputs_hash": "bab27c245c86b47c4f2f154e303e5d34ab5e9b1b87b30992e2f2b277abb6f1bf",
+      "output": {
+        "action": {
+          "kind": "run_skill",
+          "skill": "type-findings"
+        }
+      },
+      "purpose": "next_action"
+    },
+    "391af7651b8c0138878171892be13b48bc5f0322a4158f6cda938be66bc0eea5": {
+      "call_key": "391af7651b8c0138878171892be13b48bc5f0322a4158f6cda938be66bc0eea5",
+      "inputs_hash": "0be5b16e2b070ce49e203a369f0f8743bfbb079c01a124d7a0f9dccfa2d7d8fa",
+      "output": {
+        "action": {
+          "kind": "run_skill",
+          "skill": "resolve-companies"
+        }
+      },
+      "purpose": "next_action"
+    },
+    "5121cbf25c36a5134f0811f26a36d5cdc7bafde645bdbbea58a937743ecef934": {
+      "call_key": "5121cbf25c36a5134f0811f26a36d5cdc7bafde645bdbbea58a937743ecef934",
+      "inputs_hash": "1fed9b29d837d3fa36458396842fdc2c9982df4ba291b05f4cc89097855f9a2d",
+      "output": {
+        "agent": "patent",
+        "reason": "The user wants patent disclosures reviewed to decide which inventions merit counsel review, which matches the patent agent's packet preparation and next-step recommendations."
+      },
+      "purpose": "route"
+    },
+    "5618d0e8d0638cc3220894c9014332f2b09949692c897b6e502ec46a6b1b149e": {
+      "call_key": "5618d0e8d0638cc3220894c9014332f2b09949692c897b6e502ec46a6b1b149e",
+      "inputs_hash": "225796798e2b352003bf0bc9f45440626155f185815fc80fb99e216054a0e84f",
+      "output": {
+        "action": {
+          "kind": "run_skill",
+          "skill": "feature-matrix"
+        }
+      },
+      "purpose": "next_action"
+    },
+    "573b8075daac238a00963cc382f66acc39f407b683b8dc7496599896a008bf89": {
+      "call_key": "573b8075daac238a00963cc382f66acc39f407b683b8dc7496599896a008bf89",
+      "inputs_hash": "99c4ad999f22bad9d2a551f5224a6cb47415995138b527ca2ea0b4c96c754742",
+      "output": {
+        "action": {
+          "kind": "finish_phase",
+          "phase": "discover"
+        }
+      },
+      "purpose": "next_action"
+    },
+    "694870bd16fb0a480191abdd789aaadc4ddee6e8d71456f97f20140d1df2b2b3": {
+      "call_key": "694870bd16fb0a480191abdd789aaadc4ddee6e8d71456f97f20140d1df2b2b3",
+      "inputs_hash": "f947408dcc48ba3ffe0b75cf8a1f80eca441907accc1d74873acd1b1a195100c",
+      "output": {
+        "action": {
+          "kind": "run_skill",
+          "skill": "recommend-next-action"
+        }
+      },
+      "purpose": "next_action"
+    },
+    "72254352a93d60e4afb708f21e4d87213127708950523d8c828ae78c6e0496a8": {
+      "call_key": "72254352a93d60e4afb708f21e4d87213127708950523d8c828ae78c6e0496a8",
+      "inputs_hash": "609962390dd8a42d2cecc16ab109134da251a03f3c4a37eff8bf624f89dfa338",
+      "output": {
+        "action": {
+          "kind": "finish_phase",
+          "phase": "prior_art"
+        }
+      },
+      "purpose": "next_action"
+    },
+    "7ab006f7c12b98552fdaa3e5387d077f22a1321c5647af66ccab4a3fbc8ca09d": {
+      "call_key": "7ab006f7c12b98552fdaa3e5387d077f22a1321c5647af66ccab4a3fbc8ca09d",
+      "inputs_hash": "b7dd1cf6cce83af6c8f60a8e2ba9b65ca625d41e8ff5c769c6d4f10248bd4f7f",
+      "output": {
+        "action": {
+          "kind": "run_skill",
+          "skill": "scope-research"
+        }
+      },
+      "purpose": "next_action"
+    },
+    "8ceed12055ac9b1b65c88d94c394c2209498db391b64cc8f4a09b20c91ceddb9": {
+      "call_key": "8ceed12055ac9b1b65c88d94c394c2209498db391b64cc8f4a09b20c91ceddb9",
+      "inputs_hash": "17ad00994aaf570e7ff9e44d72106d40c451c35f58a626f215f597ed669d2ab2",
+      "output": {
+        "action": {
+          "kind": "run_skill",
+          "skill": "gap-questions"
+        }
+      },
+      "purpose": "next_action"
+    },
+    "9b24aef3e791d4e52c59389b0875d1ead2c0ef1ea639b69880e24ba3d15cb392": {
+      "call_key": "9b24aef3e791d4e52c59389b0875d1ead2c0ef1ea639b69880e24ba3d15cb392",
+      "inputs_hash": "2d30031b41eadce89ecb07464c0f878eb628ff5ff94628f7f4d65dd719f0beb7",
+      "output": {
+        "agent": "research",
+        "reason": "The user wants competitors in room occupancy sensing and customer voice on gaps, which matches the research agent's purpose."
+      },
+      "purpose": "route"
+    },
+    "a1bcb12219b413b094d8c949d8441d9a0ca26b8e1168e6e0e8ff5783990d8f55": {
+      "call_key": "a1bcb12219b413b094d8c949d8441d9a0ca26b8e1168e6e0e8ff5783990d8f55",
+      "inputs_hash": "73c94c8decadde3e97019b09af96264ac497dd6583bd54e55a5971f7f565c8b0",
+      "output": {
+        "action": {
+          "kind": "finish_phase",
+          "phase": "scope"
+        }
+      },
+      "purpose": "next_action"
+    },
+    "a4eafcaf8aea98b67a5afff8cfd7e454641f797387c2f475b01e881c79bcb6e3": {
+      "call_key": "a4eafcaf8aea98b67a5afff8cfd7e454641f797387c2f475b01e881c79bcb6e3",
+      "inputs_hash": "9b3e51fb169b1617e47b110ebd648ddb90cd350aa462647ffba65681e66ba30f",
+      "output": {
+        "action": {
+          "kind": "run_skill",
+          "skill": "propose-experiment"
+        }
+      },
+      "purpose": "next_action"
+    },
+    "a57635087266abe74b2cb796089bd1455a11f5e92907ea49812272b17076c30c": {
+      "call_key": "a57635087266abe74b2cb796089bd1455a11f5e92907ea49812272b17076c30c",
+      "inputs_hash": "5fdc8a0dc87c7d0bccf858d348f2b232e8f213a0c343f840071495e97eccf057",
+      "output": {
+        "action": {
+          "kind": "run_skill",
+          "skill": "build-competitor-matrix"
+        }
+      },
+      "purpose": "next_action"
+    },
+    "a8240aea7a1281a472bea0ae97ad21bc7413a956bc2c93655ade1a6abf35fcc2": {
+      "call_key": "a8240aea7a1281a472bea0ae97ad21bc7413a956bc2c93655ade1a6abf35fcc2",
+      "inputs_hash": "5d5d02dd7c33010594f23e7cb55de83dc85c2ffeabb508adb914b9872e716dde",
+      "output": {
+        "action": {
+          "kind": "ask_user",
+          "options": [
+            "Describe the task I want done",
+            "Run custom code for a task",
+            "Skip selection and finish this phase"
+          ],
+          "question": "No skills are available and no task has been specified. What would you like to do?"
+        }
+      },
+      "purpose": "next_action"
+    },
+    "ad47be45791ef9cfeddfd62f269ed0b33a88ed031b2c24852e4db469bd808b9f": {
+      "call_key": "ad47be45791ef9cfeddfd62f269ed0b33a88ed031b2c24852e4db469bd808b9f",
+      "inputs_hash": "36a10ae37a1bb8bfe3ce49e6946ea4ad8b9b3bd4a61a02c93903938b0829b2f7",
+      "output": {
+        "action": {
+          "kind": "finish_phase",
+          "phase": "check"
+        }
+      },
+      "purpose": "next_action"
+    },
+    "c5ec721c5e9440f9561142237de393ea95725170b3ec98aca495819f3d5cc533": {
+      "call_key": "c5ec721c5e9440f9561142237de393ea95725170b3ec98aca495819f3d5cc533",
+      "inputs_hash": "62eb5bfaf3e70b050961e7b54a95f20ba37f4b1f36c887eabb207fc699ddbc1d",
+      "output": {
+        "action": {
+          "kind": "run_skill",
+          "skill": "invention-intake"
+        }
+      },
+      "purpose": "next_action"
+    },
+    "ddad350628253650787b8bff15fa18899d53c227ae7fd7412190e3111c797930": {
+      "call_key": "ddad350628253650787b8bff15fa18899d53c227ae7fd7412190e3111c797930",
+      "inputs_hash": "8fe63204a415f59bb8a8973afbf5930e433731d4ab7994a5f362d6d280c89c55",
+      "output": {
+        "action": {
+          "kind": "finish_phase",
+          "phase": "intake"
+        }
+      },
+      "purpose": "next_action"
+    },
+    "eb9aaab3d14f0d9c59df3e122c21b1e9073cd0526ef737adfdf4b6b4f9ac51c9": {
+      "call_key": "eb9aaab3d14f0d9c59df3e122c21b1e9073cd0526ef737adfdf4b6b4f9ac51c9",
+      "inputs_hash": "51e702c9585681e3aeb25319b4ce9bce57b4df1862bd02e5de71781b6106dade",
+      "output": {
+        "action": {
+          "kind": "finish_phase",
+          "phase": "recommend"
+        }
+      },
+      "purpose": "next_action"
+    },
+    "fe6bf171812d2b7f8a5cd1d1a66b108ac444948b2bb75aa072b331ac97b5617b": {
+      "call_key": "fe6bf171812d2b7f8a5cd1d1a66b108ac444948b2bb75aa072b331ac97b5617b",
+      "inputs_hash": "45b886f1c3c575acb3a784c662f241eba980c59121e9440418518bf96bcd9daa",
+      "output": {
+        "action": {
+          "kind": "finish_phase",
+          "phase": "synthesize"
+        }
+      },
+      "purpose": "next_action"
+    }
+  },
+  "completed": true,
+  "mode": "live",
+  "models": {
+    "decisions": "claude-sonnet-5-5",
+    "route_and_checks": "claude-haiku-5-5"
+  },
+  "story": [
+    "first boot: fixture collections recorded as version 1",
+    "== 1. Two agents, one runtime",
+    "[research] routed to 'research': done; 8 saved artifacts",
+    "    phases: scope=done, discover=done, check=done, voice=done, synthesize=done, publish=done",
+    "[patent] routed to 'patent': paused; 0 saved artifacts",
+    "    phases: intake=done, prior_art=done, compare=done, recommend=done, select=waiting",
+    "Research runs every phase, voice of customer included, and saves its outputs.",
+    "The Patent agent stops at 'select': only a person may choose the candidates.",
+    "",
+    "== 2. Selection, packets, approval (reject once, approve v1, send once)",
+    "selected INV-1: packet art_bc837c4ca87cb21e v1 (needs_counsel)",
+    "selected INV-4: packet art_8402321180cce262 v1 (draft)",
+    "asked to send art_bc837c4ca87cb21e@1 to counsel: {'tool': 'packets.request_send', 'recipient': 'counsel', 'packet': 'art_bc837c4ca87cb21e@1', 'input_versions': []}",
+    "person REJECTED it -> sent: False",
+    "person APPROVED v1 (apr_2)",
+    "also pending, unanswered: apr_3 -> second-counsel",
+    "send #1: sent del_1; send #2: sent del_1",
+    "send-once: one delivery for the packet: True",
+    "INV-4 is a draft (readiness draft): request-handoff makes no request for it",
+    "",
+    "== 3. Change files arrive",
+    "added CH-1: Closer prior art for INV-1 (self-calibration), added after the baseline demo run.",
+    "added CH-2: An outside contributor to INV-1's key mechanism is revealed.",
+    "",
+    "== 4. Restart: a new process over the same stores",
+    "boot: collections changed ['world']; runs resumed []",
+    "",
+    "== 5. What the change did",
+    "STALE:",
+    "  art_bc837c4ca87cb21e v1: outside contributor P-5 on INV-1; agreement unknown; SYN-US-5100001 is closer prior art to INV-1",
+    "CANCELLED approvals:",
+    "  apr_3 (packets.request_send -> second-counsel) for art_bc837c4ca87cb21e v1",
+    "BLOCKED steps (a person must decide):",
+    "  prep-packet-INV-1: outside contributor P-5 on INV-1; agreement unknown; SYN-US-5100001 is closer prior art to INV-1",
+    "  question for counsel: Counsel: confirm P-5's contribution and ownership of INV-1",
+    "UNTOUCHED: art_8402321180cce262 v1 current",
+    "v2 after the recheck:",
+    "  recheck-t-patent: rebuilt INV-1; reason: outside contributor P-5 on INV-1; agreement unknown; SYN-US-5100001 is closer prior art to INV-1",
+    "  INV-1 packet is now v2 (current); it needs a fresh approval",
+    "a late request to send the superseded v1 again -> blocked: send art_bc837c4ca87cb21e@1 is already held by approval apr_2",
+    "",
+    "Done. Every number above comes from stored records, not from model prose."
+  ]
+}

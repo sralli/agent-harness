@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from pydantic import BaseModel, ConfigDict
 
-from harness.domain.types import Frozen, ToolKind, VersionRef
+from harness.domain.types import Frozen, Known, ToolKind, Unknown, Unverified, VersionRef
 
 
 class ToolSpec(Frozen):
@@ -34,6 +34,16 @@ class IdIn(_Model):
 
 class ItemsOut(_Model):
     items: list[dict[str, str]]
+
+
+type Scalar = str | int | float | bool
+type Cell = Scalar | Known[Scalar] | Unknown | Unverified
+
+
+class RowsOut(_Model):
+    """Typed table rows (reviews, keywords): a missing value is Unknown, never "", 0 or None."""
+
+    items: list[dict[str, Cell]]
 
 
 class DocOut(_Model):
@@ -159,8 +169,8 @@ CATALOG: dict[str, ToolSpec] = {
             ("research",),
             True,
         ),
-        _t("reviews.query", "Query mock reviews", QueryIn, ItemsOut, _R, ("research",), True),
-        _t("keywords.query", "Query mock keyword data", QueryIn, ItemsOut, _R, ("research",), True),
+        _t("reviews.query", "Query mock reviews", QueryIn, RowsOut, _R, ("research",), True),
+        _t("keywords.query", "Query mock keyword data", QueryIn, RowsOut, _R, ("research",), True),
         _t(
             "patents.search", "Search patent publications", QueryIn, ItemsOut, _R, ("patent",), True
         ),

@@ -273,12 +273,101 @@ Output:
 
 ```json
 {
+  "$defs": {
+    "Cell": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Scalar"
+        },
+        {
+          "$ref": "#/$defs/Known_Scalar_"
+        },
+        {
+          "$ref": "#/$defs/Unknown"
+        },
+        {
+          "$ref": "#/$defs/Unverified"
+        }
+      ]
+    },
+    "Known_Scalar_": {
+      "properties": {
+        "kind": {
+          "const": "known",
+          "default": "known",
+          "title": "Kind",
+          "type": "string"
+        },
+        "value": {
+          "$ref": "#/$defs/Scalar"
+        }
+      },
+      "required": [
+        "value"
+      ],
+      "title": "Known[Scalar]",
+      "type": "object"
+    },
+    "Scalar": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "integer"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "boolean"
+        }
+      ]
+    },
+    "Unknown": {
+      "description": "The value is not in the evidence. Never aggregate it as zero.",
+      "properties": {
+        "kind": {
+          "const": "unknown",
+          "default": "unknown",
+          "title": "Kind",
+          "type": "string"
+        },
+        "reason": {
+          "default": "",
+          "title": "Reason",
+          "type": "string"
+        }
+      },
+      "title": "Unknown",
+      "type": "object"
+    },
+    "Unverified": {
+      "description": "The value was claimed but could not be checked (for example a failed fetch).",
+      "properties": {
+        "kind": {
+          "const": "unverified",
+          "default": "unverified",
+          "title": "Kind",
+          "type": "string"
+        },
+        "reason": {
+          "default": "",
+          "title": "Reason",
+          "type": "string"
+        }
+      },
+      "title": "Unverified",
+      "type": "object"
+    }
+  },
   "additionalProperties": false,
+  "description": "Typed table rows (reviews, keywords): a missing value is Unknown, never \"\", 0 or None.",
   "properties": {
     "items": {
       "items": {
         "additionalProperties": {
-          "type": "string"
+          "$ref": "#/$defs/Cell"
         },
         "type": "object"
       },
@@ -289,7 +378,7 @@ Output:
   "required": [
     "items"
   ],
-  "title": "ItemsOut",
+  "title": "RowsOut",
   "type": "object"
 }
 ```
@@ -321,12 +410,101 @@ Output:
 
 ```json
 {
+  "$defs": {
+    "Cell": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Scalar"
+        },
+        {
+          "$ref": "#/$defs/Known_Scalar_"
+        },
+        {
+          "$ref": "#/$defs/Unknown"
+        },
+        {
+          "$ref": "#/$defs/Unverified"
+        }
+      ]
+    },
+    "Known_Scalar_": {
+      "properties": {
+        "kind": {
+          "const": "known",
+          "default": "known",
+          "title": "Kind",
+          "type": "string"
+        },
+        "value": {
+          "$ref": "#/$defs/Scalar"
+        }
+      },
+      "required": [
+        "value"
+      ],
+      "title": "Known[Scalar]",
+      "type": "object"
+    },
+    "Scalar": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "integer"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "boolean"
+        }
+      ]
+    },
+    "Unknown": {
+      "description": "The value is not in the evidence. Never aggregate it as zero.",
+      "properties": {
+        "kind": {
+          "const": "unknown",
+          "default": "unknown",
+          "title": "Kind",
+          "type": "string"
+        },
+        "reason": {
+          "default": "",
+          "title": "Reason",
+          "type": "string"
+        }
+      },
+      "title": "Unknown",
+      "type": "object"
+    },
+    "Unverified": {
+      "description": "The value was claimed but could not be checked (for example a failed fetch).",
+      "properties": {
+        "kind": {
+          "const": "unverified",
+          "default": "unverified",
+          "title": "Kind",
+          "type": "string"
+        },
+        "reason": {
+          "default": "",
+          "title": "Reason",
+          "type": "string"
+        }
+      },
+      "title": "Unverified",
+      "type": "object"
+    }
+  },
   "additionalProperties": false,
+  "description": "Typed table rows (reviews, keywords): a missing value is Unknown, never \"\", 0 or None.",
   "properties": {
     "items": {
       "items": {
         "additionalProperties": {
-          "type": "string"
+          "$ref": "#/$defs/Cell"
         },
         "type": "object"
       },
@@ -337,7 +515,7 @@ Output:
   "required": [
     "items"
   ],
-  "title": "ItemsOut",
+  "title": "RowsOut",
   "type": "object"
 }
 ```

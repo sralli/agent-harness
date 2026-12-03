@@ -345,7 +345,7 @@ async def run_agents(p: Process) -> dict[str, str]:
         last = {s.phase: s.status.value for s in await w.steps.list_for_run(USER, run)}
         w.say("    phases: " + ", ".join(f"{k}={v}" for k, v in last.items()))
     w.say(
-        "Research ends partial: the voice-of-customer tools are rejected by the door (Limitations)."
+        "Research runs every phase, voice of customer included, and saves its outputs."
     )
     w.say(
         "The Patent agent stops at 'select': only a person may choose the candidates."

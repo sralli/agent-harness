@@ -29,7 +29,8 @@ Schema = dict[str, Any]  # Any: JSON Schema
 def _py(schema: Schema) -> str:
     """Python type for a JSON Schema fragment."""
     if "$ref" in schema:
-        return "VersionRef"
+        # Only VersionRef has an SDK type; other shared defs (typed table cells) are plain JSON.
+        return "VersionRef" if schema["$ref"].endswith("/VersionRef") else "object"
     if "anyOf" in schema:
         return " | ".join(_py(s) for s in schema["anyOf"])
     match schema.get("type"):
@@ -77,7 +78,7 @@ def _function(spec: ToolSpec) -> tuple[str, str, bool]:
     fname = spec.name.split(".")[1]
     props: Schema = inp.get("properties", {})
     required: list[str] = inp.get("required", [])
-    needs_ref = "VersionRef" in json.dumps(props) or "$ref" in json.dumps(props)
+    needs_ref = "VersionRef" in json.dumps(props)
     params = [f"    {k}: {_py(v)}," for k, v in props.items() if k in required]
     params += [
         f"    {k}: {_opt(v)} = None," for k, v in props.items() if k not in required
