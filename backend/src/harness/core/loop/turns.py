@@ -27,7 +27,7 @@ from harness.domain.loop import (
 )
 from harness.domain.records import StepRecord
 from harness.domain.results import ModelInputs
-from harness.domain.types import ApprovalStatus, Purpose, StepStatus
+from harness.domain.types import ApprovalStatus, ExecutionMode, Purpose, StepStatus
 
 _RULES = (
     "Pick exactly one action for this turn. Rules: while a skill listed in `skills` is not in "
@@ -55,7 +55,10 @@ class TurnRunner:
         """Run one turn and return the state changes. Nothing here raises for expected failures."""
         if state.get("model_turns", 0) >= MAX_MODEL_TURNS:
             return await self._closer.close(state, Outcome.PARTIAL, "model turn limit reached")
-        if state.get("tool_calls", 0) >= self._m.limits.max_sdk_calls:
+        if (
+            state.get("tool_calls", 0)
+            >= self._m.limits_for(self._d.mode is ExecutionMode.TOOLS).max_sdk_calls
+        ):
             return await self._closer.close(state, Outcome.PARTIAL, "tool call limit reached")
         user, n = UUID(state["user_id"]), state.get("step_n", 0)
         phase = self._m.phases[state.get("phase_index", 0)]

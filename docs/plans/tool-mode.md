@@ -39,3 +39,9 @@ Output: `docs/evals/mode-comparison.md` with a table per metric and the raw run 
 - WPc Comparison runner and report (`make compare-modes`).
 
 Estimate: three builder sessions plus one reviewer each, after the main build is green.
+
+## Step budget in tool mode (REF9)
+
+Tool mode makes one model call per tool call, so the code-mode budget (30 s wall-clock per step, the agent's `limits.max_sdk_calls`) ends live runs early. Each `agent.yaml` may carry a `tool_mode_limits` block (same four fields as `limits`). In tool mode it replaces `limits` for the step wall-clock (no 30 s step cap) and for the run's call count; code mode never reads it. Research and patent use 300 s per step and three times the code-mode call count.
+
+Tool-mode prompts carry `user_request` (the run's message), `user_answers` (answers to earlier questions) and `saved_outputs` (artifact refs saved so far) next to the skill's SKILL.md. Tools whose input schema has a free-form dict field are sent to Claude without `strict`; all others are strict.
