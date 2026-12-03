@@ -6,7 +6,10 @@ The subprocess adapter runs everywhere. The Docker adapter runs only where a dae
 
 from __future__ import annotations
 
+import asyncio
+import sys
 from collections.abc import AsyncIterator
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
@@ -44,8 +47,17 @@ class Rig:
 
 
 @pytest.fixture(scope="session")
-async def docker_image() -> str:
-    await build_image(ROOT / "backend" / "harness_sdk", ROOT / "docker" / "sandbox" / "Dockerfile")
+def docker_image() -> str:
+    """Build the sandbox image once per session.
+
+    Sync on purpose: it is requested from inside a running test loop, so the build runs on its
+    own loop in a worker thread (an async session fixture would need a session-scoped loop).
+    """
+    build = build_image(
+        ROOT / "backend" / "harness_sdk", ROOT / "docker" / "sandbox" / "Dockerfile"
+    )
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        pool.submit(asyncio.run, build).result()
     return "harness-sandbox:latest"
 
 
@@ -57,7 +69,7 @@ async def rig(request: pytest.FixtureRequest) -> AsyncIterator[Rig]:
     gateway = StubGateway(MemoryArtifactStore(), log, SystemClock(), MemoryEventSink())
     sandbox: SandboxPort
     if request.param == "docker":
-        image: str = await request.getfixturevalue("docker_image")
+        image: str = request.getfixturevalue("docker_image")
         sandbox = DockerSandbox(gateway, image)
     else:
         sandbox = SubprocessSandbox(gateway)
@@ -208,6 +220,10 @@ async def test_sdk_call_limit_gives_a_partial_result(rig: Rig) -> None:
     assert out.status is CodeRunStatus.LIMIT_EXCEEDED and len(out.calls) == 2
 
 
+@pytest.mark.skipif(
+    sys.platform == "darwin",
+    reason="macOS ignores RLIMIT_AS; holds on Linux and in Docker",
+)
 async def test_memory_limit_gives_a_partial_result(rig: Rig) -> None:
     code = "x = bytearray(2 * 1024 * 1024 * 1024)"
     out = await rig.sandbox.run(CTX, code, SDK, Limits(memory_mb=128), SAVE)
