@@ -1,0 +1,60 @@
+[importlinter]
+root_packages =
+    harness
+    harness_sdk
+include_external_packages = True
+
+[importlinter:contract:domain-is-pure]
+name = domain imports nothing from harness
+type = forbidden
+source_modules = harness.domain
+forbidden_modules =
+    harness.ports
+    harness.core
+    harness.adapters
+    harness.api
+    harness.sdk_runtime
+    harness_sdk
+    psycopg
+    yaml
+
+[importlinter:contract:ports-see-domain-only]
+name = ports import domain only
+type = forbidden
+source_modules = harness.ports
+forbidden_modules =
+    harness.core
+    harness.adapters
+    harness.api
+    harness.sdk_runtime
+    harness_sdk
+    psycopg
+    yaml
+
+[importlinter:contract:core-sees-domain-and-ports]
+name = core imports domain and ports only
+type = forbidden
+source_modules = harness.core
+forbidden_modules =
+    harness.adapters
+    harness.api
+    harness.sdk_runtime
+    harness_sdk
+    psycopg
+    yaml
+
+[importlinter:contract:adapters-below-api]
+name = adapters do not import core or api
+type = forbidden
+source_modules = harness.adapters
+forbidden_modules =
+    harness.core
+    harness.api
+
+[importlinter:contract:sdk-is-standalone]
+name = harness_sdk imports no harness code
+type = forbidden
+source_modules = harness_sdk
+forbidden_modules =
+    harness
+    pydantic
