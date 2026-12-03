@@ -35,17 +35,17 @@ A builder may start a wave-2 package early against the ports, as long as its dep
 | SR6 Skills and demo | WP16, WP17, WP18, WP19, WP20, WP25 |
 
 ## Life of a package
-1. Builder sets its `STATUS.md` row to `building`, writes the acceptance tests from the package file, then the code.
-2. Builder runs `make check`, opens a PR (`WPnn: name`), sets status `in review`.
-3. Spec reviewer and code reviewer review in parallel. Each leaves one review: approve, or request changes with a numbered list.
+1. Builder opens a draft PR (`WPnn: name`) early, writes the acceptance tests from the package file, then the code.
+2. Builder runs `make check` and marks the PR ready for review.
+3. Spec reviewer and code reviewer review in parallel. Each posts one verdict comment (first line `SPEC APPROVED`, `CODE APPROVED`, `SPEC CHANGES REQUESTED` or `CODE CHANGES REQUESTED`) for the current head commit.
 4. Builder fixes and pushes. Repeat. After three rounds of requested changes, the builder adds `needs-owner-look` and keeps going.
-5. When both approve, the spec reviewer merges (below).
+5. When both approval comments exist for the current head commit, the spec reviewer merges (below).
 
 ## Merging
 1. Take the merge lock: assign yourself to the GitHub issue titled `merge lock`. If someone else is assigned, wait.
 2. Rebase the branch on main. Run `make check`.
 3. If it passes, squash-merge, then run `make check` on main.
-4. Release the lock (unassign yourself) and set the package row in `STATUS.md` to `merged`.
+4. Release the lock (unassign yourself). The integrator updates `STATUS.md`.
 
 **If anything breaks** (a rebase conflict you cannot resolve inside the package's folders, `make check` failing before or after the merge, or a change needed in a shared file): stop. Do not merge further and do not revert. Add the `needs-owner` label to the PR, comment with what broke, the likely cause and the options, keep the lock, and wait for the owner.
 

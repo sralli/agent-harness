@@ -17,4 +17,4 @@ description: Review a package PR against its package file, the client brief and 
    - snippets used as evidence
 5. Check the PR touched only folders the package owns. Shared-file changes must be requested, not made.
 6. Run `make check` on the branch.
-7. Leave one review. Approve only if every item passes. Otherwise request changes as a numbered list; each item quotes the package file or the brief line it fails.
+7. Post one PR comment. First line exactly `SPEC APPROVED` if every item passes, otherwise `SPEC CHANGES REQUESTED` followed by a numbered list; each item quotes the package file or the brief line it fails.

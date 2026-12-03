@@ -20,4 +20,4 @@ Check each item; cite file and line for every problem.
 11. **Secrets.** No keys, tokens or passwords in code, fixtures, logs or recordings; the secret scan passes.
 12. **Scope.** Only the package's own folders changed.
 
-Leave one review: approve, or request changes as a numbered list.
+Post one PR comment. First line exactly `CODE APPROVED`, or `CODE CHANGES REQUESTED` followed by a numbered list with file and line.

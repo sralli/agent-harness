@@ -5,17 +5,17 @@ description: Merge an approved PR into main safely, one at a time, and hold for 
 
 # Merge with lock
 
-1. Confirm both reviews are approvals on the latest commit.
-2. Take the lock: `gh issue list --search "merge lock in:title" --state open` to find it, then `gh issue edit <n> --add-assignee @me`. If someone else is assigned, wait and retry later. Never remove another agent's assignment.
+1. Confirm the PR has a `SPEC APPROVED` comment and a `CODE APPROVED` comment, both posted after the current head commit was pushed.
+2. Take the lock. All sessions share one GitHub account, so assignment cannot tell sessions apart: instead comment `LOCK WPnn` on the `merge lock` issue (#1), then read the issue's comments. You hold the lock if the newest `LOCK`/`UNLOCK` comment is your `LOCK WPnn`. If another package holds it, wait 3 minutes and retry. A `LOCK` older than 30 minutes with no `UNLOCK` and no `needs-owner` label on that PR may be treated as stale.
 3. `git fetch origin && git rebase origin/main` on the PR branch. If the rebase conflicts outside the package's own folders, go to HOLD.
 4. Run `make check`. If it fails, go to HOLD.
 5. `gh pr merge <pr> --squash --delete-branch`.
 6. On main: `git pull && make check`. If it fails, go to HOLD (do not revert).
-7. Release the lock: `gh issue edit <n> --remove-assignee @me`. Set the package row in STATUS.md to `merged`.
+7. Release the lock: comment `UNLOCK WPnn` on issue #1. (The integrator updates STATUS.md.)
 
 ## HOLD
 Do not merge anything else and do not revert anything.
 1. `gh pr edit <pr> --add-label needs-owner`.
 2. Comment on the PR: what broke (command and error), the likely cause, and two or three options with your recommendation.
 3. Keep the lock assigned so nobody else merges onto a broken state.
-4. Set the STATUS.md row to `needs-owner`, then wait for the owner's reply on the PR.
+4. Wait for the owner's reply on the PR.

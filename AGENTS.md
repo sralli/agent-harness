@@ -35,9 +35,11 @@ Rules for every agent (builder, reviewer, integrator) working in this repo. Read
 `make check` runs ruff, pyright, import-linter, pytest (unit, workflow, asks) and the secret scan. It must pass before you ask for review and before anyone merges.
 
 ## Progress
-* Update your row in `STATUS.md` when you start, open a PR, get review, or get blocked.
+* `STATUS.md` is edited only by the integrator (otherwise every PR conflicts on it). Builders report state through the PR: open it as a draft while building, mark it ready for review when done, and use labels `needs-owner-look` or `needs-owner` when blocked.
 * PR title: `WPnn: <package name>`. PR body: what you built, acceptance tests passing, asks covered, anything you changed outside your folders and why.
 * After three failed review rounds on the same package, add `needs-owner-look` to the PR and a note in `STATUS.md`. Keep working unless the owner says stop.
 
-## Merging (reviewers)
+## Reviews and merging
+Every session uses the same GitHub account, so GitHub approvals are impossible. Reviewers post their verdict as a PR comment whose first line is exactly one of: `SPEC APPROVED`, `CODE APPROVED`, `SPEC CHANGES REQUESTED`, `CODE CHANGES REQUESTED`, followed by the numbered list. A verdict applies to the commit that was the PR head when it was posted; a new push needs a new verdict.
+
 See `docs/team/process.md`. Short version: merge only when spec review and code review pass, `make check` passes on a branch rebased on main, and you hold the merge lock. If anything breaks, do not merge and do not revert: label the PR `needs-owner`, write what broke and the options, and wait.

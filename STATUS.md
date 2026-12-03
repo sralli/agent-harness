@@ -6,7 +6,7 @@ Updated by each agent when its package changes state. Integrator writes a three-
 
 | Package | Wave | Reviewer | Status | Session | Branch / PR | Blocker | Next |
 |---|---|---|---|---|---|---|---|
-| WP00 Spine | 0 | Owner + code reviewer | in review | | wp/00-spine / [PR #2](https://github.com/sralli/agent-harness/pull/2) | Docker daemon missing here: fallback used, see PR | Owner approval, then wave 1 |
+| WP00 Spine | 0 | Owner + code reviewer | merged | | wp/00-spine / [PR #2](https://github.com/sralli/agent-harness/pull/2) | Docker daemon missing here: fallback used, see PR | Owner approval, then wave 1 |
 | WP01 Login and ownership | 1 | SR1 | todo | | | | |
 | WP02 AG-UI endpoint and sessions | 1 | SR1 | todo | | | | |
 | WP03 Agents and skills runtime | 1 | SR2 | todo | | | | |
