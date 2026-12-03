@@ -22,6 +22,8 @@ asks:
     tests:
       - test: backend/tests/unit/test_gateway.py::test_same_call_key_runs_once
         partial: true  # the door only; fixture tools and model switch come later
+      - test: backend/tests/unit/test_model_switch.py::test_claude_adapter_with_mocked_client_picks_models
+        partial: true  # model call via mocked Claude; tools in WP04, WP08
   - id: R6
     ask: "History and separate user sessions"
     packages: [WP01, WP02]
@@ -164,7 +166,9 @@ asks:
   - id: R39
     ask: "Fixture/replay mode and fake-model mode"
     packages: [WP09, WP22]
-    tests: []
+    tests:
+      - test: backend/tests/unit/test_model_switch.py::test_replay_with_changed_input_fails_loudly
+        partial: true  # replay and framework; fake rules in WP22
   - id: R40
     ask: "Call limits, timeouts, bounded retries"
     packages: [WP04]
@@ -226,7 +230,9 @@ asks:
   - id: R54
     ask: "Recorded real Claude run (ours)"
     packages: [WP09, WP25]
-    tests: []
+    tests:
+      - test: backend/tests/unit/test_model_switch.py::test_recordings_never_contain_an_api_key
+        partial: true  # record/replay plumbing; the recorded run is WP25
   - id: R55
     ask: "Routing eval against Opus labels (ours)"
     packages: [WP13]
