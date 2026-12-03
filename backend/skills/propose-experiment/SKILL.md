@@ -1,0 +1,11 @@
+---
+name: propose-experiment
+metadata:
+  version: "1"
+description: Propose one experiment from the review themes and the price conflict. Every threshold is labelled a proposal.
+tools: [reviews.query, artifacts.save]
+---
+
+Saves one `experiment` artifact with `label: "proposal"`. The design pairs the most-cited review
+theme with price. Thresholds are in `thresholds` and `thresholds_are` says "proposed, not measured":
+they are starting points for the owner to change, not results. Nothing in it claims the test was run.

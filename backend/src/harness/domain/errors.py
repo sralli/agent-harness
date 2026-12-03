@@ -51,3 +51,15 @@ class InterruptPending(HarnessError):
 
 class CodeRunFailed(HarnessError):
     """A code run ended in a state the caller cannot continue from."""
+
+
+class MissingApiKey(HarnessError):
+    """A required API key (for example ANTHROPIC_API_KEY) is not set in the environment."""
+
+
+class UnsafeRecording(HarnessError):
+    """A model recording looked like it held a secret, so it was not written."""
+
+
+class MissingSetting(HarnessError):
+    """A required setting (for example HARNESS_JWT_SECRET) is not set in the environment."""

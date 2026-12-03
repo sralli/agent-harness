@@ -12,6 +12,7 @@ from harness.adapters.recording_model import RecordingModel
 from harness.adapters.skills_dir import FilesystemSkills
 from harness.adapters.stub_gateway import StubGateway
 from harness.adapters.subprocess_sandbox import SubprocessSandbox
+from harness.adapters.tools import FixtureToolbox
 
 PAIRS: list[tuple[type[Any], type[Any]]] = [  # Any: classes are compared by name only
     (ports.RunStore, memory.MemoryRunStore),
@@ -36,6 +37,10 @@ PAIRS: list[tuple[type[Any], type[Any]]] = [  # Any: classes are compared by nam
     (ports.SendLedger, postgres.PgSendLedger),
     (ports.CheckpointStore, memory.MemoryCheckpointStore),
     (ports.CheckpointStore, postgres.PgCheckpointStore),
+    (ports.EvidenceStore, memory.MemoryEvidenceStore),
+    (ports.EvidenceStore, postgres.PgEvidenceStore),
+    (ports.SourceStore, memory.MemoryEvidenceStore),
+    (ports.SourceStore, postgres.PgEvidenceStore),
     (ports.EventSink, memory.MemoryEventSink),
     (ports.DeliveryPort, memory.MemoryDelivery),
     (ports.AgentRegistry, memory.MemoryAgents),
@@ -46,6 +51,7 @@ PAIRS: list[tuple[type[Any], type[Any]]] = [  # Any: classes are compared by nam
     (ports.SkillsPort, FilesystemSkills),
     (ports.ToolPort, StubGateway),
     (ports.SandboxPort, SubprocessSandbox),
+    (ports.ToolBackend, FixtureToolbox),
 ]
 
 

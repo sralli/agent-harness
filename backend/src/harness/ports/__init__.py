@@ -9,6 +9,7 @@ from harness.ports.runtime import (
     IdFactory,
     SandboxPort,
     SkillsPort,
+    ToolBackend,
     ToolPort,
 )
 from harness.ports.stores import (
@@ -17,9 +18,11 @@ from harness.ports.stores import (
     CheckpointStore,
     CodeRunStore,
     CollectionVersionStore,
+    EvidenceStore,
     ModelCallStore,
     RunStore,
     SendLedger,
+    SourceStore,
     StepStore,
     SubtaskStore,
     ToolCallLog,
@@ -35,6 +38,7 @@ __all__ = [
     "CollectionVersionStore",
     "DeliveryPort",
     "EventSink",
+    "EvidenceStore",
     "IdFactory",
     "ModelCallStore",
     "ModelPort",
@@ -42,8 +46,10 @@ __all__ = [
     "SandboxPort",
     "SendLedger",
     "SkillsPort",
+    "SourceStore",
     "StepStore",
     "SubtaskStore",
+    "ToolBackend",
     "ToolCallLog",
     "ToolPort",
 ]

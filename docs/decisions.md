@@ -33,3 +33,5 @@ Why the system is shaped the way it is. The interactive version, with a decision
 | D27 | 3 Dec | Review verdicts and merge lock | Verdict comments plus a comment lock on issue #1 | One shared GitHub account cannot approve its own PRs or tell sessions apart |
 | D28 | 3 Dec | Docker tests for the sandbox | WP05 merges only after the owner posts a Docker test run | Cloud sessions have no Docker daemon |
 | D29 | 3 Dec | asks.yaml merge conflicts | Keep both sides when packages only add entries; verdicts carry over; other shared-file conflicts hold | Append-only conflicts are routine; make check still guards the merge |
+| D30 | 3 Dec | Agent count after the usage limit | Run only sessions with live work; no review subagents | 17 sessions plus subagents hit the 5-hour limit and stopped everything |
+| D31 | 3 Dec | Code sandbox security | Defer hardening: WP05 merges on its functional acceptance tests; static-check bypasses and the Docker run are tracked in #34 | Ship the working harness first; a text check cannot be made airtight, Docker becomes the boundary later |

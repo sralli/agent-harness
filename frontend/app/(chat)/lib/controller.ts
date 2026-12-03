@@ -18,6 +18,7 @@ export interface SessionStore {
 export class ChatController {
   private state: ChatState = initialState;
   private readonly listeners = new Set<(s: ChatState) => void>();
+  private readonly observers = new Set<(e: AgUiEvent) => void>();
 
   private readonly client: AgUiClient;
   private readonly store: SessionStore;
@@ -38,6 +39,12 @@ export class ChatController {
     return () => this.listeners.delete(fn);
   }
 
+  /** Watch every AG-UI event this controller applies, in order, after the chat state has taken it. */
+  observe(fn: (e: AgUiEvent) => void): () => void {
+    this.observers.add(fn);
+    return () => this.observers.delete(fn);
+  }
+
   private apply(event: AgUiEvent): void {
     this.state = reduce(this.state, event);
     if (event.type === "RUN_STARTED" || event.type === "RUN_FINISHED") {
@@ -45,6 +52,7 @@ export class ChatController {
       if (threadId !== null && runId !== null) this.store.save({ threadId, runId, pending: pending !== null });
     }
     this.listeners.forEach((l) => l(this.state));
+    this.observers.forEach((o) => o(event));
   }
 
   private async consume(stream: Promise<AsyncGenerator<AgUiEvent>>): Promise<void> {
