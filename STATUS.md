@@ -1,12 +1,12 @@
 # Status
 
-Edited only by the integrator, from PR state. Last checked 2026-12-03 15:06 UTC.
+Edited only by the integrator, from PR state. Last checked 2026-12-03 15:13 UTC.
 
-- **Merged:** wave 1: WP00-WP04, WP06-WP11 (11 of 12). Wave 2: WP13, WP14 (14:45), WP16, WP17, WP18, WP22, WP23. INT #14, #15, #16, #22, #23, #25, #28 (15:03; `make check` on main after: 333 passed).
-- **In review:** WP19 (#29, opened). WP20 (#17, out of draft; spec + code changes requested 14:54).
-- **Blocked:** WP05 (#8) paused for the owner's sandbox-scope ruling and Docker run (D28); gates WP12, WP15, WP21 (the only wave-2 packages not yet open).
+- **Merged:** wave 1: WP00-WP04, WP06-WP11 (11 of 12). Wave 2: WP13, WP14, WP16, WP17, WP18, WP19 (15:11), WP20 (15:10), WP22, WP23 (9 of 12). INT #14, #15, #16, #22, #23, #25, #28.
+- **In review:** none.
+- **Blocked:** WP05 (#8) paused for the owner's sandbox-scope ruling and Docker run (D28). It is now the only thing between the project and the rest of wave 2: WP12 waits on it, WP15 and WP21 wait on WP12.
 
-**Wave 2 ready to start (all dependencies merged, not yet opened):** none. WP19 is open (#29). WP12, WP15, WP21 all wait on WP05.
+**Wave 2 ready to start (all dependencies merged, not yet opened):** none. Remaining: WP12, WP15, WP21, all behind WP05. Wave 3 (WP24, WP25) starts when wave 2 is merged.
 
 | Wave-2 package | Depends on | Still waiting on |
 |---|---|---|
@@ -17,8 +17,8 @@ Edited only by the integrator, from PR state. Last checked 2026-12-03 15:06 UTC.
 | WP16 | WP03, WP06, WP08 | merged |
 | WP17 | WP16, WP10 | merged |
 | WP18 | WP03, WP06, WP08 | merged |
-| WP19 | WP18, WP10, WP14 | **ready** (PR #29 open) |
-| WP20 | WP03, WP06 | **ready** |
+| WP19 | WP18, WP10, WP14 | merged |
+| WP20 | WP03, WP06 | merged |
 | WP21 | WP10, WP12, WP14, WP05 | WP05, WP12 |
 | WP22 | WP09, WP16, WP18 | merged |
 | WP23 | WP02, WP11 | merged |
@@ -76,8 +76,8 @@ Edited only by the integrator, from PR state. Last checked 2026-12-03 15:06 UTC.
 | WP16 Research skills A | 2 | SR6 | merged | | wp/16-research-skills-a / [PR #19](https://github.com/sralli/agent-harness/pull/19) | | Done |
 | WP17 Research skills B and agent | 2 | SR6 | merged | | wp/17-research-skills-b-and-agent / [PR #26](https://github.com/sralli/agent-harness/pull/26) | | Done |
 | WP18 Patent skills A | 2 | SR6 | merged | | wp/18-patent-skills-a / [PR #21](https://github.com/sralli/agent-harness/pull/21) | | Done |
-| WP19 Patent skills B and agent | 2 | SR6 | in review | | wp/19-patent-skills-b / [PR #29](https://github.com/sralli/agent-harness/pull/29) | | First review round |
-| WP20 Shared skills | 2 | SR6 | changes requested | | wp/20-shared-skills / [PR #17](https://github.com/sralli/agent-harness/pull/17) | | Spec + code changes requested on a9f9e21; builder fixes. Integrator accepted the `test_fake_rules.py` edit. |
+| WP19 Patent skills B and agent | 2 | SR6 | merged | | wp/19-patent-skills-b / [PR #29](https://github.com/sralli/agent-harness/pull/29) | | Done |
+| WP20 Shared skills | 2 | SR6 | merged | | wp/20-shared-skills / [PR #17](https://github.com/sralli/agent-harness/pull/17) | | Done |
 | WP21 Change tracker and restart recovery | 2 | SR3 | todo | | | | |
 | WP22 Fake model rules | 2 | SR4 | merged | | wp/22-fake-model-rules / [PR #24](https://github.com/sralli/agent-harness/pull/24) | | Done |
 | WP23 Live tracker | 2 | SR1 | merged | | wp/23-live-tracker / [PR #18](https://github.com/sralli/agent-harness/pull/18) | | Done. Integrator: mount Tracker; history fields (check architecture) |
