@@ -243,3 +243,34 @@ async def test_row_search_finds_text_inside_typed_cells(toolbox: FixtureToolbox)
     assert [r["keyword_id"] for r in by_value.data["items"]] == ["K-01"]
     by_reason = await toolbox.call(CTX, "keywords.query", {"query": "not reported"})
     assert [r["keyword_id"] for r in by_reason.data["items"]] == ["K-06"]
+
+
+async def test_html_page_missing_or_empty_is_a_typed_failure(
+    world_dir: Path, toolbox: FixtureToolbox
+) -> None:
+    url = "https://veltrixsensing.example/product"
+    page = world_dir / "competitors" / "veltrix_product.html"
+    page.write_text("")
+    got = await toolbox.call(CTX, "pages.fetch", {"url": url})
+    assert got.outcome is ToolOutcome.FAILED and got.data == {}
+    page.unlink()
+    got = await toolbox.call(CTX, "pages.fetch", {"url": url})
+    assert got.outcome is ToolOutcome.FAILED and got.data == {}
+
+
+async def test_a_note_json_in_competitors_does_not_break_other_pages(
+    world_dir: Path, toolbox: FixtureToolbox
+) -> None:
+    (world_dir / "competitors" / "extra.json").write_text('{"label": "notes only"}')
+    got = await toolbox.call(CTX, "pages.fetch", {"url": "https://veltrixsensing.example/product"})
+    assert got.outcome is ToolOutcome.OK
+
+
+async def test_input_errors_and_fixture_errors_are_told_apart(
+    world_dir: Path, toolbox: FixtureToolbox
+) -> None:
+    bad_arg = await toolbox.call(CTX, "docs.list", {"nope": 1})
+    assert bad_arg.error and bad_arg.error.startswith("bad input")
+    (world_dir / "keywords" / "keywords.json").write_text('{"keywords": 5}')
+    bad_fixture = await toolbox.call(CTX, "keywords.query", {"query": ""})
+    assert bad_fixture.error and bad_fixture.error.startswith("bad fixture data")

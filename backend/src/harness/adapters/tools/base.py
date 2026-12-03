@@ -38,7 +38,10 @@ class ToolHandler[I: BaseModel, O: BaseModel](ABC):
 
     async def run(self, ctx: StepContext, raw: dict[str, Any]) -> dict[str, Any]:  # Any: JSON
         spec = CATALOG[self.name]
-        parsed: I = spec.input_model.model_validate(raw)  # pyright: ignore[reportAssignmentType]
+        try:
+            parsed: I = spec.input_model.model_validate(raw)  # pyright: ignore[reportAssignmentType]
+        except ValidationError as exc:
+            raise ToolFailure(f"bad input: {exc.error_count()} errors") from exc
         out = await self.handle(ctx, parsed)
         model = self.output_model or spec.output_model
         return model.model_validate(out.model_dump()).model_dump(mode="json")
@@ -61,8 +64,10 @@ class FixtureToolbox:
             return _result(tool, key, ToolOutcome.TIMEOUT, error="injected timeout")
         try:
             data = await handler.run(ctx, args)
-        except ValidationError as exc:
-            return _result(tool, key, ToolOutcome.FAILED, error=f"bad input: {exc.error_count()}")
+        except ValidationError as exc:  # inside the handler: the fixture or output is wrong
+            return _result(
+                tool, key, ToolOutcome.FAILED, error=f"bad fixture data: {exc.error_count()} errors"
+            )
         except ToolTimeout as exc:
             return _result(tool, key, ToolOutcome.TIMEOUT, error=str(exc))
         except ValueError as exc:  # bad fixture data (JSON, schema): a typed failure, not a crash

@@ -145,7 +145,10 @@ class FixtureWorld:
         index = {h.url: PageEntry(url=h.url, file=h.file) for h in self.search_hits()}
         for path in sorted((self._root / "competitors").glob("*.json")):
             rel = path.relative_to(self._root).as_posix()
-            doc = self._load(rel, _CompetitorFile)
+            raw = TypeAdapter(JsonValue).validate_json(path.read_text(encoding="utf-8"))
+            if not isinstance(raw, dict) or not ({"url", "fetch"} & raw.keys()):
+                continue  # not a page record (a note, say); it cannot break unrelated fetches
+            doc = _CompetitorFile.model_validate(raw)
             status = doc.fetch.status
             fails = None if status == 200 else f"HTTP {status}: {doc.fetch.error or 'error'}"
             index[doc.url] = PageEntry(url=doc.url, file=rel, fails_with=fails)
@@ -157,7 +160,13 @@ class FixtureWorld:
             if not isinstance(body, str) or not body.strip():  # missing, empty or unverified
                 raise ToolFailure(f"page {entry.url} has no text to cite")
             return body
-        return (self._root / entry.file).read_text(encoding="utf-8")
+        path = self._root / entry.file
+        if not path.is_file():
+            raise NotFound(f"fixture {entry.file}")
+        text = path.read_text(encoding="utf-8")
+        if not text.strip():
+            raise ToolFailure(f"page {entry.url} has no text to cite")
+        return text
 
     # rows
     def rows(self, folder: str, key: str) -> list[dict[str, Cell]]:
