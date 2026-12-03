@@ -1,0 +1,238 @@
+# Every ask: brief R1-R50, ours R51-R59. Tests are filled in by the owning packages.
+asks:
+  - id: R1
+    ask: "Simple web chat, CLI or messaging bot"
+    packages: [WP02, WP11]
+    tests: []
+  - id: R2
+    ask: "Pick an agent or route the request"
+    packages: [WP13]
+    tests: []
+  - id: R3
+    ask: "Show which agent handles it"
+    packages: [WP11, WP23]
+    tests: []
+  - id: R4
+    ask: "Clarify when unclear"
+    packages: [WP13]
+    tests: []
+  - id: R5
+    ask: "Call the model and run tools"
+    packages: [WP04, WP08, WP09]
+    tests: []
+  - id: R6
+    ask: "History and separate user sessions"
+    packages: [WP01, WP02]
+    tests: []
+  - id: R7
+    ask: "Control tools per agent"
+    packages: [WP04]
+    tests: []
+  - id: R8
+    ask: "Errors, timeouts, execution limits"
+    packages: [WP04, WP05, WP12]
+    tests: []
+  - id: R9
+    ask: "Record what happened"
+    packages: [WP04, WP23]
+    tests: []
+  - id: R10
+    ask: "Approval before mock sends"
+    packages: [WP14, WP11]
+    tests: []
+  - id: R11
+    ask: "Survive restart: conversations, checkpoints, artifacts, approvals"
+    packages: [WP00, WP21]
+    tests: []
+  - id: R12
+    ask: "Agents define purpose, instructions, tools"
+    packages: [WP03, WP17, WP19]
+    tests: []
+  - id: R13
+    ask: "All fictional inputs included"
+    packages: [WP07]
+    tests: []
+  - id: R14
+    ask: "Max five competitors and five families"
+    packages: [WP07]
+    tests: []
+  - id: R15
+    ask: "Segment, geography, boundary"
+    packages: [WP16]
+    tests: []
+  - id: R16
+    ask: "Competitors and manual alternatives, duplicates resolved"
+    packages: [WP16, WP15]
+    tests: []
+  - id: R17
+    ask: "Fetch pages; snippets are not evidence"
+    packages: [WP16, WP08]
+    tests: []
+  - id: R18
+    ask: "Keep source ids, dates, geography, units"
+    packages: [WP17, WP10]
+    tests: []
+  - id: R19
+    ask: "Facts, vendor claims, inferences, unknowns; conflicts visible"
+    packages: [WP17, WP10]
+    tests: []
+  - id: R20
+    ask: "Competitor table and linked source list"
+    packages: [WP17, WP10]
+    tests: []
+  - id: R21
+    ask: "One experiment with proposal thresholds"
+    packages: [WP17]
+    tests: []
+  - id: R22
+    ask: "Extract each invention"
+    packages: [WP18]
+    tests: []
+  - id: R23
+    ask: "Ask about missing technical detail"
+    packages: [WP18]
+    tests: []
+  - id: R24
+    ask: "Independent claims, families, exact ids and statuses"
+    packages: [WP18, WP08]
+    tests: []
+  - id: R25
+    ask: "Feature-by-reference matrix"
+    packages: [WP18]
+    tests: []
+  - id: R26
+    ask: "One next action per candidate with tradeoffs"
+    packages: [WP19]
+    tests: []
+  - id: R27
+    ask: "Use research by id and version"
+    packages: [WP19, WP10]
+    tests: []
+  - id: R28
+    ask: "Ask and save the selection"
+    packages: [WP19]
+    tests: []
+  - id: R29
+    ask: "Fill disclosure and filing worksheet through a tool"
+    packages: [WP19, WP08]
+    tests: []
+  - id: R30
+    ask: "Field states complete, missing, needs counsel"
+    packages: [WP19]
+    tests: []
+  - id: R31
+    ask: "Versioned counsel packet"
+    packages: [WP19, WP10]
+    tests: []
+  - id: R32
+    ask: "Separate approval before handoff"
+    packages: [WP14, WP19]
+    tests: []
+  - id: R33
+    ask: "No legal opinions"
+    packages: [WP20]
+    tests: []
+  - id: R34
+    ask: "README states, dependencies, checks, approvals"
+    packages: [WP25, WP00]
+    tests: []
+  - id: R35
+    ask: "Tool results drive the next step"
+    packages: [WP12, WP22]
+    tests: []
+  - id: R36
+    ask: "Pause and resume"
+    packages: [WP12, WP02]
+    tests: []
+  - id: R37
+    ask: "Changed inputs mark work stale and recheck"
+    packages: [WP21, WP23]
+    tests: []
+  - id: R38
+    ask: "Partial results when evidence is thin"
+    packages: [WP12, WP20]
+    tests: []
+  - id: R39
+    ask: "Fixture/replay mode and fake-model mode"
+    packages: [WP09, WP22]
+    tests: []
+  - id: R40
+    ask: "Call limits, timeouts, bounded retries"
+    packages: [WP04]
+    tests: []
+  - id: R41
+    ask: "Permissions in code"
+    packages: [WP04]
+    tests: []
+  - id: R42
+    ask: "Users kept separate"
+    packages: [WP01]
+    tests: []
+  - id: R43
+    ask: "Documents are data"
+    packages: [WP05, WP24]
+    tests: []
+  - id: R44
+    ask: "Exact action; reject does nothing; edits re-approved"
+    packages: [WP14, WP11]
+    tests: []
+  - id: R45
+    ask: "No duplicate records or sends"
+    packages: [WP14, WP21, WP08]
+    tests: []
+  - id: R46
+    ask: "No secrets in code or logs"
+    packages: [WP24]
+    tests: []
+  - id: R47
+    ask: "Automated tests for the named cases"
+    packages: [WP24]
+    tests: []
+  - id: R48
+    ask: "Change and recovery demo"
+    packages: [WP21, WP25, WP20]
+    tests: []
+  - id: R49
+    ask: "Every run inspectable"
+    packages: [WP23]
+    tests: []
+  - id: R50
+    ask: "Repo, README, fixtures, demo, limitations"
+    packages: [WP25, WP00]
+    tests: []
+  - id: R51
+    ask: "Parent loop spawns parallel sub-agents (ours)"
+    packages: [WP12, WP15]
+    tests: []
+  - id: R52
+    ask: "Agents, tools, model are plug-ins (ours)"
+    packages: [WP03, WP06]
+    tests: []
+  - id: R53
+    ask: "AG-UI chat with generative cards (ours)"
+    packages: [WP02, WP11]
+    tests: []
+  - id: R54
+    ask: "Recorded real Claude run (ours)"
+    packages: [WP09, WP25]
+    tests: []
+  - id: R55
+    ask: "Routing eval against Opus labels (ours)"
+    packages: [WP13]
+    tests: []
+  - id: R56
+    ask: "Sign-up and login (ours)"
+    packages: [WP01]
+    tests: []
+  - id: R57
+    ask: "Live tracker (ours)"
+    packages: [WP02, WP23]
+    tests: []
+  - id: R58
+    ask: "Code mode by default (ours)"
+    packages: [WP05, WP06]
+    tests: []
+  - id: R59
+    ask: "Skills drive the work (ours)"
+    packages: [WP03]
+    tests: []

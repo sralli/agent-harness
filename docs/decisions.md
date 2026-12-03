@@ -1,0 +1,32 @@
+# Decisions
+
+Why the system is shaped the way it is. The interactive version, with a decision matrix, is the owner's system map. Do not reopen these in code; raise a PR labelled `needs-owner` instead.
+
+| ID | Date | Decision | Chosen | Why |
+|---|---|---|---|---|
+| D1 | 1 Dec | Language | Python 3.12 | Team experience; richest agent tooling |
+| D2 | 1 Dec | Interface | Minimal web chat | Easy to follow in a walkthrough |
+| D3 | 1 Dec | Runtime | LangGraph 1.2 | Production experience with interrupts and Postgres checkpoints; the harness owns plug-ins, permissions, approvals, send-once, versions, staleness |
+| D4 | 1 Dec | Plug-ins | Agents, tools and model switch swappable; the loop stays LangGraph's | Proves pluggability without rebuilding the loop |
+| D5 | 1 Dec | UI protocol | AG-UI | Maintained LangGraph Python adapter with pause and resume |
+| D6 | 2 Dec | Loop shape | Fixed phases with gates, free parent loop inside | Brief wants explicit states and checks |
+| D7 | 2 Dec | Sub-agents | Read-only, up to 4, one level, via LangGraph Send; first to cut | Parallel checks with one writer |
+| D8 | 2 Dec | Code mode | Not at runtime | Replaced by D19 |
+| D9 | 2 Dec | Storage | SQLite | Replaced by D12 |
+| D10 | 2 Dec | Approval design | Server-held, bound to an action fingerprint | Blocks edits and replays without signatures |
+| D11 | 3 Dec | Builder | Claude Code | Brief encourages AI coding tools |
+| D12 | 3 Dec | Storage | Postgres in Docker, no vector database | Parallel writes; data too small for vectors |
+| D13 | 3 Dec | AI gateway | None | Extra server and supply-chain risk for no marks |
+| D14 | 3 Dec | Login | FastAPI Users with open sign-up | Verified identity makes separation testable; offline |
+| D15 | 3 Dec | Offline model | Fake model plus replay | Brief names a fake-model mode twice; replay alone fails on changed inputs |
+| D16 | 3 Dec | Recorded Claude run | Required | Shows a real model drives the same harness |
+| D17 | 3 Dec | Routing | Cheap model plus an eval against Opus labels (about 20 prompts) | Routing quality is measured |
+| D18 | 3 Dec | Generative UI | Vercel AI Elements fed by AG-UI events | One protocol, good components |
+| D19 | 3 Dec | Code mode | Default path: Python SDK in a locked Docker sandbox; sends only as requests | Direction of agent tooling; guarantees kept by the tool door |
+| D20 | 3 Dec | Skills | Agent Skills folders with tested scripts drive the work | Fixed tested code runs; the model writes glue |
+| D21 | 3 Dec | Progress tracking | StepRecord every turn plus a live tracker | Brief: track steps, blockers, versions, next action; inspectable runs |
+| D22 | 3 Dec | Crash mid-step | Reuse the recorded model answer; stable keys on every SDK call | Prevents a rerun writing different code |
+| D23 | 3 Dec | Demo content | mmWave radar, offices US and UK, fictional competitors, SYN- ids; self-calibration and battery-saving sampling | Believable; one candidate changes, one stays untouched |
+| D24 | 3 Dec | Build team | Cloud sessions: 12 builders, 6 spec reviewers, 1 code reviewer, 1 integrator; spine first | Parallel work on a shared contract |
+| D25 | 3 Dec | Merging | Reviewers merge when checks pass; if anything breaks, hold and ask the owner | Fast normally, a person decides when it breaks |
+| D26 | 3 Dec | Code standards | SOLID, typed Python, ports and adapters, import-linter | Mechanically checkable |

@@ -1,0 +1,41 @@
+# AGENTS.md
+
+Rules for every agent (builder, reviewer, integrator) working in this repo. Read this, `docs/brief.md`, `docs/architecture.md` and your package file in `docs/packages/` before writing anything.
+
+## Ground truth
+1. `docs/brief.md` is the client's brief. It beats everything else.
+2. `docs/architecture.md` is the technical contract. Do not change it in a package PR. Propose changes in your PR description; the integrator and owner decide.
+3. `docs/decisions.md` records why things are the way they are. Do not reopen a decision in code.
+
+## Your package
+* Work only inside the folders your package owns (listed in its file). If you must touch anything else, stop and ask in your PR.
+* Shared files (`pyproject.toml`, `docker-compose.yml`, `Makefile`, `docs/architecture.md`, `backend/src/harness/domain/`, `backend/src/harness/ports/`) are changed only by the integrator. Ask for additions in your PR description.
+* Migrations: add exactly one file, `backend/migrations/NNNN_<package>.sql`, using the number in your package file.
+* Register tools, skills and routes in your package's own registration module; never edit another package's.
+
+## Code rules (the code reviewer checks these)
+* SOLID. One class, one job. Depend on ports (Protocols), never on adapters. New behaviour through new classes, not flags on old ones.
+* Typed Python 3.12. `pyright --strict` clean. No `Any` without a comment saying why.
+* Pydantic models for every boundary (tool input and output, API bodies, records).
+* No globals, no hidden singletons. Pass `StepContext`, `Clock` and `IdFactory` explicitly.
+* Missing values use `Unknown` or `Unverified`, never `0`, `""` or `None` as a stand-in.
+* Errors: raise typed exceptions from `harness.domain.errors`; never swallow. Expected tool failures become typed results.
+* No secrets in code, logs, fixtures or recordings. Keys only from environment variables.
+* Skills and agent code import `harness_sdk` and the standard library only.
+
+## Tests
+* Write the acceptance tests in your package file first, then the code.
+* Each brief ask has a test file in `backend/tests/asks/`. If your package covers an ask, make its test real and remove the `xfail`.
+* Tests run offline. A test that opens a network connection fails.
+* Assert on records and tool-call paths, never on model prose.
+
+## Checks
+`make check` runs ruff, pyright, import-linter, pytest (unit, workflow, asks) and the secret scan. It must pass before you ask for review and before anyone merges.
+
+## Progress
+* Update your row in `STATUS.md` when you start, open a PR, get review, or get blocked.
+* PR title: `WPnn: <package name>`. PR body: what you built, acceptance tests passing, asks covered, anything you changed outside your folders and why.
+* After three failed review rounds on the same package, add `needs-owner-look` to the PR and a note in `STATUS.md`. Keep working unless the owner says stop.
+
+## Merging (reviewers)
+See `docs/team/process.md`. Short version: merge only when spec review and code review pass, `make check` passes on a branch rebased on main, and you hold the merge lock. If anything breaks, do not merge and do not revert: label the PR `needs-owner`, write what broke and the options, and wait.

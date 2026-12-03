@@ -1,0 +1,14 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+.pyright/
+node_modules/
+.next/
+.env
+.env.*
+!.env.example
+*.log
+.DS_Store
+coverage-report.md

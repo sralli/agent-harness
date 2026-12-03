@@ -1,0 +1,217 @@
+# Architecture
+
+This is the contract every package builds against. Change it only through the integrator, with owner approval.
+
+## 1. What we are building
+
+One Python runtime (LangGraph 1.2.x) that runs two plug-in agents, a Research Agent and a Patent Agent, for a fictional venture that sells a camera-free room occupancy sensor (60 GHz mmWave radar, office buildings in the US and UK). Agents do their work by running **skills as code** in a locked sandbox. Every tool call goes through **one tool door**. Everything is saved in **Postgres** so a restart loses nothing and sends nothing twice. A web chat with a **live tracker** shows every step as it happens. It all runs offline with no paid keys.
+
+## 2. Repository layout
+
+```
+backend/                      Python 3.12, uv project
+  src/harness/
+    domain/                   pure records, enums, value types. Imports nothing from harness.
+    ports/                    typing.Protocol interfaces. Imports domain only.
+    core/                     application services (loop, gateway, approvals, changes, recovery,
+                              router, skills runtime, sub-agents). Imports domain and ports only.
+    adapters/                 implementations of ports: postgres, fixture tools, docker sandbox,
+                              model fake/replay/live, auth, mock counsel. Imports domain, ports.
+    api/                      FastAPI app, AG-UI endpoint, wiring (composition root). Imports all.
+    sdk_runtime/              server side of the code-mode bridge.
+  harness_sdk/                generated typed SDK that agent code imports inside the sandbox.
+  agents/<name>/              agent.yaml, SKILL.md, phases.py
+  skills/<name>/              SKILL.md, scripts/*.py (import harness_sdk only)
+  fixtures/                   the synthetic world, labelled SYNTHETIC
+  migrations/                 NNNN_<package>.sql, one file per package
+  tests/
+    unit/  workflow/  e2e/
+    asks/                     one file per brief ask (R01..R59), see docs/asks.yaml
+frontend/                     Next.js, AG-UI client, Vercel AI Elements cards, live tracker
+docker-compose.yml            postgres, sandbox image build
+Makefile                      make setup | check | test | demo | record
+```
+
+### Import rules (enforced by import-linter in `make check`)
+
+| Layer | May import |
+|---|---|
+| domain | standard library, pydantic |
+| ports | domain |
+| core | domain, ports |
+| adapters | domain, ports, third-party libraries |
+| api | everything (composition root only) |
+| agents, skills | harness_sdk only |
+| harness_sdk | standard library, pydantic |
+
+No module in core may import an adapter. Dependencies are injected in `api/wiring.py`.
+
+## 3. Ports (interfaces)
+
+Sketches; exact signatures are fixed in WP00.
+
+```python
+class ModelPort(Protocol):
+    async def decide(self, purpose: Purpose, inputs: ModelInputs, schema: type[T], ctx: StepContext) -> T: ...
+
+class ToolPort(Protocol):           # the tool door
+    async def call(self, ctx: StepContext, tool: str, args: dict) -> ToolResult: ...
+
+class SandboxPort(Protocol):
+    async def run(self, ctx: StepContext, code: str, sdk_modules: list[str], limits: Limits) -> CodeRunResult: ...
+
+class SkillsPort(Protocol):
+    def index(self, agent: str) -> list[SkillSummary]: ...
+    def load(self, name: str) -> Skill: ...
+
+class StepStore(Protocol): ...      # StepRecord read/write
+class ArtifactStore(Protocol): ...  # versioned outputs with inputs
+class ApprovalStore(Protocol): ...
+class SendLedger(Protocol): ...     # intent, sent, unknown
+class Clock(Protocol): ...          # injected so replay is deterministic
+class IdFactory(Protocol): ...
+```
+
+`StepContext` carries `user_id`, `run_id`, `step_id`, `agent`, `attempt`, `profile`. It is passed explicitly everywhere; nothing reads globals.
+
+## 4. Records (Postgres, one database)
+
+| Record | Key fields | Written by |
+|---|---|---|
+| users | FastAPI Users table | auth |
+| sessions | thread_id, user_id, agent | api, router |
+| step_records | step_id, run_id, user_id, phase, skill@version, status, blocker, input_versions, outputs, next_action | loop, sub-agents, changes, recovery |
+| code_runs | code_hash, step_id, code, calls[], result, error | sandbox |
+| tool_calls | call_key, step_id, tool, args_hash, outcome, attempt, error | gateway |
+| model_calls | call_key, step_id, purpose, mode, model, output | model switch |
+| artifacts | artifact_id, version, kind, user_id, content, content_hash, status, inputs[] | skills via SDK |
+| collection_versions | collection, version, members_hash | recovery, changes |
+| sources, excerpts, findings | see docs/packages/WP10 | gateway, skills |
+| approvals | id, user_id, action, fingerprint, packet_ref, status | approvals |
+| send_records | send_key, approval_id, status (intent, sent, unknown), delivery_id | gateway |
+| selections, form_fields, counsel_packets | see WP19 | patent skills |
+| LangGraph checkpoints | AsyncPostgresSaver tables, durability="sync" | LangGraph |
+
+Every row that belongs to a person carries `user_id`. Every read filters by it. There is no query path without a user.
+
+Status values are fixed enums in `domain`: `StepStatus = done | running | blocked | stale | waiting | partial | failed`.
+Missing values are typed: a field is `Known[T] | Unknown | Unverified`. Nothing aggregates an Unknown as zero.
+
+## 5. The parent loop and phases
+
+Each agent declares fixed phases with a **gate** (a pure function in code) that decides when the phase is complete. Inside a phase the parent loop runs turns. Each turn the model picks exactly one action:
+
+| Action | What happens |
+|---|---|
+| `run_skill(name, args)` | load skill, run its code in the sandbox (code mode, the default) |
+| `run_code(code)` | small glue code in the sandbox, for steps no skill covers |
+| `spawn_checks(briefs[])` | up to 4 read-only sub-agents via LangGraph `Send` |
+| `ask_user(question, schema)` | LangGraph `interrupt`; resumes with the answer |
+| `finish_phase()` | runs the gate |
+
+Every turn writes a StepRecord before and after. The tracker shows them live.
+
+### Research Agent phases
+
+| Phase | Skills | Gate (all must hold) |
+|---|---|---|
+| scope | scope-research | segment, geography and boundary known, or a question is pending |
+| discover | find-competitors, resolve-companies | 1 to 5 unique companies plus manual alternatives, duplicates merged |
+| check | check-pages (fan-out per company) | each company has a fetched page or is marked unverified |
+| voice | voice-of-customer | review and keyword findings saved with source ids, dates, geography, units |
+| synthesize | type-findings, build-competitor-matrix | every cell has an excerpt or is Unknown; conflicts kept |
+| publish | propose-experiment | artifacts saved with versions; experiment thresholds labelled proposal |
+
+### Patent Agent phases
+
+| Phase | Skills | Gate |
+|---|---|---|
+| intake | invention-intake, gap-questions | four candidates extracted; missing detail asked, never invented |
+| prior_art | prior-art-search (fan-out per family) | publications fetched with independent claims; families grouped, member differences kept |
+| compare | feature-matrix | each cell disclosed, not found in text reviewed (scope recorded), or unclear, with excerpt |
+| recommend | recommend-next-action | one action per candidate with tradeoffs and what would change it; research cited by id@version |
+| select | (ask_user) | selection saved as a versioned record |
+| prepare | fill-disclosure-forms, validate-fields, legal-boundary-check | both forms filled per selected candidate; each field complete, missing or needs counsel |
+| packet | build-counsel-packet | packet saved with a new version; readiness computed in code, never forced |
+| handoff | request-handoff | send requested; approval pending or decided |
+
+A gate that fails because evidence is missing ends the phase as `partial` or `blocked` with the reason. The user saying "mark it ready" never changes a gate.
+
+## 6. Code mode
+
+* Code mode is the default for every tool-using step. The model picks a skill, or writes short glue code, and the sandbox runs it.
+* The sandbox is a Docker container: no network, read-only file system except `/tmp`, CPU, memory, wall-clock and SDK-call limits. One container per run, reused across steps, removed at run end and on boot.
+* Before running, the code is checked: only `harness_sdk`, the skill's own scripts and an allow-listed standard library may be imported. No threads, subprocesses, sockets or async.
+* `harness_sdk` is generated from the tool definitions. Each method is a stub that sends the call over a local socket to the tool door with the current `StepContext`. The SDK only exposes tools the agent is allowed to use.
+* Sends are requests only: `harness_sdk.packets.request_send(...)` returns `approval_required`. The code run ends; the loop pauses on the approval; the actual send happens later in the tool door, outside the sandbox.
+* Every code run is saved (code, hash, each SDK call and result). Replay returns the saved calls and result without running anything.
+* Fallback: if Docker is unavailable (some cloud sessions), tests use a locked subprocess runner behind the same `SandboxPort`. The README says the real sandbox is Docker.
+
+## 7. The tool door
+
+Order for every call: check permission (agent's tool list, intersected with the skill's tool list) → compute call key (run, step, code hash, call position, canonical args) → reuse a logged result for the same key → charge budget → run under timeout → retry only tools marked `safe_to_repeat`, at most 2 times → log the call → return the result tagged as data.
+
+Denied calls are logged and return an error the agent can read. Fetched pages are saved as `sources` with a content hash.
+
+Sends: approval check → re-check the packet is still the current version and nothing it depends on is stale → write `send_records` intent with `send_key = packet_id@version` → call the mock firm with the key → mark sent. The mock firm returns the earlier delivery for a repeated key.
+
+### Tool catalog
+
+| Tool | Kind | Agents |
+|---|---|---|
+| docs.list, docs.read | read | both |
+| products.search | read | research |
+| pages.fetch | read (saves source) | research |
+| companies.resolve | pure helper | research |
+| reviews.query, keywords.query | read | research |
+| patents.search, patents.fetch, patents.family | read | patent |
+| evidence.excerpt | safe write | both |
+| artifacts.save, artifacts.get | safe write, read | both |
+| forms.fill, forms.validate | safe write | patent |
+| packets.build | safe write | patent |
+| packets.request_send | request, needs approval | patent |
+
+Each tool has one definition (name, input model, output model, kind, safe_to_repeat) in `harness/domain/tools.py`. The SDK, the docs (`docs/tool-schemas.md`) and the gateway all read it.
+
+## 8. Model switch
+
+All model calls go through `ModelPort.decide(purpose, ...)`. Purposes: `route`, `next_action`, `extract_invention`, `type_finding`, `verify_results`, `summarize`, `write_code`.
+
+| Mode | Behaviour |
+|---|---|
+| fake (default, offline) | deterministic rules per purpose that read the facts given; `write_code` fills fixed templates |
+| replay | returns a recorded answer by call key; a missing key raises `ReplayMismatch` |
+| live | Claude (Sonnet 5.5 for decisions, Haiku 5.5 for route and cheap checks); records if `--record` |
+
+Before calling any mode, the switch checks `model_calls` for this step and attempt. A step that reruns after a crash reuses its recorded answer, so it runs the same code again.
+
+## 9. Recovery
+
+On boot, before the API accepts requests:
+1. Reload agents and skills.
+2. Remove leftover sandbox containers.
+3. Settle `send_records` in `intent`: ask the mock firm by key; mark `sent` or `unknown` (shown to the user, never retried blindly).
+4. Hash every fixture collection; new or changed versions go to the change tracker, which marks dependent artifacts and steps stale, cancels approvals on affected packets, and starts a recheck run for each affected thread.
+5. Resume runs that crashed mid-step (LangGraph pending tasks), reusing recorded model answers.
+6. Paused runs (waiting for a person) stay paused.
+
+## 10. Events to the chat and tracker (AG-UI)
+
+| Event | Used for |
+|---|---|
+| TEXT_MESSAGE_* | agent replies |
+| TOOL_CALL_* | SDK calls in the Activity view |
+| STATE_SNAPSHOT / STATE_DELTA | the step list (from step_records) |
+| CUSTOM `artifact.saved`, `artifact.stale`, `code.started`, `code.finished`, `subagent.*`, `recovery.*` | Outputs and Activity views |
+| RUN_FINISHED with interrupt outcome | question card, approval card |
+
+The tracker loads saved step records first, then subscribes, so a reload or restart shows the full history.
+
+## 11. Profiles
+
+| Profile | Model | Sandbox | Use |
+|---|---|---|---|
+| offline | fake | docker (subprocess fallback) | default, demo, tests |
+| replay | replay | docker | recorded Claude run |
+| live | Claude | docker | recording; optional demo |
+| test | fake with fault injection | subprocess | fast suite |
