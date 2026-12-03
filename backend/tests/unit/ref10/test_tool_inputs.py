@@ -65,14 +65,20 @@ async def test_input_artifacts_lists_id_kind_version_and_a_compact_summary() -> 
             "kind": "competitor-leads",
             "version": 2,
             "summary": "keys: leads[3], note",
-        }
-    ]  # deduplicated; a ref with no record is left out
+        },
+        {
+            "artifact_id": "gone",
+            "kind": "Unknown",
+            "version": 1,
+            "summary": "Unknown: not found",
+        },
+    ]  # deduplicated; a ref with no record stays, marked Unknown
 
 
 def test_required_inputs_is_the_skills_input_paragraph() -> None:
     text = 'Intro.\n\nInput: `PARAMS = {"selected": []}`,\nset by the loop.\n\n1. Does it.'
     assert required_inputs(text) == 'Input: `PARAMS = {"selected": []}`, set by the loop.'
-    assert required_inputs("No such paragraph.") is None
+    assert required_inputs("No such paragraph.").startswith("Unknown")
 
 
 async def test_the_model_is_given_the_input_refs_and_the_skills_required_inputs() -> None:

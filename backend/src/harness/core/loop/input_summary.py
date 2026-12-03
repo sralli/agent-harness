@@ -14,6 +14,7 @@ from harness.core.loop.deps import ref_of
 from harness.ports import ArtifactStore
 
 SUMMARY_CHARS = 240
+UNKNOWN = "Unknown: the skill states no input"
 
 
 def _shape(content: str) -> str:
@@ -33,12 +34,12 @@ def _shape(content: str) -> str:
     return str(data)[:SUMMARY_CHARS]
 
 
-def required_inputs(instructions: str) -> str | None:
+def required_inputs(instructions: str) -> str:
     """The skill's own statement of what it needs: its paragraph that starts with `Input`."""
     for block in instructions.split("\n\n"):
         if block.lstrip().lower().startswith("input"):
             return " ".join(block.split())
-    return None
+    return UNKNOWN
 
 
 async def input_artifacts(
@@ -49,13 +50,22 @@ async def input_artifacts(
     for text in dict.fromkeys(refs):
         ref = ref_of(text)
         row = await store.get(user_id, ref.id, ref.version)
-        if row is not None:
+        if row is None:  # keep the ref: the model must see the input is missing, not fewer inputs
             out.append(
                 {
-                    "artifact_id": row.artifact_id,
-                    "kind": row.kind,
-                    "version": row.version,
-                    "summary": _shape(row.content),
+                    "artifact_id": ref.id,
+                    "kind": "Unknown",
+                    "version": ref.version,
+                    "summary": "Unknown: not found",
                 }
             )
+            continue
+        out.append(
+            {
+                "artifact_id": row.artifact_id,
+                "kind": row.kind,
+                "version": row.version,
+                "summary": _shape(row.content),
+            }
+        )
     return out

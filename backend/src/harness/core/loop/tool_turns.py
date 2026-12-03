@@ -108,7 +108,9 @@ class ToolTurnRunner:
             "user_answers": (request or {}).get("answers", []),
             "saved_outputs": (request or {}).get("saved_outputs", []),
             "input_artifacts": (request or {}).get("input_artifacts", []),
-            "required_inputs": required_inputs(skill.instructions) if skill else None,
+            "required_inputs": required_inputs(skill.instructions)
+            if skill
+            else "Unknown: no skill",
             "tools": list(view),
         }
         if skill is None:
