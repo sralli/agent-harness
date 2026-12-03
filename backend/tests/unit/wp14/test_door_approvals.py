@@ -26,6 +26,7 @@ from harness.adapters.tools import build_toolbox
 from harness.core.approvals import ApprovalService, SendApprovalRaiser
 from harness.core.gateway import CallBudget, Gateway, backend_handlers
 from harness.core.loop import LoopDeps, ModuleGates, ParentLoop
+from harness.core.loop.turns import TurnRunner
 from harness.core.router import Router
 from harness.core.skills import SkillResolver
 from harness.domain.context import StepContext
@@ -113,6 +114,7 @@ class Rig:
             phase_skills={"patent": {"handoff": ("ask-send",)}},
             approvals=self.service,
         )
+        self.deps, self.registry = deps, registry
         self.loop = ParentLoop(
             deps, registry, Router(Model(), registry), MemoryRunStore(), InMemorySaver(), clock
         )
@@ -124,8 +126,8 @@ async def test_door_raises_a_pending_approval_and_the_loop_pauses_on_it(tmp_path
     assert paused.status == "paused" and paused.approval is not None
     assert paused.options == ["approve", "reject"]
     (row,) = await rig.store.list_pending(ALICE, "t1")
-    assert row.approval_id == paused.approval["approval_id"]
-    assert row.fingerprint == paused.approval["fingerprint"]
+    assert row.approval_id == paused.approval.approval_id
+    assert row.fingerprint == paused.approval.fingerprint
     assert row.packet_version == 1 and row.recipient == "counsel"
     assert row.action["tool"] == "packets.request_send"
     calls = await rig.door._log.list_for_run(ALICE, "run1")  # pyright: ignore[reportPrivateUsage]
@@ -173,10 +175,10 @@ async def test_an_edit_to_the_packet_cancels_the_pending_approval(tmp_path: Path
     paused = await rig.loop.start(ALICE, "t1", "run1", "send it")
     assert paused.approval is not None
     packet = VersionRef.model_validate(
-        dict(zip(("id", "version"), paused.approval["packet"].split("@"), strict=True))
+        dict(zip(("id", "version"), paused.approval.packet.split("@"), strict=True))
     )
     cancelled = await rig.service.cancel_for_stale_packet(ALICE, packet)
-    assert cancelled == [paused.approval["approval_id"]]
+    assert cancelled == [paused.approval.approval_id]
     await rig.loop.resume(ALICE, "run1", "approve")  # too late: the action no longer exists
     rows = list(rig.store._rows.values())  # pyright: ignore[reportPrivateUsage]
     assert [a.status for a in rows] == [ApprovalStatus.CANCELLED]
@@ -192,3 +194,16 @@ async def test_a_missing_packet_is_a_failed_call_not_an_approval(tmp_path: Path)
     )
     res = await rig.door.call(ctx, "packets.request_send", {"packet_id": "nope", "version": 1})
     assert res.outcome is ToolOutcome.FAILED and await rig.store.list_pending(ALICE, None) == []
+
+
+async def test_deciding_twice_with_the_same_verdict_is_not_a_packet_change(tmp_path: Path) -> None:
+    """A resumed node can run its decision again after a crash: same verdict, same outcome."""
+    rig = Rig(tmp_path)
+    paused = await rig.loop.start(ALICE, "t1", "run1", "send it")
+    assert paused.approval is not None
+    runner = TurnRunner(rig.deps, rig.registry.get("patent"))
+    ref = paused.approval.model_dump()
+    assert await runner._decide(ALICE, ref, "approve") is None  # pyright: ignore[reportPrivateUsage]
+    assert await runner._decide(ALICE, ref, "approve") is None  # pyright: ignore[reportPrivateUsage]
+    other = await runner._decide(ALICE, ref, "reject")  # pyright: ignore[reportPrivateUsage]
+    assert other is not None and "could not be decided" in other

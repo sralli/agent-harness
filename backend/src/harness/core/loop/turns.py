@@ -15,7 +15,7 @@ from harness.core.loop.run_closer import RunCloser
 from harness.core.loop.state import MAX_MODEL_TURNS, MAX_RETRIES, LoopState, LoopUpdate, Outcome
 from harness.domain.context import StepContext
 from harness.domain.decisions import NextActionDecision
-from harness.domain.errors import ApprovalMismatch
+from harness.domain.errors import ApprovalMismatch, MissingSetting
 from harness.domain.loop import (
     AgentManifest,
     AskUser,
@@ -27,7 +27,7 @@ from harness.domain.loop import (
 )
 from harness.domain.records import StepRecord
 from harness.domain.results import ModelInputs
-from harness.domain.types import Purpose, StepStatus
+from harness.domain.types import ApprovalStatus, Purpose, StepStatus
 
 _RULES = (
     "Pick exactly one action for this turn. Rules: while a skill listed in `skills` is not in "
@@ -236,15 +236,29 @@ class TurnRunner:
         return update
 
     async def _decide(self, user: UUID, approval: dict[str, str], verdict: str) -> str | None:
-        """Record the person's decision. Returns why the step ended, or None when approved."""
+        """Record the person's decision. Returns why the step ended, or None when approved.
+
+        A resumed node may run this twice (a crash between the decision and the checkpoint), so an
+        approval already decided with this same verdict counts as success."""
         service = self._d.approvals
         if service is None:
-            raise TypeError("an approval is pending but the loop has no ApprovalService")
+            raise MissingSetting("an approval is pending but the loop has no ApprovalService")
         decision = Decision.APPROVE if verdict == "approve" else Decision.REJECT
+        approval_id = approval["approval_id"]
         try:
-            await service.decide(user, approval["approval_id"], approval["fingerprint"], decision)
-        except ApprovalMismatch:  # an edit to the packet cancelled it while the run was paused
-            return f"approval {approval['approval_id']} is no longer pending (packet changed)"
+            await service.decide(user, approval_id, approval["fingerprint"], decision)
+        except ApprovalMismatch:
+            row = await service.get(user, approval_id)
+            wanted = ApprovalStatus.APPROVED if verdict == "approve" else ApprovalStatus.REJECTED
+            if (
+                row is None
+                or row.status is not wanted
+                or row.fingerprint != approval["fingerprint"]
+            ):
+                status = row.status if row else None
+                if status is ApprovalStatus.CANCELLED:  # an edit to the packet cancelled it
+                    return f"approval {approval_id} is no longer pending (packet changed)"
+                return f"approval {approval_id} could not be decided: it is {status or 'missing'}"
         if decision is Decision.REJECT:
             return "send rejected by the person; nothing was sent"
         return None

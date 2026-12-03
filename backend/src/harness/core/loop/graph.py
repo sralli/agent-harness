@@ -15,7 +15,7 @@ from langgraph.graph.state import CompiledStateGraph
 from langgraph.types import Command, interrupt
 
 from harness.core.loop.deps import LoopDeps
-from harness.core.loop.state import LoopResult, LoopState, LoopUpdate, Outcome
+from harness.core.loop.state import LoopResult, LoopState, LoopUpdate, Outcome, PendingApproval
 from harness.core.loop.turns import TurnRunner
 from harness.core.router import Clarify, Router
 from harness.domain.context import StepContext
@@ -34,6 +34,11 @@ def _ask(state: LoopState) -> LoopUpdate:
     assert pending is not None
     answer = interrupt(pending)
     return {"answers": [*state.get("answers", []), str(answer)], "pending": None}
+
+
+def _approval_of(value: dict[str, Any]) -> PendingApproval | None:  # Any: pending question JSON
+    raw = value.get("approval")
+    return PendingApproval.model_validate(raw) if raw else None
 
 
 class ParentLoop:
@@ -153,7 +158,9 @@ class ParentLoop:
                 status="paused",
                 question=str(value["question"]),
                 options=[str(o) for o in value.get("options", [])],
-                approval=value.get("approval"),
+                approval=PendingApproval.model_validate(raw)
+                if (raw := value.get("approval"))
+                else None,
                 agent=out.get("agent"),
                 refs=list(out.get("refs", [])),
             )

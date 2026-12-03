@@ -52,6 +52,14 @@ class LoopState(_Identity, LoopUpdate):
     """The checkpointed state: who and what are always present, the rest fills in."""
 
 
+class PendingApproval(Frozen):
+    """The approval a paused run waits on: what a decision must quote."""
+
+    approval_id: str
+    fingerprint: str
+    packet: str
+
+
 class LoopResult(Frozen):
     """How a start or resume ended. `paused` means a question is waiting for the user."""
 
@@ -59,6 +67,6 @@ class LoopResult(Frozen):
     reason: str = ""
     question: str | None = None
     options: list[str] = []  # noqa: RUF012  # frozen pydantic copies defaults
-    approval: dict[str, str] | None = None  # set when the pause is an approval decision
+    approval: PendingApproval | None = None  # set when the pause is an approval decision
     agent: str | None = None
     refs: list[str] = []  # noqa: RUF012
