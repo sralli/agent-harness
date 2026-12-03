@@ -1,9 +1,9 @@
 # Status
 
-Edited only by the integrator, from PR state. Last checked 2026-12-03 15:47 UTC.
+Edited only by the integrator, from PR state. Last checked 2026-12-03 15:55 UTC.
 
 - **Merged:** wave 1: WP00-WP04, WP06-WP11 (11 of 12). Wave 2: WP13, WP14, WP16, WP17, WP18, WP19 (15:11), WP20 (15:10), WP22, WP23 (9 of 12). INT #14, #15, #16, #22, #23, #25, #28, #31 (15:44), #30 (15:46).
-- **In review:** INT #32 (test loader move).
+- **In review:** INT #32 (test loader move), INT #33 (FastAPI app with auth and history).
 - **Blocked:** WP05 (#8) paused for the owner's sandbox-scope ruling and Docker run (D28). It is now the only thing between the project and the rest of wave 2: WP12 waits on it, WP15 and WP21 wait on WP12.
 
 **Wave 2 ready to start (all dependencies merged, not yet opened):** none. Remaining: WP12, WP15, WP21, all behind WP05. Wave 3 (WP24, WP25) starts when wave 2 is merged.
@@ -30,7 +30,7 @@ Edited only by the integrator, from PR state. Last checked 2026-12-03 15:47 UTC.
 3. ~~`docs/asks.yaml` conflicts halting merges~~: resolved by owner decision D29 (keep both sides of append-only conflicts; verdicts carry over). Merges resumed 12:19.
 5. **`make check` frontend step** fails in fresh cloud sessions only because frontend deps are not installed. Run `cd frontend && npm ci` once; then `make check` passes in full on main.
 4. **WP01 (#10) edits WP00's `backend/tests/unit/test_migration.py`** (drops the "no `users` table" assertion that migration 0101 contradicts). Acceptable as part of WP01; noted for the code reviewer.
-7. **No FastAPI app exists yet.** `docs/architecture.md` puts the FastAPI app in `api/`, but no package file owns assembling it, and nothing calls `FastAPI(...)`. WP01's auth routes and WP02's `/agui` and history routes are built but not served. The `/agui` service needs WP12's root graph. Integrator plan: build `api/app.py` (auth + history routes, `HARNESS_JWT_SECRET`) as an INT PR now, and mount `/agui` once WP12 lands, unless the owner assigns it elsewhere.
+7. **No FastAPI app exists yet.** `docs/architecture.md` puts the FastAPI app in `api/`, but no package file owns assembling it, and nothing calls `FastAPI(...)`. WP01's auth routes and WP02's `/agui` and history routes are built but not served. The `/agui` service needs WP12's root graph. [INT PR #33](https://github.com/sralli/agent-harness/pull/33) adds `api/app.py` (`create_app`, run with `uvicorn --factory harness.api.app:create_app_from_env`): auth + history routes; `HARNESS_JWT_SECRET` and `HARNESS_DATABASE_URL` required (users live in Postgres, so no in-memory mode). `/agui` is mounted once WP12 lands. Awaiting code review.
 6. **Another session is editing `STATUS.md`** (commits `bf57f91` 14:43 and `b139042` 15:06, both by the session that merged INT #22 and #28, with "Last checked" times 20-35 minutes in the future). AGENTS.md makes `STATUS.md` integrator-only; the integrator rebuilds on top of these edits.
 
 ## Shared-file requests (integrator queue)
