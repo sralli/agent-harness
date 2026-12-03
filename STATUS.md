@@ -37,9 +37,9 @@ Edited only by the integrator, from PR state. Last checked 2026-12-03 12:30 UTC.
 |---|---|---|
 | WP09 #5 | `MissingApiKey`, `UnsafeRecording` in `domain/errors.py` | [INT PR #14](https://github.com/sralli/agent-harness/pull/14), awaiting code review |
 | WP01 #10, WP02 #11 | `httpx` as a pinned dev dependency (tests import it); `sqlalchemy` is already pulled in by `fastapi-users[sqlalchemy]` | [INT PR #15](https://github.com/sralli/agent-harness/pull/15), awaiting code review |
+| WP04 #4, WP08 #9 | `ToolBackend` port; real `Gateway` over WP08 fixture tools in `api/wiring.py` (+ `EventingToolPort` for `artifact.saved`) | [INT PR #16](https://github.com/sralli/agent-harness/pull/16), awaiting code review. Open points for the reviewer: 200-call budget placeholder; `artifact.saved` is also emitted when a repeated call key is answered from the log. |
 | WP04 #4 | `SourceStore` port in `ports/` | WP04 merged. Will promote `core/gateway/handlers.SourceSink` together with WP10's `EvidenceStore` (which also stores sources) once WP10 merges, so there is one port, not two. |
 | WP04 #4 | `ToolOutcome.partial` value? | Not made. The enum is fixed in `docs/architecture.md` §58 and WP04's `timeout` + `partial:` error fits it. Owner decides if a distinct value is wanted (would need an architecture PR with `needs-owner`). |
-| WP08 #9 | `ToolBackend` Protocol in `ports/` | after WP04 and WP08 merge |
 | WP10 #7 | Promote `EvidenceStore` to `ports/`; Postgres adapter; `adapters/postgres.py` vs `adapters/postgres/` package clash | after WP10 merges |
 | WP05 #8 | Replace spine `adapters/subprocess_sandbox.py` with re-export; sandbox image build in `docker-compose.yml` | after WP05 merges |
 | WP11 #12 | `frontend/package.json` test script run by `make frontend-check`; `/` redirect to `/chat` | after WP11 merges |
