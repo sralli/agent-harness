@@ -35,6 +35,7 @@ class AgentFile(BaseModel):
     tools: list[str]
     skills: list[str]
     limits: LimitsFile
+    tool_mode_limits: LimitsFile | None = None  # tool mode makes one model call per tool call
 
 
 class YamlAgentRegistry:
@@ -92,4 +93,7 @@ class YamlAgentRegistry:
             tools=raw.tools,
             skills=raw.skills,
             limits=Limits(**raw.limits.model_dump()),
+            tool_limits=Limits(**raw.tool_mode_limits.model_dump())
+            if raw.tool_mode_limits
+            else None,
         )

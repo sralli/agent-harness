@@ -39,6 +39,21 @@ def _strict(node: object) -> object:
     return node
 
 
+def strict_ok(node: object) -> bool:
+    """True when a (closed) schema has no open-ended object: Claude's strict mode rejects a dict
+    field (`additionalProperties` that is not false) and an object with no declared properties."""
+    if isinstance(node, dict):
+        d = cast(dict[object, object], node)
+        if d.get("type") == "object" and (
+            "properties" not in d or d.get("additionalProperties") is not False
+        ):
+            return False
+        return all(strict_ok(v) for v in d.values())
+    if isinstance(node, list):
+        return all(strict_ok(v) for v in cast(list[object], node))
+    return True
+
+
 def tool_definitions(names: Iterable[str]) -> list[ToolDef]:
     """One definition per named catalog tool (description, JSON schema from its input model),
     then `finish_skill`. Raises NotFound for a name the catalog does not have."""
@@ -47,14 +62,15 @@ def tool_definitions(names: Iterable[str]) -> list[ToolDef]:
         spec = CATALOG.get(name)
         if spec is None:
             raise NotFound(f"tool {name!r} is not in the catalog")
-        defs.append(
-            {
-                "name": wire_name(name),
-                "description": spec.description,
-                "strict": True,
-                "input_schema": _strict(spec.input_model.model_json_schema()),
-            }
-        )
+        schema = _strict(spec.input_model.model_json_schema())
+        definition: ToolDef = {
+            "name": wire_name(name),
+            "description": spec.description,
+            "input_schema": schema,
+        }
+        if strict_ok(schema):  # a tool with a free-form dict field is sent without strict
+            definition["strict"] = True
+        defs.append(definition)
     defs.append(
         {
             "name": FINISH,

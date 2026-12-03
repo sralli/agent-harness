@@ -84,3 +84,8 @@ class AgentManifest(Frozen):
     tools: list[str]  # tool names from the catalog
     skills: list[str]  # skill names
     limits: Limits
+    tool_limits: Limits | None = None  # tool mode only: one model call per tool call, so higher
+
+    def limits_for(self, tools_mode: bool) -> Limits:
+        """The step budget for the run's mode. Code mode always uses `limits`."""
+        return self.tool_limits if tools_mode and self.tool_limits else self.limits

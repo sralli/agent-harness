@@ -53,6 +53,7 @@ class ToolTurnRunner:
         allowed_tools: tuple[str, ...],
         skill: Skill | None = None,
         params: dict[str, Any] | None = None,  # Any: JSON handed to the skill as PARAMS
+        request: dict[str, Any] | None = None,  # Any: JSON; the user's request and what is saved
     ) -> CodeRunResult:
         """Never raises for what the model asks: a limit or a failure is a result."""
         code_hash = stable_hash(["tools", skill.ref if skill else code])
@@ -60,7 +61,7 @@ class ToolTurnRunner:
         try:
             async with asyncio.timeout(limits.wall_seconds):
                 return await self._turns(
-                    ctx, code, code_hash, limits, allowed_tools, skill, params, calls
+                    ctx, code, code_hash, limits, allowed_tools, skill, params, request, calls
                 )
         except TimeoutError:
             return self._ended(code_hash, calls, CodeRunStatus.LIMIT_EXCEEDED, "wall-clock limit")
@@ -86,6 +87,7 @@ class ToolTurnRunner:
         allowed_tools: tuple[str, ...],
         skill: Skill | None,
         params: dict[str, Any] | None,  # Any: JSON
+        request: dict[str, Any] | None,  # Any: JSON
         calls: list[SdkCall],
     ) -> CodeRunResult:
         view = (
@@ -96,6 +98,11 @@ class ToolTurnRunner:
         facts: dict[str, Any] = {  # Any: JSON facts
             "skill": skill.name if skill else None,
             "params": params,
+            # what code mode's skill gets from the user and earlier steps; without it the model
+            # has no product or idea to work on
+            "user_request": (request or {}).get("request"),
+            "user_answers": (request or {}).get("answers", []),
+            "saved_outputs": (request or {}).get("saved_outputs", []),
             "tools": list(view),
         }
         if skill is None:

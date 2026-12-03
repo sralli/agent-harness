@@ -14,7 +14,7 @@ from harness.domain.errors import HarnessError
 from harness.domain.loop import AgentManifest
 from harness.domain.records import CodeRunRecord, StepRecord
 from harness.domain.results import CodeRunResult, Limits, Skill
-from harness.domain.types import CodeRunStatus, EventKind, StepStatus, ToolOutcome
+from harness.domain.types import CodeRunStatus, EventKind, ExecutionMode, StepStatus, ToolOutcome
 from harness.ports import SandboxPort
 
 
@@ -72,6 +72,7 @@ class ScriptRunner(Protocol):
         allowed_tools: tuple[str, ...],
         skill: Skill | None = None,
         params: dict[str, Any] | None = None,  # Any: JSON
+        request: dict[str, Any] | None = None,  # Any: JSON; tool mode only (see CodeStep)
     ) -> CodeRunResult: ...
 
 
@@ -90,6 +91,7 @@ class SandboxRunner:
         allowed_tools: tuple[str, ...],
         skill: Skill | None = None,  # noqa: ARG002
         params: dict[str, Any] | None = None,  # noqa: ARG002  # Any: JSON
+        request: dict[str, Any] | None = None,  # noqa: ARG002  # Any: JSON; tool mode only
     ) -> CodeRunResult:
         return await self._sandbox.run(ctx, code, modules, limits, allowed_tools)
 
@@ -112,11 +114,16 @@ class CodeStep:
         params: dict[str, Any] | None = None,  # Any: JSON handed to the script as PARAMS
     ) -> tuple[StepRecord, LoopUpdate]:
         """Run one skill (by name) or one piece of glue code. Never raises for a bad run."""
+        tools_mode = self._d.mode is ExecutionMode.TOOLS
+        base_limits = self._m.limits_for(tools_mode)
         limits = Limits(
-            cpu_seconds=self._m.limits.cpu_seconds,
-            memory_mb=self._m.limits.memory_mb,
-            wall_seconds=min(self._m.limits.wall_seconds, STEP_SECONDS),
-            max_sdk_calls=self._m.limits.max_sdk_calls - state.get("tool_calls", 0),
+            cpu_seconds=base_limits.cpu_seconds,
+            memory_mb=base_limits.memory_mb,
+            # the 30 s step cap is for sandbox code; tool turns carry their own wall budget
+            wall_seconds=base_limits.wall_seconds
+            if tools_mode and self._m.tool_limits
+            else min(base_limits.wall_seconds, STEP_SECONDS),
+            max_sdk_calls=base_limits.max_sdk_calls - state.get("tool_calls", 0),
         )
         skill: Skill | None = None
         try:
@@ -137,7 +144,16 @@ class CodeStep:
         if params is not None:  # data, not code: one JSON string literal, escaped by repr
             code = f"import json as _json\nPARAMS = _json.loads({json.dumps(params)!r})\n{code}"
         await emit(self._d, ctx, EventKind.CODE_STARTED, {"skill": ref})
-        out = await self._runner.run(ctx, code, modules, limits, tools, skill, params)
+        request = (
+            {
+                "request": state["message"],
+                "answers": state.get("qa", []),
+                "saved_outputs": state.get("refs", []),
+            }
+            if tools_mode
+            else None
+        )
+        out = await self._runner.run(ctx, code, modules, limits, tools, skill, params, request)
         await self._d.code_runs.save(
             CodeRunRecord(
                 code_hash=out.code_hash,

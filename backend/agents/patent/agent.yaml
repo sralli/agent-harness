@@ -45,3 +45,10 @@ limits:
   memory_mb: 512
   wall_seconds: 30
   max_sdk_calls: 60
+# Tool mode (HARNESS_EXECUTION_MODE=tools) makes one live model call per tool call, so a step
+# needs far more wall-clock time and calls than a sandbox run. Code mode ignores this block.
+tool_mode_limits:
+  cpu_seconds: 20
+  memory_mb: 512
+  wall_seconds: 300
+  max_sdk_calls: 180
