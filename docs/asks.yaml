@@ -77,6 +77,8 @@ asks:
     tests:
       - test: backend/tests/unit/test_wp03_runtime.py::test_scaffolded_third_agent_loads_and_runs_without_harness_changes
         partial: true  # manifest loading only; the real agents come in WP17 and WP19
+      - test: backend/tests/unit/wp17/test_research_skills_b.py::test_research_agent_loads_with_phases_skills_and_tools
+        partial: true  # research agent only; the patent agent comes in WP19
   - id: R13
     ask: "All fictional inputs included"
     packages: [WP07]
@@ -114,22 +116,29 @@ asks:
         partial: true  # reviews carry ids, dates and regions; saving findings is WP10
       - test: backend/tests/unit/test_evidence.py::test_excerpt_text_matches_source_byte_for_byte
         partial: true  # WP10 store side only
+      - test: backend/tests/unit/wp17/test_research_skills_b.py::test_reviews_keep_ids_dates_regions_and_text_as_written
+      - test: backend/tests/unit/wp17/test_research_skills_b.py::test_missing_keyword_volume_stays_unknown
   - id: R19
     ask: "Facts, vendor claims, inferences, unknowns; conflicts visible"
     packages: [WP17, WP10]
     tests:
       - test: backend/tests/unit/test_evidence.py::test_findings_need_excerpts_and_conflicts_show_both_ways
         partial: true  # WP10 store side only
+      - test: backend/tests/unit/wp17/test_research_skills_b.py::test_findings_are_typed_and_every_fact_has_a_saved_excerpt
+      - test: backend/tests/unit/wp17/test_research_skills_b.py::test_conflicting_price_shows_both_values_with_sources
   - id: R20
     ask: "Competitor table and linked source list"
     packages: [WP17, WP10]
     tests:
       - test: backend/tests/unit/test_evidence.py::test_excerpt_text_matches_source_byte_for_byte
         partial: true  # WP10 store side only
+      - test: backend/tests/unit/wp17/test_research_skills_b.py::test_every_matrix_cell_has_an_excerpt_or_says_unknown
+      - test: backend/tests/unit/wp17/test_research_skills_b.py::test_research_run_matches_the_golden_output
   - id: R21
     ask: "One experiment with proposal thresholds"
     packages: [WP17]
-    tests: []
+    tests:
+      - test: backend/tests/unit/wp17/test_research_skills_b.py::test_experiment_is_one_proposal_with_labelled_thresholds
   - id: R22
     ask: "Extract each invention"
     packages: [WP18]
