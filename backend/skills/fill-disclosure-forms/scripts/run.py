@@ -20,21 +20,24 @@ def unknown_names(line: str) -> list[str]:
     return [re.sub(r"^the\s+", "", p.strip()) for p in re.split(r"\s+and\s+(?=the\b)", head)]
 
 
-params: Rec = globals().get("PARAMS", {})  # set by the loop from the user's answer
+params: Rec = globals().get("PARAMS") or {}  # set by the loop from the user's answer
 selected = sorted({str(s) for s in params.get("selected", [])})
-if not selected:
+if "selected" not in params:
+    finish(json.dumps({"status": "blocked", "reason": "missing input: PARAMS['selected']"}))
+elif not selected:
     finish(json.dumps({"selected": [], "note": "no selection: nothing filled"}))
 else:
     sel = artifacts.save(kind="selection", content=json.dumps({"candidates": selected}))
     people = json.loads(docs.read(id="people/contributors")["text"])["contributors"]
     history = json.loads(docs.read(id="history/disclosures")["text"])["disclosures"]
     pub_ids: list[str] = []
+    unread: list[str] = []
     for item in patents.search(query="")["items"]:
         try:
             patents.fetch(id=item["id"])
             pub_ids.append(item["id"])
         except ToolError:
-            continue  # not read, so not cited
+            unread.append(item["id"])  # not read, so not cited
     market = field(docs.read(id="venture/overview")["text"], "Market")
     market = (market or "").split(". Buyer")[0].rstrip(".")
     notes = {
@@ -70,18 +73,21 @@ else:
         disclosure_fields: dict[str, str] = {
             "title": title,
             "source_references": ", ".join([note_id, *pub_ids]),
-            "figure_list": "Unknown: the note lists no figures",
+            "figure_list": "No figures are listed in the engineering note",
             "prior_art_matrix": "see the feature-matrix and prior-art-families artifacts",
             "unresolved_questions": "; ".join(questions) if questions else "none recorded",
             "coverage_questions_for_counsel": (
                 "Which aspects of " + title + " are worth protecting, given the cited references?"
             ),
-            "contributors": "; ".join(who) if who else "Unknown: no contributors listed",
             "public_disclosure_history": "; ".join(
                 d["disclosure_id"] + " " + d["date"] + " " + d["kind"] for d in disclosures
             )
             or "none recorded",
         }
+        if who:
+            disclosure_fields["contributors"] = "; ".join(who)
+        else:
+            questions.append("Unknown: no contributors listed")
         if problem:
             disclosure_fields["problem"] = problem
         if alt:
@@ -89,16 +95,24 @@ else:
         if mech and not missing:
             disclosure_fields["technical_explanation"] = mech
         worksheet_fields: dict[str, str] = {
-            "applicant_entity": ", ".join(affiliations) or "Unknown",
-            "inventors": ", ".join(names) or "Unknown",
-            "ownership_notes": "Unknown: agreements not in the records; counsel to confirm",
-            "jurisdictions_to_consider": (
-                "the venture's stated market: " + market + " (counsel to confirm; not a choice)"
-                if market
-                else "Unknown: the venture overview states no market"
+            "ownership_notes": (
+                "contributors' affiliations: "
+                + (", ".join(who) or "none recorded")
+                + "; no assignment agreements are in the records"
             ),
+            "jurisdictions_to_consider": "the venture's stated market: "
+            + market
+            + " (counsel to confirm; not a choice)",
             "earliest_public_disclosure": public[0] if public else "none recorded",
         }
+        if affiliations:
+            worksheet_fields["applicant_entity"] = ", ".join(affiliations)
+        if names:
+            worksheet_fields["inventors"] = ", ".join(names)
+        if not market:
+            del worksheet_fields["jurisdictions_to_consider"]
+            questions.append("Unknown: the venture overview states no market")
+        disclosure_fields["unresolved_questions"] = "; ".join(questions) or "none recorded"
         a = forms.fill(form="disclosure_form:" + inv, fields=disclosure_fields)
         b = forms.fill(form="filing_worksheet:" + inv, fields=worksheet_fields)
         filled.append({"candidate": inv, "form_ids": [a["form_id"], b["form_id"]]})
@@ -108,6 +122,7 @@ else:
                 "selection": sel["artifact_id"] + "@" + str(sel["version"]),
                 "selected": selected,
                 "forms": filled,
+                "unread_publications": unread,
             },
             sort_keys=True,
         )

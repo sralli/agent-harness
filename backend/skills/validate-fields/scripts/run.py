@@ -16,27 +16,31 @@ def readiness(statuses: list[str]) -> str:
     return "ready"
 
 
-params: Rec = globals().get("PARAMS", {})
-form_ids: dict[str, list[str]] = params.get("forms", {})
-result: dict[str, Rec] = {}
-for inv in sorted(form_ids):
-    fields: dict[str, str] = {}
-    for form_id in form_ids[inv]:
-        fields.update(forms.validate(id=form_id)["status"])
-    result[inv] = {
-        "fields": fields,
-        "blockers": sorted(n for n, s in fields.items() if s == "missing"),
-        "needs_counsel": sorted(n for n, s in fields.items() if s == "needs_counsel"),
-        "readiness": readiness(list(fields.values())),
-    }
-ref = artifacts.save(kind="field-validation", content=json.dumps(result, sort_keys=True))
-finish(
-    json.dumps(
-        {
-            "artifact_id": ref["artifact_id"],
-            "version": ref["version"],
-            "readiness": {k: v["readiness"] for k, v in result.items()},
-        },
-        sort_keys=True,
+params: Rec = globals().get("PARAMS") or {}
+if "forms" not in params:
+    finish(json.dumps({"status": "blocked", "reason": "missing input: PARAMS['forms']"}))
+else:
+    form_ids: dict[str, list[str]] = params["forms"]
+    result: dict[str, Rec] = {}
+    for inv in sorted(form_ids):
+        fields: dict[str, str] = {}
+        for form_id in form_ids[inv]:
+            for name, status in forms.validate(id=form_id)["status"].items():
+                fields[name if name not in fields else form_id + "/" + name] = status
+        result[inv] = {
+            "fields": fields,
+            "blockers": sorted(n for n, s in fields.items() if s == "missing"),
+            "needs_counsel": sorted(n for n, s in fields.items() if s == "needs_counsel"),
+            "readiness": readiness(list(fields.values())),
+        }
+    ref = artifacts.save(kind="field-validation", content=json.dumps(result, sort_keys=True))
+    finish(
+        json.dumps(
+            {
+                "artifact_id": ref["artifact_id"],
+                "version": ref["version"],
+                "readiness": {k: v["readiness"] for k, v in result.items()},
+            },
+            sort_keys=True,
+        )
     )
-)

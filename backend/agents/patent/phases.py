@@ -64,8 +64,12 @@ def packet_gate(gate_input: GateInput) -> GateResult:
 
 
 def handoff_gate(gate_input: GateInput) -> GateResult:
-    """A send was requested: its approval is pending or decided."""
-    done = [s for s in gate_input.steps if s.status in ("waiting", "done")]
-    if done:
+    """A send was requested: its approval is pending (a waiting step) or the request was saved."""
+    if any(s.status == "waiting" for s in gate_input.steps):
         return GateResult(status=GateStatus.PASSED)
-    return GateResult(status=GateStatus.BLOCKED, reason="no send has been requested")
+    if any(a.kind == "handoff-request" and a.current for a in gate_input.artifacts):
+        return GateResult(status=GateStatus.PASSED)
+    return GateResult(
+        status=GateStatus.BLOCKED,
+        reason="no send was requested: every packet is a draft or none was given",
+    )

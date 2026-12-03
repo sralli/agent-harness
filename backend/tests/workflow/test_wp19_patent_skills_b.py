@@ -4,11 +4,12 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import shutil
 from pathlib import Path
 from typing import Any
 
 import pytest
-from harness_sdk.gates import ArtifactView, GateInput, GateStatus
+from harness_sdk.gates import ArtifactView, GateInput, GateStatus, StepView
 from tests.support import make_ctx
 
 from harness.adapters.memory import MemoryArtifactStore, SystemClock
@@ -63,9 +64,10 @@ def door() -> DoorStub:
     return DoorStub(box)
 
 
-async def run(door: DoorStub, name: str, params: Json | None = None) -> Json:
+async def run(door: DoorStub, name: str, params: Json | None = None, bare: bool = False) -> Json:
     scripts = SKILLS / name / "scripts"
-    code = "PARAMS = " + repr(params or {}) + "\n" + (scripts / "run.py").read_text()
+    prefix = "" if bare else "PARAMS = " + repr(params or {}) + "\n"
+    code = prefix + (scripts / "run.py").read_text()
     out = await SubprocessSandbox(door).run(CTX, code, SDK, LIMITS, TOOLS, scripts)  # type: ignore[arg-type]
     assert out.status is CodeRunStatus.OK, out.error
     assert out.result is not None
@@ -141,7 +143,7 @@ async def test_selection_is_saved_as_a_versioned_record_before_the_forms(door: D
 
 
 async def test_no_selection_fills_nothing(door: DoorStub) -> None:
-    out = await run(door, "fill-disclosure-forms", {})
+    out = await run(door, "fill-disclosure-forms", {"selected": []})
     assert out["selected"] == [] and "forms" not in out
 
 
@@ -234,3 +236,59 @@ async def test_jurisdictions_come_from_the_venture_overview(door: DoorStub) -> N
     sheet = await saved(door, filled["forms"][0]["form_ids"][1])
     value = sheet["fields"]["jurisdictions_to_consider"]
     assert "office buildings in the US and the UK" in value and "counsel to confirm" in value
+
+
+@pytest.mark.parametrize(
+    "name", ["fill-disclosure-forms", "validate-fields", "build-counsel-packet", "request-handoff"]
+)
+async def test_missing_input_blocks_visibly(door: DoorStub, name: str) -> None:
+    out = await run(door, name, bare=True)
+    assert out["status"] == "blocked" and "PARAMS" in out["reason"]
+    assert not door.requests
+
+
+async def test_unknown_contributors_leave_the_field_missing_and_the_packet_a_draft(
+    tmp_path: Path,
+) -> None:
+    world = tmp_path / "fixtures"
+    shutil.copytree(BACKEND / "fixtures", world)
+    note = next((world / "notes").glob("INV-1-*.md"))
+    note.write_text(
+        "\n".join(
+            line for line in note.read_text().splitlines() if not line.startswith("Contributors:")
+        )
+    )
+    box = build_toolbox(world, MemoryArtifactStore(), SystemClock(), FaultSwitches())
+    door = DoorStub(box)
+    _, checked, packets = await prepare(door, ["INV-1"])
+    got = await saved(door, checked["artifact_id"])
+    assert got["INV-1"]["fields"]["contributors"] == "missing"
+    assert got["INV-1"]["fields"]["inventors"] == "missing"
+    assert got["INV-1"]["readiness"] == "draft"
+    assert packets["packets"][0]["readiness"] == "draft"
+
+
+def test_handoff_gate_needs_a_request_not_just_a_finished_step() -> None:
+    mod = _gates()
+    done = StepView(phase="handoff", status="done")
+    only_done = GateInput(phase="handoff", steps=[done], artifacts=[])
+    assert mod.handoff_gate(only_done).status is GateStatus.BLOCKED
+    waiting = GateInput(
+        phase="handoff", steps=[StepView(phase="handoff", status="waiting")], artifacts=[]
+    )
+    assert mod.handoff_gate(waiting).status is GateStatus.PASSED
+    saved_request = ArtifactView(artifact_id="h", version=1, kind="handoff-request", current=True)
+    assert (
+        mod.handoff_gate(GateInput(phase="handoff", steps=[done], artifacts=[saved_request])).status
+        is GateStatus.PASSED
+    )
+
+
+async def test_handoff_request_is_saved_only_when_something_was_requested(door: DoorStub) -> None:
+    _, _, packets = await prepare(door, ["INV-4"])
+    items = [
+        {"candidate": p["candidate"], "packet_id": p["packet_id"], "version": p["version"]}
+        for p in packets["packets"]
+    ]
+    out = await run(door, "request-handoff", {"packets": items})
+    assert out["handoff"][0]["status"] == "blocked" and not door.requests
