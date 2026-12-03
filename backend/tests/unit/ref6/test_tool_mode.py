@@ -140,8 +140,11 @@ class _Chat:
         self.reply = reply
         self.bound: list[dict[str, Any]] = []
 
-    def bind_tools(self, tools: list[dict[str, Any]]) -> _Chat:
+    def bind_tools(
+        self, tools: list[dict[str, Any]], *, tool_choice: str, parallel_tool_calls: bool
+    ) -> _Chat:
         self.bound = tools
+        self.choice = (tool_choice, parallel_tool_calls)
         return self
 
     async def ainvoke(self, messages: list[tuple[str, str]]) -> _Reply:
@@ -164,8 +167,17 @@ async def test_claude_tool_use_becomes_a_call_and_finish_ends_the_step() -> None
     assert [d["name"] for d in chat.bound] == ["artifacts__save", "finish_skill"]
     done, _ = await _claude(_Reply([{"name": "finish_skill", "args": {"result": "r"}}]))
     assert done.action.kind == "finish" and done.action.result == "r"  # type: ignore[union-attr]
-    text, _ = await _claude(_Reply([], "all done"))
-    assert text.action.kind == "finish" and text.action.result == "all done"  # type: ignore[union-attr]
+    assert chat.choice == ("any", False)  # a tool call every turn, one at a time
+
+
+async def test_a_reply_without_a_proper_tool_call_fails_the_step() -> None:
+    text, _ = await _claude(_Reply([], "I would rather not"))
+    assert text.action.kind == "finish" and "without a tool call" in (text.action.error or "")  # type: ignore[union-attr]
+    two = [{"name": "artifacts__save", "args": {}}, {"name": "artifacts__save", "args": {}}]
+    many, _ = await _claude(_Reply(two))
+    assert many.action.kind == "finish" and "2 tool calls" in (many.action.error or "")  # type: ignore[union-attr]
+    bare, _ = await _claude(_Reply([{"name": "finish_skill", "args": {}}]))
+    assert bare.action.kind == "finish" and "without a result" in (bare.action.error or "")  # type: ignore[union-attr]
 
 
 async def test_the_mode_is_recorded_on_the_run_and_every_step(

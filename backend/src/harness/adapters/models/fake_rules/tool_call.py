@@ -36,7 +36,10 @@ class _NeedCall(
 
 @contextmanager
 def _bridge(history: list[Json], seen: list[str]) -> Generator[None]:
-    """Stand in for the SDK bridge: replay `history`, then stop the script at the next call."""
+    """Stand in for the SDK bridge: replay `history`, then stop the script at the next call.
+
+    This swaps module-level names of `harness_sdk` for the length of one synchronous `exec`, so it
+    is safe under asyncio (nothing awaits inside) but must never run in two threads at once."""
     turn = 0
 
     def exchange(tool: str, args: Json) -> Json:

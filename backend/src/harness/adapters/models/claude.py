@@ -45,7 +45,13 @@ class ChatClient(Protocol):
 class ToolChatClient(ChatClient, Protocol):
     """A chat client that can take tool definitions (ChatAnthropic can)."""
 
-    def bind_tools(self, tools: list[dict[str, Any]]) -> _Tooled: ...  # Any: tool definitions
+    def bind_tools(
+        self,
+        tools: list[dict[str, Any]],  # Any: tool definitions
+        *,
+        tool_choice: str,
+        parallel_tool_calls: bool,
+    ) -> _Tooled: ...
 
 
 ClientFactory = Callable[[str], ChatClient]
@@ -108,6 +114,8 @@ class ClaudeModel:
         ]
         defs = tool_definitions(inputs.facts.get("tools", []))
         client = cast(ToolChatClient, self._factory(SONNET))
-        reply = await client.bind_tools(defs).ainvoke(messages)
+        # a tool call every turn (a catalog tool or finish_skill), one at a time
+        tooled = client.bind_tools(defs, tool_choice="any", parallel_tool_calls=False)
+        reply = await tooled.ainvoke(messages)
         text = reply.content if isinstance(reply.content, str) else ""
         return schema.model_validate(decision_from_reply(list(reply.tool_calls), text))

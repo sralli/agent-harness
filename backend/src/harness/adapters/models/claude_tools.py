@@ -48,6 +48,7 @@ def tool_definitions(names: Iterable[str]) -> list[ToolDef]:
             "input_schema": {
                 "type": "object",
                 "properties": {"result": {"type": "string"}, "error": {"type": "string"}},
+                "required": ["result"],
                 "additionalProperties": False,
             },
         }
@@ -55,13 +56,24 @@ def tool_definitions(names: Iterable[str]) -> list[ToolDef]:
     return defs
 
 
+def _failed(why: str) -> dict[str, Any]:  # Any: JSON
+    return {"action": {"kind": "finish", "error": why}}
+
+
 def decision_from_reply(calls: list[dict[str, Any]], text: str) -> dict[str, Any]:  # Any: JSON
-    """The first tool use is the answer. No tool use ends the step with the text as its result."""
+    """Exactly one tool use is the answer. Anything else fails the step, never passes it:
+    text with no tool use (a refusal, a question, a plan), several tool uses, or `finish_skill`
+    without a result."""
     if not calls:
-        return {"action": {"kind": "finish", "result": text}}
+        snippet = text.strip()[:200]
+        return _failed(f"model ended the turn without a tool call: {snippet!r}")
+    if len(calls) > 1:
+        return _failed(f"model made {len(calls)} tool calls in one turn; one is allowed")
     name, args = str(calls[0]["name"]), dict(calls[0].get("args") or {})
     if name == FINISH:
         error = args.get("error")
+        if not error and "result" not in args:
+            return _failed("finish_skill was called without a result")
         return {"action": {"kind": "finish", "result": str(args.get("result", "")), "error": error}}
     return {"action": {"kind": "call_tool", "tool": catalog_name(name), "args": args}}
 
