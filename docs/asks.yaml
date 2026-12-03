@@ -55,6 +55,8 @@ asks:
         partial: true  # sandbox limits only
       - test: backend/tests/unit/test_gateway.py::test_safe_tool_timeout_retries_twice_then_partial
         partial: true  # tool timeouts and budget; sandbox and loop limits come later
+      - test: backend/tests/unit/test_wp12_loop.py::test_a_failing_skill_is_retried_twice_then_the_run_is_partial
+        partial: true  # WP12 loop limits and retries
   - id: R9
     ask: "Record what happened"
     packages: [WP04, WP23]
@@ -232,12 +234,16 @@ asks:
     tests:
       - test: backend/tests/unit/test_fake_rules.py::test_one_item_does_not_spawn_and_skills_run_in_order
         partial: true  # fake next_action rule reads facts; the loop that feeds it is WP12
+      - test: backend/tests/unit/test_wp12_loop.py::test_every_turn_writes_a_step_record_with_the_contract_fields
+        partial: true  # WP12 loop side; WP22 fake rules cover the decision
   - id: R36
     ask: "Pause and resume"
     packages: [WP12, WP02]
     tests:
       - test: backend/tests/unit/test_agui.py::test_reply_to_paused_question_resumes_same_run
         partial: true  # endpoint resume only; graph pause is WP12
+      - test: backend/tests/unit/test_wp12_loop.py::test_ask_user_pauses_and_resume_continues_the_same_run
+        partial: true  # WP12 graph pause; endpoint is WP02
   - id: R37
     ask: "Changed inputs mark work stale and recheck"
     packages: [WP21, WP23]
@@ -250,6 +256,10 @@ asks:
     tests:
       - test: backend/tests/unit/test_wp20_skills.py::test_partial_result_report_says_what_is_missing_and_why
         partial: true  # WP20 skill only; the loop and gates are WP12
+      - test: backend/tests/unit/test_wp12_loop.py::test_user_saying_mark_it_ready_never_passes_a_failing_gate
+        partial: true  # WP12 gates; WP20 report skill
+      - test: backend/tests/unit/test_wp12_loop.py::test_tool_call_limit_ends_the_run_partial_with_outputs_saved
+        partial: true  # WP12 limits end partial
   - id: R39
     ask: "Fixture/replay mode and fake-model mode"
     packages: [WP09, WP22]
@@ -334,6 +344,8 @@ asks:
         partial: true  # tools plug-in: the SDK is generated from the catalog and viewed per agent; agents and model come with WP03/WP09
       - test: backend/tests/unit/test_wp03_runtime.py::test_scaffolded_third_agent_loads_and_runs_without_harness_changes
         partial: true  # agents plug in; tools (WP06) and model (WP09) later
+      - test: backend/tests/unit/test_wp12_loop.py::test_every_turn_writes_a_step_record_with_the_contract_fields
+        partial: true  # WP12 parent loop only; fan-out is WP15
   - id: R53
     ask: "AG-UI chat with generative cards (ours)"
     packages: [WP02, WP11]

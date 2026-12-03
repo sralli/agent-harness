@@ -1,0 +1,119 @@
+"""Run a skill or glue code in the sandbox, save the code run, and turn the result into a step."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from pydantic import BaseModel
+
+from harness.core.loop.deps import LoopDeps, emit, ref_of
+from harness.core.loop.state import STEP_SECONDS, LoopState, LoopUpdate
+from harness.domain.context import StepContext
+from harness.domain.errors import HarnessError
+from harness.domain.loop import AgentManifest
+from harness.domain.records import CodeRunRecord, StepRecord
+from harness.domain.results import CodeRunResult, Limits
+from harness.domain.types import CodeRunStatus, EventKind, StepStatus
+
+
+def _refs(result: CodeRunResult) -> list[str]:
+    out: list[str] = []
+    for call in result.calls:
+        data = call.result.data
+        if "artifact_id" in data and "version" in data:
+            out.append(f"{data['artifact_id']}@{int(data['version'])}")
+    return out
+
+
+class _Ask(BaseModel):
+    question: str
+    options: list[str] = []  # noqa: RUF012
+
+
+def _question(result: str | None) -> dict[str, Any] | None:  # Any: JSON question
+    """A skill that needs the user answers `{"question": ..., "options": [...]}`."""
+    if not result:
+        return None
+    try:
+        ask = _Ask.model_validate_json(result)
+    except ValueError:
+        return None
+    return {"question": ask.question, "options": ask.options}
+
+
+class CodeStep:
+    def __init__(self, deps: LoopDeps, manifest: AgentManifest) -> None:
+        self._d = deps
+        self._m = manifest
+
+    async def run(
+        self,
+        state: LoopState,
+        ctx: StepContext,
+        base: StepRecord,
+        skill_name: str | None,
+        glue: tuple[str, list[str]] | None,
+    ) -> tuple[StepRecord, LoopUpdate]:
+        """Run one skill (by name) or one piece of glue code. Never raises for a bad run."""
+        limits = Limits(
+            cpu_seconds=self._m.limits.cpu_seconds,
+            memory_mb=self._m.limits.memory_mb,
+            wall_seconds=min(self._m.limits.wall_seconds, STEP_SECONDS),
+            max_sdk_calls=self._m.limits.max_sdk_calls - state.get("tool_calls", 0),
+        )
+        try:
+            if skill_name is not None:
+                resolved = self._d.resolver.resolve(self._m.name, skill_name)
+                code, modules = resolved.skill.script, ["harness_sdk"]
+                tools, ref = resolved.allowed_tools, resolved.ref
+            else:
+                assert glue is not None
+                code, modules = glue
+                tools, ref = tuple(self._m.tools), None
+        except HarnessError as err:
+            failed = base.model_copy(
+                update={"status": StepStatus.FAILED, "blocker": str(err), "next_action": "retry"}
+            )
+            return failed, {}
+        await emit(self._d, ctx, EventKind.CODE_STARTED, {"skill": ref})
+        out = await self._d.sandbox.run(ctx, code, modules, limits, tools)
+        await self._d.code_runs.save(
+            CodeRunRecord(
+                code_hash=out.code_hash,
+                step_id=ctx.step_id,
+                run_id=ctx.run_id,
+                user_id=ctx.user_id,
+                code=code,
+                status=out.status,
+                calls=[c.model_dump(mode="json") for c in out.calls],
+                result=out.result,
+                error=out.error,
+                created_at=self._d.clock.now(),
+            )
+        )
+        await emit(self._d, ctx, EventKind.CODE_FINISHED, {"status": out.status.value})
+        new_refs = _refs(out)  # kept even when the run stopped early
+        update: LoopUpdate = {
+            "tool_calls": state.get("tool_calls", 0) + len(out.calls),
+            "refs": [*state.get("refs", []), *new_refs],
+        }
+        common: dict[str, Any] = {  # Any: model_copy field updates
+            "skill": ref,
+            "code_hash": out.code_hash,
+            "outputs": [ref_of(r) for r in new_refs],
+        }
+        if out.status is CodeRunStatus.OK:
+            if skill_name is not None:
+                update["done_skills"] = [*state.get("done_skills", []), skill_name]
+            update["retries"] = 0
+            question = _question(out.result)
+            if question:
+                update["pending"] = question
+            done = {**common, "status": StepStatus.DONE, "next_action": "decide"}
+            return base.model_copy(update=done), update
+        reason = out.error or out.status.value
+        if out.status is CodeRunStatus.LIMIT_EXCEEDED:
+            partial = {**common, "status": StepStatus.PARTIAL, "blocker": reason}
+            return base.model_copy(update=partial), {**update, "stop": f"limit exceeded: {reason}"}
+        failed = {**common, "status": StepStatus.FAILED, "blocker": reason, "next_action": "retry"}
+        return base.model_copy(update=failed), update

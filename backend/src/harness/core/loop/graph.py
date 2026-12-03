@@ -1,0 +1,161 @@
+# LangGraph's builder generics are partly unknown to pyright strict; the boundaries we own
+# (state, results, dependencies) stay fully typed.
+# pyright: reportUnknownMemberType=false, reportUnknownVariableType=false, reportMissingTypeStubs=false
+"""The root graph: a router node plus one subgraph per loaded agent (architecture 5)."""
+
+from __future__ import annotations
+
+from typing import Any, Literal
+from uuid import UUID
+
+from langgraph.checkpoint.base import BaseCheckpointSaver
+from langgraph.errors import NodeCancelledError
+from langgraph.graph import END, START, StateGraph
+from langgraph.graph.state import CompiledStateGraph
+from langgraph.types import Command, interrupt
+
+from harness.core.loop.deps import LoopDeps
+from harness.core.loop.state import LoopResult, LoopState, LoopUpdate, Outcome
+from harness.core.loop.turns import TurnRunner
+from harness.core.router import Clarify, Router
+from harness.domain.context import StepContext
+from harness.domain.records import RunRecord
+from harness.domain.types import RunStatus
+from harness.ports import AgentRegistry, Clock, RunStore
+
+ROUTER = "router"
+_RECURSION = 1000  # the real bound is MAX_MODEL_TURNS plus retries, not LangGraph's default
+
+
+def _ask(state: LoopState) -> LoopUpdate:
+    """Pause on the pending question; resume with the answer. Does no other work, so it is safe
+    to re-run from the top when LangGraph resumes."""
+    pending = state.get("pending")
+    assert pending is not None
+    answer = interrupt(pending)
+    return {"answers": [*state.get("answers", []), str(answer)], "pending": None}
+
+
+class ParentLoop:
+    def __init__(
+        self,
+        deps: LoopDeps,
+        agents: AgentRegistry,
+        router: Router,
+        runs: RunStore,
+        checkpointer: BaseCheckpointSaver[Any],  # Any: LangGraph's checkpoint type
+        clock: Clock,
+    ) -> None:
+        self._runs = runs
+        self._clock = clock
+        self._router = router
+        self._deps = deps
+        root: StateGraph[LoopState, None, LoopState, LoopState] = StateGraph(LoopState)
+        root.add_node(ROUTER, self._route)
+        root.add_node("clarify", _ask)
+        root.add_edge(START, ROUTER)
+        for name in agents.names():
+            root.add_node(f"agent_{name}", self._agent_graph(agents, name))
+            root.add_edge(f"agent_{name}", END)
+        root.add_conditional_edges(ROUTER, self._after_route)
+        root.add_edge("clarify", ROUTER)
+        self._graph = root.compile(checkpointer=checkpointer)
+
+    def _agent_graph(
+        self, agents: AgentRegistry, name: str
+    ) -> CompiledStateGraph[LoopState, None, LoopState, LoopState]:
+        runner = TurnRunner(self._deps, agents.get(name))
+        sub: StateGraph[LoopState, None, LoopState, LoopState] = StateGraph(LoopState)
+        sub.add_node("turn", runner.turn)
+        sub.add_node("ask", runner.answer)
+        sub.add_edge(START, "turn")
+
+        def after_turn(state: LoopState) -> Literal["ask", "turn", "__end__"]:
+            if state.get("outcome", Outcome.RUNNING.value) != Outcome.RUNNING.value:
+                return "__end__"
+            return "ask" if state.get("pending") else "turn"
+
+        sub.add_conditional_edges("turn", after_turn)
+        sub.add_edge("ask", "turn")
+        return sub.compile()
+
+    async def _route(self, state: LoopState) -> LoopUpdate:
+        message = " ".join([state["message"], *state.get("answers", [])])
+        ctx = StepContext(
+            user_id=UUID(state["user_id"]),
+            run_id=state["run_id"],
+            thread_id=state["thread_id"],
+            step_id=f"{state['run_id']}-route{len(state.get('answers', []))}",
+            agent=ROUTER,
+            phase="route",
+        )
+        outcome = await self._router.route(message, ctx)
+        if isinstance(outcome, Clarify):
+            return {"pending": {"question": outcome.question, "options": []}}
+        return {"agent": outcome.agent, "pending": None}
+
+    @staticmethod
+    def _after_route(state: LoopState) -> str:
+        agent = state.get("agent")
+        return f"agent_{agent}" if agent else "clarify"
+
+    async def start(self, user_id: UUID, thread_id: str, run_id: str, message: str) -> LoopResult:
+        now = self._clock.now()
+        await self._runs.put(
+            RunRecord(
+                run_id=run_id,
+                thread_id=thread_id,
+                user_id=user_id,
+                agent=ROUTER,
+                status=RunStatus.RUNNING,
+                created_at=now,
+                updated_at=now,
+            )
+        )
+        start: LoopState = {
+            "user_id": str(user_id),
+            "thread_id": thread_id,
+            "run_id": run_id,
+            "message": message,
+        }
+        return await self._drive(user_id, run_id, start)
+
+    async def resume(self, user_id: UUID, run_id: str, answer: str) -> LoopResult:
+        """Answer the question a paused run is waiting on."""
+        await self._runs.set_status(user_id, run_id, RunStatus.RUNNING, self._clock.now())
+        return await self._drive(user_id, run_id, Command(resume=answer))
+
+    async def _drive(
+        self, user_id: UUID, run_id: str, payload: LoopState | Command[Any]
+    ) -> LoopResult:  # Any: resume value
+        config: Any = {
+            "configurable": {"thread_id": run_id},
+            "recursion_limit": _RECURSION,
+        }  # Any: RunnableConfig
+        try:
+            out: Any = await self._graph.ainvoke(
+                payload, config, durability="sync"
+            )  # Any: state dict
+        except NodeCancelledError:
+            raise  # a cancelled turn is not a failure: the run stays resumable for recovery
+        except Exception:
+            await self._runs.set_status(user_id, run_id, RunStatus.FAILED, self._clock.now())
+            raise
+        interrupts = out.get("__interrupt__")
+        if interrupts:
+            await self._runs.set_status(user_id, run_id, RunStatus.PAUSED, self._clock.now())
+            value: dict[str, Any] = interrupts[0].value  # Any: the pending question JSON
+            return LoopResult(
+                status="paused",
+                question=str(value["question"]),
+                options=[str(o) for o in value.get("options", [])],
+                agent=out.get("agent"),
+                refs=list(out.get("refs", [])),
+            )
+        await self._runs.set_status(user_id, run_id, RunStatus.DONE, self._clock.now())
+        return LoopResult(
+            status=str(out.get("outcome", Outcome.DONE.value)),
+            reason=str(out.get("reason", "")),
+            agent=out.get("agent"),
+            refs=list(dict.fromkeys(out.get("refs", []))),
+        )
