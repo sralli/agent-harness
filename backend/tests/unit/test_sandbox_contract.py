@@ -125,6 +125,11 @@ async def rig(request: pytest.FixtureRequest) -> AsyncIterator[Rig]:
         "import typing\nX = typing.Optional['int']",
         "d = {'__annotations__': {}}",
         "import json as j\nj.loads('1')",
+        "import dataclasses\nK = '_' + '_annotations__'\nN = 'a,__import__(1)'\n"
+        "X = type('X', (), {K: {N: int}, 'a': 0})\n"
+        "X = dataclasses.dataclass(X, init=False, repr=False)\nX() == X()",
+        "T = type\nX = T('X', (), {})",
+        "class A:\n    pass\nB = type(A.__name__, (A,), {})",
         "import functools\n@functools.singledispatch\ndef f(x):\n    pass\n"
         "@f.register\ndef g(x: \"__import__('gc')\"):\n    pass",
         'from harness_sdk.gates import BaseModel\nclass M(BaseModel):\n    x: "int"',

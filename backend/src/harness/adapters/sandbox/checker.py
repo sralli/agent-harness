@@ -54,6 +54,7 @@ def check_code(
     allowed = [*allowed_modules, *extra_modules, *ALLOWED_STDLIB]
     check_surface(tree)
     receivers = _receiver_attributes(tree)
+    _check_type_calls(tree)
     for node in ast.walk(tree):
         if isinstance(node, ast.AsyncFunctionDef | ast.Await | ast.AsyncFor | ast.AsyncWith):
             raise SandboxViolation("async code is not allowed")
@@ -89,6 +90,22 @@ def _check_names(node: ast.AST, receivers: set[int]) -> None:
         raise SandboxViolation(f"import not allowed: {node.name}")
     if isinstance(node, ast.arg) and _dunder(node.arg):
         raise SandboxViolation(f"name not allowed: {node.arg}")
+
+
+def _check_type_calls(tree: ast.AST) -> None:
+    """`type(x)` is fine; `type(name, bases, ns)` builds a class from run-time strings, and
+    `dataclasses.dataclass` would paste its field names into source it executes. Classes come only
+    from `class` statements, whose field names must be identifiers."""
+    called = {
+        id(n.func): n
+        for n in ast.walk(tree)
+        if isinstance(n, ast.Call) and isinstance(n.func, ast.Name)
+    }
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Name) and node.id == "type":
+            call = called.get(id(node))
+            if call is None or len(call.args) != 1 or call.keywords:
+                raise SandboxViolation("type() may only be called with one argument")
 
 
 def _receiver_attributes(tree: ast.AST) -> set[int]:
