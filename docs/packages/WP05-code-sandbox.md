@@ -18,7 +18,7 @@ Run agent and skill code in a locked container; forward SDK calls to the tool do
 - Save every run to code_runs (code, hash, calls, result, error). `cleanup_orphans()` for boot.
 
 ## Docker tests
-Cloud sessions have no Docker daemon. Write one SandboxPort contract suite run against both adapters. Mark Docker-only cases (network blocked at runtime, read-only root, orphan cleanup) `@pytest.mark.docker`. The PR must include a log of the Docker suite passing on a machine with a daemon; the owner runs it on his Mac before merge.
+Cloud sessions have no Docker daemon. Write one SandboxPort contract suite run against both adapters. Mark Docker-only cases (network blocked at runtime, read-only root, orphan cleanup) `@pytest.mark.docker`. Owner decision D31 (3 Dec): the Docker run and static-check hardening are deferred to issue #34. WP05 merges on its functional acceptance tests; the static check is best-effort and is not reviewed for bypasses.
 
 ## Acceptance tests (write these first)
 - [ ] Code that imports socket or opens a URL is rejected before running.

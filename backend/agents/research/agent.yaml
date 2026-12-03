@@ -1,0 +1,39 @@
+name: research
+description: Finds who already solves a problem, checks their pages, reads customer voice, and proposes one experiment. Every claim carries an excerpt or says Unknown.
+phases:
+  - name: scope
+    gate: scope_gate
+  - name: discover
+    gate: discover_gate
+  - name: check
+    gate: check_gate
+  - name: voice
+    gate: voice_gate
+  - name: synthesize
+    gate: synthesize_gate
+  - name: publish
+    gate: publish_gate
+tools:
+  - docs.read
+  - products.search
+  - pages.fetch
+  - companies.resolve
+  - reviews.query
+  - keywords.query
+  - evidence.excerpt
+  - artifacts.save
+  - artifacts.get
+skills:
+  - scope-research
+  - find-competitors
+  - resolve-companies
+  - check-pages
+  - voice-of-customer
+  - type-findings
+  - build-competitor-matrix
+  - propose-experiment
+limits:
+  cpu_seconds: 20
+  memory_mb: 512
+  wall_seconds: 30
+  max_sdk_calls: 60

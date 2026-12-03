@@ -12,9 +12,12 @@ from harness.domain.records import (
     CheckpointRecord,
     CodeRunRecord,
     CollectionVersionRecord,
+    ExcerptRecord,
+    FindingRecord,
     ModelCallRecord,
     RunRecord,
     SendRecord,
+    SourceRecord,
     StepRecord,
     SubtaskRecord,
     ToolCallRecord,
@@ -188,3 +191,35 @@ class CheckpointStore(Protocol):
     async def save(self, record: CheckpointRecord) -> None: ...
 
     async def load(self, user_id: UUID, run_id: str) -> CheckpointRecord | None: ...
+
+
+class SourceStore(Protocol):
+    """Where the gateway saves a fetched page as a source."""
+
+    async def put_source(self, record: SourceRecord) -> None:
+        """Insert. The same source_id twice is a no-op."""
+        ...
+
+
+class EvidenceStore(SourceStore, Protocol):
+    """Sources, excerpts and findings. Every read takes `user_id`."""
+
+    async def get_source(self, user_id: UUID, source_id: str) -> SourceRecord | None: ...
+
+    async def list_sources(self, user_id: UUID) -> list[SourceRecord]: ...
+
+    async def put_excerpt(self, record: ExcerptRecord) -> None: ...
+
+    async def get_excerpt(self, user_id: UUID, excerpt_id: str) -> ExcerptRecord | None: ...
+
+    async def list_excerpts(self, user_id: UUID, source_id: str) -> list[ExcerptRecord]: ...
+
+    async def put_finding(self, record: FindingRecord) -> None: ...
+
+    async def get_finding(self, user_id: UUID, finding_id: str) -> FindingRecord | None: ...
+
+    async def list_findings(self, user_id: UUID) -> list[FindingRecord]: ...
+
+    async def replace_finding(self, record: FindingRecord) -> None:
+        """Overwrite a finding. Used only to add a conflict link from the other side."""
+        ...

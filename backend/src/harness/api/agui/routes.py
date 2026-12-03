@@ -1,7 +1,7 @@
 """FastAPI routes: POST /agui (SSE stream) and GET /runs/{run_id}/history."""
 
-from collections.abc import AsyncIterator, Callable
-from typing import Annotated, Any
+from collections.abc import AsyncIterator, Awaitable, Callable
+from typing import Annotated
 from uuid import UUID
 
 from ag_ui.core import RunAgentInput
@@ -9,14 +9,42 @@ from ag_ui.encoder import EventEncoder
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import StreamingResponse
 
-from harness.api.agui.mapping import step_view
+from harness.api.agui.history import RunHistory, RunHistoryReader
 from harness.api.agui.service import AguiService
 from harness.domain.errors import NotFound
-from harness.ports import RunStore, StepStore
+from harness.ports import ArtifactStore, RunStore, StepStore, ToolCallLog
+
+
+def build_history_router(
+    steps: StepStore,
+    runs: RunStore,
+    tool_calls: ToolCallLog,
+    artifacts: ArtifactStore,
+    current_user: Callable[..., UUID | Awaitable[UUID]],
+) -> APIRouter:
+    """GET /runs/{run_id}/history on its own, for an app that has no root graph yet."""
+    reader = RunHistoryReader(steps, tool_calls, artifacts)
+    router = APIRouter()
+    user_dep = Depends(current_user)
+
+    @router.get("/runs/{run_id}/history")
+    async def history(  # pyright: ignore[reportUnusedFunction]
+        run_id: str, user_id: Annotated[UUID, user_dep]
+    ) -> RunHistory:
+        if await runs.get(user_id, run_id) is None:
+            raise HTTPException(status_code=404, detail="run not found")
+        return await reader.read(user_id, run_id)
+
+    return router
 
 
 def build_router(
-    service: AguiService, steps: StepStore, runs: RunStore, current_user: Callable[..., UUID]
+    service: AguiService,
+    steps: StepStore,
+    runs: RunStore,
+    tool_calls: ToolCallLog,
+    artifacts: ArtifactStore,
+    current_user: Callable[..., UUID | Awaitable[UUID]],
 ) -> APIRouter:
     router = APIRouter()
     user_dep = Depends(current_user)
@@ -37,13 +65,6 @@ def build_router(
 
         return StreamingResponse(body_stream(), media_type=encoder.get_content_type())
 
-    @router.get("/runs/{run_id}/history")
-    async def history(  # pyright: ignore[reportUnusedFunction]
-        run_id: str, user_id: Annotated[UUID, user_dep]
-    ) -> dict[str, Any]:  # Any: JSON body, same shape as STATE_SNAPSHOT
-        if await runs.get(user_id, run_id) is None:
-            raise HTTPException(status_code=404, detail="run not found")
-        rows = await steps.list_for_run(user_id, run_id)
-        return {"run_id": run_id, "steps": {s.step_id: step_view(s) for s in rows}}
+    router.include_router(build_history_router(steps, runs, tool_calls, artifacts, current_user))
 
     return router
