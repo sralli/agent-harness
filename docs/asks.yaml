@@ -108,14 +108,20 @@ asks:
     tests:
       - test: backend/tests/unit/wp08/test_tools.py::test_reviews_and_keywords_keep_ids_dates_geography_units
         partial: true  # reviews carry ids, dates and regions; saving findings is WP10
+      - test: backend/tests/unit/test_evidence.py::test_excerpt_text_matches_source_byte_for_byte
+        partial: true  # WP10 store side only
   - id: R19
     ask: "Facts, vendor claims, inferences, unknowns; conflicts visible"
     packages: [WP17, WP10]
-    tests: []
+    tests:
+      - test: backend/tests/unit/test_evidence.py::test_findings_need_excerpts_and_conflicts_show_both_ways
+        partial: true  # WP10 store side only
   - id: R20
     ask: "Competitor table and linked source list"
     packages: [WP17, WP10]
-    tests: []
+    tests:
+      - test: backend/tests/unit/test_evidence.py::test_excerpt_text_matches_source_byte_for_byte
+        partial: true  # WP10 store side only
   - id: R21
     ask: "One experiment with proposal thresholds"
     packages: [WP17]
@@ -150,7 +156,9 @@ asks:
   - id: R27
     ask: "Use research by id and version"
     packages: [WP19, WP10]
-    tests: []
+    tests:
+      - test: backend/tests/unit/test_evidence.py::test_changed_content_makes_next_version_unchanged_returns_same
+        partial: true  # WP10 store side only
   - id: R28
     ask: "Ask and save the selection"
     packages: [WP19]
@@ -168,7 +176,9 @@ asks:
   - id: R31
     ask: "Versioned counsel packet"
     packages: [WP19, WP10]
-    tests: []
+    tests:
+      - test: backend/tests/unit/test_evidence.py::test_changed_content_makes_next_version_unchanged_returns_same
+        partial: true  # WP10 store side only
   - id: R32
     ask: "Separate approval before handoff"
     packages: [WP14, WP19]
