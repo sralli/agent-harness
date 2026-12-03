@@ -4,7 +4,7 @@
 from typing import TypedDict, cast
 
 from harness_sdk.client import call
-from harness_sdk.types import VersionRef
+from harness_sdk.types import EntityRef, VersionRef
 
 
 class ArtifactsSaveResult(TypedDict):
@@ -22,7 +22,7 @@ class ArtifactsGetResult(TypedDict):
 def save(
     kind: str,
     content: str,
-    inputs: list[VersionRef] | None = None,
+    inputs: list[VersionRef | EntityRef] | None = None,
 ) -> ArtifactsSaveResult:
     """Save a versioned artifact.
 

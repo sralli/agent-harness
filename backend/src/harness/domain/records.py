@@ -16,6 +16,7 @@ from harness.domain.types import (
     ApprovalStatus,
     ArtifactStatus,
     CodeRunStatus,
+    EntityRef,
     FetchStatus,
     FieldStatus,
     FindingKind,
@@ -130,7 +131,7 @@ class ArtifactRecord(Record):
     content_hash: str
     status: ArtifactStatus = ArtifactStatus.CURRENT
     stale_reason: str | None = None  # set exactly when status is STALE
-    inputs: list[VersionRef] = Field(default_factory=lambda: [])
+    inputs: list[VersionRef | EntityRef] = Field(default_factory=lambda: [])
     created_at: datetime
 
     @model_validator(mode="after")

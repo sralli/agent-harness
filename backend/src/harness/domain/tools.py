@@ -7,7 +7,15 @@ from __future__ import annotations
 
 from pydantic import BaseModel, ConfigDict
 
-from harness.domain.types import Frozen, Known, ToolKind, Unknown, Unverified, VersionRef
+from harness.domain.types import (
+    EntityRef,
+    Frozen,
+    Known,
+    ToolKind,
+    Unknown,
+    Unverified,
+    VersionRef,
+)
 
 
 class ToolSpec(Frozen):
@@ -81,7 +89,7 @@ class ExcerptOut(_Model):
 class SaveArtifactIn(_Model):
     kind: str
     content: str
-    inputs: list[VersionRef] = []
+    inputs: list[VersionRef | EntityRef] = []
 
 
 class ArtifactRefOut(_Model):

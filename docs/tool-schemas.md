@@ -719,6 +719,21 @@ Input:
 ```json
 {
   "$defs": {
+    "EntityRef": {
+      "additionalProperties": false,
+      "description": "A pointer to something that has no versions here: an invention, a fixture publication,\na search result. Lineage only; nothing resolves it to an artifact record.",
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "title": "EntityRef",
+      "type": "object"
+    },
     "VersionRef": {
       "description": "A pointer to one version of an artifact or collection: `id@version`.",
       "properties": {
@@ -748,7 +763,14 @@ Input:
     "inputs": {
       "default": [],
       "items": {
-        "$ref": "#/$defs/VersionRef"
+        "anyOf": [
+          {
+            "$ref": "#/$defs/VersionRef"
+          },
+          {
+            "$ref": "#/$defs/EntityRef"
+          }
+        ]
       },
       "title": "Inputs",
       "type": "array"

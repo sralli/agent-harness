@@ -129,6 +129,17 @@ class Frozen(BaseModel):
     model_config = ConfigDict(frozen=True)
 
 
+class EntityRef(Frozen):
+    """A pointer to something that has no versions here: an invention, a fixture publication,
+    a search result. Lineage only; nothing resolves it to an artifact record."""
+
+    model_config = ConfigDict(
+        frozen=True, extra="forbid"
+    )  # so {"id", "version"} stays a VersionRef
+
+    id: str
+
+
 class VersionRef(Frozen):
     """A pointer to one version of an artifact or collection: `id@version`."""
 

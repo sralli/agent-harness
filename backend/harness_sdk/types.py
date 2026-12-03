@@ -8,3 +8,9 @@ class VersionRef(TypedDict):
 
     id: str
     version: int
+
+
+class EntityRef(TypedDict):
+    """Something with no versions (an invention, a publication, a search result): {"id": ...}."""
+
+    id: str

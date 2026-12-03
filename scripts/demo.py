@@ -77,7 +77,12 @@ from harness.core.router import Router
 from harness.core.skills import SkillResolver
 from harness.domain.context import StepContext
 from harness.domain.errors import UnsafeRecording
-from harness.domain.records import CollectionMember, RunRecord, StepRecord
+from harness.domain.records import (
+    ArtifactRecord,
+    CollectionMember,
+    RunRecord,
+    StepRecord,
+)
 from harness.domain.results import Limits
 from harness.domain.types import (
     ArtifactStatus,
@@ -154,6 +159,10 @@ class StoryResult:
     """What the story left in the stores; tests assert on this, never on the printed text."""
 
     stale: list[VersionRef]
+    stale_kinds: list[str]  # artifact kinds the lineage reached, sorted, no repeats
+    by_invention: dict[
+        str, list[str]
+    ]  # invention id -> "kind:status" of every artifact listing it
     cancelled: list[str]
     blocked: list[str]
     untouched: list[VersionRef]
@@ -215,7 +224,6 @@ class World:
         self.model_calls = MemoryModelCallStore()
         self.threads: list[str] = []
         self.packets: dict[str, VersionRef] = {}  # candidate -> its packet
-        self.forms: dict[str, list[str]] = {}  # candidate -> form artifact ids
         self.recheck_log: list[str] = []
         self.approval_ids: list[str] = []
 
@@ -294,11 +302,13 @@ class Process:
         )
         forms = {f["candidate"]: f["form_ids"] for f in filled["forms"]}
         await self.skill("validate-fields", {"forms": forms}, run_id)
+        # claim chart and recommendation: skills record their own inputs (lineage)
+        await self.skill("feature-matrix", None, run_id)
+        await self.skill("recommend-next-action", None, run_id)
         built = await self.skill("build-counsel-packet", {"selected": selected}, run_id)
         for p in built["packets"]:
             ref = VersionRef(id=p["packet_id"], version=p["version"])
             w.packets[p["candidate"]] = ref
-            w.forms[p["candidate"]] = forms[p["candidate"]]
             await w.steps.append(
                 StepRecord(
                     step_id=f"{run_id}-packet-{p['candidate']}",
@@ -397,7 +407,9 @@ async def approve_and_send(p: Process) -> None:
 
 
 def add_change_files(w: World) -> dict[str, list[ImpactedInput]]:
-    """Merge the two change files into the live fixtures; return what each new member touches."""
+    """Merge the two change files into the live fixtures; return which inventions each new
+    member touches. Which artifacts depend on an invention is not listed here: skills recorded
+    that as lineage (`inputs`) when they saved, and the tracker follows it."""
     w.say("\n== 3. Change files arrive")
     table: dict[str, list[ImpactedInput]] = {}
     changes = BACKEND / "fixtures" / "changes"
@@ -410,11 +422,10 @@ def add_change_files(w: World) -> dict[str, list[ImpactedInput]]:
     for pub in ch1["publications"]:
         table[pub["publication_id"]] = [
             ImpactedInput(
-                input_id=f,
+                input_id=inv,
                 reason=f"{pub['publication_id']} is closer prior art to {inv}",
             )
             for inv in ch1["family"]["relates_to"]
-            for f in w.forms.get(inv, [])
         ]
     table[ch1["family"]["family_id"]] = table[ch1["publications"][0]["publication_id"]]
     people_path = w.fixtures / "people" / "contributors.json"
@@ -425,12 +436,11 @@ def add_change_files(w: World) -> dict[str, list[ImpactedInput]]:
     people_path.write_text(json.dumps(people, indent=2))
     table[person["person_id"]] = [
         ImpactedInput(
-            input_id=f,
+            input_id=inv,
             reason=f"outside contributor {person['person_id']} on {inv}; agreement unknown",
             counsel_question=f"Counsel: confirm {person['person_id']}'s contribution and ownership of {inv}",
         )
         for inv in person["inventions"]
-        for f in w.forms.get(inv, [])
     ]
     w.say(f"added {ch1['change_id']}: {ch1['description']}")
     w.say(f"added {ch2['change_id']}: {ch2['description']}")
@@ -488,7 +498,7 @@ async def show_consequences(w: World, old: dict[str, VersionRef]) -> None:
     stale = [r for r in rows if r.status is ArtifactStatus.STALE]
     w.say("STALE:")
     for r in stale:
-        w.say(f"  {r.artifact_id} v{r.version}: {r.stale_reason}")
+        w.say(f"  {r.kind} {r.artifact_id} v{r.version}: {r.stale_reason}")
     rows_a = [
         a for i in w.approval_ids if (a := await w.approvals.get(USER, i)) is not None
     ]
@@ -507,6 +517,7 @@ async def show_consequences(w: World, old: dict[str, VersionRef]) -> None:
             w.say(f"  question for counsel: {json.loads(r.content)['question']}")
             break
     untouched = [r for r in rows if r.artifact_id == old["INV-4"].id]
+    w.say("lineage marked stale: " + ", ".join(sorted({r.kind for r in stale})))
     w.say(
         "UNTOUCHED: "
         + ", ".join(f"{r.artifact_id} v{r.version} {r.status.value}" for r in untouched)
@@ -558,6 +569,15 @@ async def story(model_for: Callable[[World], ModelPort], out: TextIO) -> StoryRe
         shutil.rmtree(workdir, ignore_errors=True)
 
 
+def _status_by_invention(rows: list[ArtifactRecord]) -> dict[str, list[str]]:
+    out: dict[str, list[str]] = {}
+    for row in rows:
+        for ref in row.inputs:
+            if ref.id.startswith("INV-"):
+                out.setdefault(ref.id, []).append(f"{row.kind}:{row.status.value}")
+    return out
+
+
 async def collect(
     w: World, old: dict[str, VersionRef], statuses: dict[str, str], old_send: SendState
 ) -> StoryResult:
@@ -579,6 +599,8 @@ async def collect(
             for r in rows
             if r.status is ArtifactStatus.STALE
         ],
+        by_invention=_status_by_invention(rows),
+        stale_kinds=sorted({r.kind for r in rows if r.status is ArtifactStatus.STALE}),
         cancelled=[a.approval_id for a in approvals if a.status.value == "cancelled"],
         blocked=[
             s.step_id

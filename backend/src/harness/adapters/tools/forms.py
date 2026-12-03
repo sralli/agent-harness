@@ -14,7 +14,7 @@ from harness.adapters.tools.write_tools import artifact_id_for, save_version
 from harness.domain.context import StepContext
 from harness.domain.errors import NotFound, ToolFailure
 from harness.domain.tools import FormIn, FormOut, IdIn, ValidateOut
-from harness.domain.types import FieldStatus
+from harness.domain.types import EntityRef, FieldStatus
 from harness.ports import ArtifactStore, Clock
 
 FORM_KIND = "form"
@@ -34,7 +34,7 @@ class FormsFill(ToolHandler[FormIn, FormOut]):
         self._clock = clock
 
     async def handle(self, ctx: StepContext, args: FormIn) -> FormOut:
-        template, _ = split_form(args.form)
+        template, candidate = split_form(args.form)
         try:
             known = {f.name for f in self._world.form_fields(template)}
         except NotFound as exc:
@@ -52,7 +52,8 @@ class FormsFill(ToolHandler[FormIn, FormOut]):
             artifact_id_for(ctx, FORM_KIND, args.form),
             FORM_KIND,
             content,
-            [],
+            # lineage: the form is made from this invention's facts
+            [EntityRef(id=candidate)] if candidate else [],
         )
         return FormOut(form_id=ref.artifact_id, fields=fields)
 

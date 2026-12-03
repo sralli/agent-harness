@@ -138,7 +138,7 @@ class GraphSubagentRunner:
                 user_id=ctx.user_id,
                 content=content,
                 content_hash=stable_hash(content),
-                inputs=inputs,
+                inputs=[*inputs],
                 created_at=self._clock.now(),
             )
         )

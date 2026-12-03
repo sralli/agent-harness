@@ -29,8 +29,9 @@ Schema = dict[str, Any]  # Any: JSON Schema
 def _py(schema: Schema) -> str:
     """Python type for a JSON Schema fragment."""
     if "$ref" in schema:
-        # Only VersionRef has an SDK type; other shared defs (typed table cells) are plain JSON.
-        return "VersionRef" if schema["$ref"].endswith("/VersionRef") else "object"
+        # Only the ref types have an SDK type; other shared defs (typed table cells) are plain JSON.
+        name = str(schema["$ref"]).rsplit("/", 1)[-1]
+        return name if name in ("VersionRef", "EntityRef") else "object"
     if "anyOf" in schema:
         return " | ".join(_py(s) for s in schema["anyOf"])
     match schema.get("type"):
@@ -123,7 +124,7 @@ def render_module(group: str, specs: list[ToolSpec]) -> str:
         names.insert(0, "ApprovalRequired")
     imports.append(f"from harness_sdk.client import {', '.join(names)}")
     if needs_ref:
-        imports.append("from harness_sdk.types import VersionRef")
+        imports.append("from harness_sdk.types import EntityRef, VersionRef")
     blocks = [p[0] for p in parts if p[0]] + [p[1] for p in parts]
     return (
         HEADER

@@ -14,7 +14,7 @@ from harness.adapters.tools.write_tools import artifact_id_for, save_version
 from harness.domain.context import StepContext
 from harness.domain.errors import ToolFailure
 from harness.domain.tools import ArtifactRefOut, PacketIn
-from harness.domain.types import FieldStatus, Readiness, VersionRef
+from harness.domain.types import EntityRef, FieldStatus, Readiness, VersionRef
 from harness.ports import ArtifactStore, Clock
 
 PACKET_KIND = "counsel_packet"
@@ -65,5 +65,5 @@ class PacketsBuild(ToolHandler[PacketIn, ArtifactRefOut]):
             artifact_id_for(ctx, PACKET_KIND, args.candidate),
             PACKET_KIND,
             content,
-            inputs,
+            [*inputs, EntityRef(id=args.candidate)],  # lineage: the invention itself
         )
