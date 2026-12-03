@@ -288,3 +288,18 @@ async def test_stale_packet_cancels_pending_approvals() -> None:
     assert got is not None and got.status is ApprovalStatus.CANCELLED
     kept = await w.approvals.get(ALICE, other.approval_id)
     assert kept is not None and kept.status is ApprovalStatus.PENDING
+
+
+@pytest.mark.xfail(
+    reason="needs ApprovalStore.cancel_for_packet widened to approved, unsent rows (shared port)",
+    strict=True,
+)
+async def test_stale_packet_cancels_an_approved_unsent_approval() -> None:
+    w = World()
+    approval = await w.approved()
+    await w.artifacts.mark_stale(ALICE, PACKET, "fixture changed")
+    await w.service.cancel_for_stale_packet(ALICE, PACKET)
+    got = await w.approvals.get(ALICE, approval.approval_id)
+    assert got is not None and got.status is ApprovalStatus.CANCELLED
+    assert (await w.sender.send(ALICE, approval.approval_id)).state is SendState.BLOCKED
+    assert _deliveries(w) == 0

@@ -63,7 +63,8 @@ asks:
     ask: "Approval before mock sends"
     packages: [WP14, WP11]
     tests:
-      - test: backend/tests/asks/test_r10_approval_before_mock_sends.py::test_r10
+      - test: backend/tests/unit/wp14/test_approvals.py::test_request_pauses_on_the_exact_action
+        partial: true  # service level; gateway wiring pending
       - test: 'frontend/app/(chat)/__tests__/chat.test.ts::approve sends the right resume payload'
         partial: true  # WP11 frontend side only, against a typed mock of the WP02 endpoint
   - id: R11
@@ -252,7 +253,8 @@ asks:
     ask: "Exact action; reject does nothing; edits re-approved"
     packages: [WP14, WP11]
     tests:
-      - test: backend/tests/asks/test_r44_exact_action_reject_does_nothing_edits_r.py::test_r44
+      - test: backend/tests/unit/wp14/test_approvals.py::test_edited_arguments_need_a_new_approval
+        partial: true  # service level; gateway wiring pending
       - test: 'frontend/app/(chat)/__tests__/chat.test.ts::edit sends the right resume payload'
         partial: true  # WP11 frontend side only, against a typed mock of the WP02 endpoint
   - id: R45
