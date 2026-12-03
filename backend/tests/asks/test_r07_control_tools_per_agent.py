@@ -1,8 +1,16 @@
 """R7: Control tools per agent  (packages: WP04)"""
 
-import pytest
+from tests.support import make_ctx
+from tests.unit.test_gateway import Counter, Sources
+
+from harness.adapters.memory import MemoryToolCallLog, SystemClock
+from harness.core.gateway import CallBudget, Gateway
+from harness.domain.types import ToolOutcome
 
 
-@pytest.mark.xfail(reason="Control tools per agent", strict=True)
-def test_r07() -> None:
-    pytest.fail("not implemented: R7")
+async def test_r07() -> None:
+    gw = Gateway(
+        {"patents.search": Counter()}, MemoryToolCallLog(), CallBudget(5), Sources(), SystemClock()
+    )
+    res = await gw.call(make_ctx(agent="research"), "patents.search", {"query": "x"})
+    assert res.outcome is ToolOutcome.DENIED

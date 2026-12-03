@@ -19,7 +19,9 @@ asks:
   - id: R5
     ask: "Call the model and run tools"
     packages: [WP04, WP08, WP09]
-    tests: []
+    tests:
+      - test: backend/tests/unit/test_gateway.py::test_same_call_key_runs_once
+        partial: true  # the door only; fixture tools and model switch come later
   - id: R6
     ask: "History and separate user sessions"
     packages: [WP01, WP02]
@@ -27,15 +29,20 @@ asks:
   - id: R7
     ask: "Control tools per agent"
     packages: [WP04]
-    tests: []
+    tests:
+      - test: backend/tests/asks/test_r07_control_tools_per_agent.py::test_r07
   - id: R8
     ask: "Errors, timeouts, execution limits"
     packages: [WP04, WP05, WP12]
-    tests: []
+    tests:
+      - test: backend/tests/unit/test_gateway.py::test_safe_tool_timeout_retries_twice_then_partial
+        partial: true  # tool timeouts and budget; sandbox and loop limits come later
   - id: R9
     ask: "Record what happened"
     packages: [WP04, WP23]
-    tests: []
+    tests:
+      - test: backend/tests/unit/test_gateway.py::test_denied_tool_has_no_effect_is_logged_and_readable
+        partial: true  # tool-call log only; tracker comes later
   - id: R10
     ask: "Approval before mock sends"
     packages: [WP14, WP11]
@@ -161,11 +168,13 @@ asks:
   - id: R40
     ask: "Call limits, timeouts, bounded retries"
     packages: [WP04]
-    tests: []
+    tests:
+      - test: backend/tests/asks/test_r40_call_limits_timeouts_bounded_retries.py::test_r40
   - id: R41
     ask: "Permissions in code"
     packages: [WP04]
-    tests: []
+    tests:
+      - test: backend/tests/asks/test_r41_permissions_in_code.py::test_r41
   - id: R42
     ask: "Users kept separate"
     packages: [WP01]

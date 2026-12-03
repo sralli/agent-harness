@@ -1,8 +1,28 @@
 """R40: Call limits, timeouts, bounded retries  (packages: WP04)"""
 
-import pytest
+from tests.support import make_ctx
+from tests.unit.test_gateway import Counter, Sources
+
+from harness.adapters.memory import MemoryToolCallLog, SystemClock
+from harness.core.gateway import CallBudget, Gateway, RetryPolicy
+from harness.domain.types import ToolOutcome
 
 
-@pytest.mark.xfail(reason="Call limits, timeouts, bounded retries", strict=True)
-def test_r40() -> None:
-    pytest.fail("not implemented: R40")
+async def test_r40() -> None:
+    h = Counter("hang")
+    gw = Gateway(
+        {"docs.list": h},
+        MemoryToolCallLog(),
+        CallBudget(5),
+        Sources(),
+        SystemClock(),
+        RetryPolicy(timeout_seconds=0.01),
+    )
+    res = await gw.call(make_ctx(), "docs.list", {"query": "x"})
+    assert h.calls == 3 and res.outcome is ToolOutcome.TIMEOUT
+    gw2 = Gateway(
+        {"docs.list": Counter()}, MemoryToolCallLog(), CallBudget(0), Sources(), SystemClock()
+    )
+    assert (
+        await gw2.call(make_ctx(), "docs.list", {"query": "x"})
+    ).outcome is ToolOutcome.BUDGET_EXHAUSTED
