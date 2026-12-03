@@ -81,6 +81,7 @@ asks:
         partial: true  # manifest loading only; the real agents come in WP17 and WP19
       - test: backend/tests/unit/wp17/test_research_skills_b.py::test_research_agent_loads_with_phases_skills_and_tools
         partial: true  # research agent only; the patent agent comes in WP19
+      - test: backend/tests/workflow/test_wp19_patent_skills_b.py::test_patent_agent_loads_with_phases_skills_and_tools
   - id: R13
     ask: "All fictional inputs included"
     packages: [WP07]
@@ -167,39 +168,50 @@ asks:
   - id: R26
     ask: "One next action per candidate with tradeoffs"
     packages: [WP19]
-    tests: []
+    tests:
+      - test: backend/tests/workflow/test_wp19_patent_skills_b.py::test_all_four_candidates_get_a_recommendation
   - id: R27
     ask: "Use research by id and version"
     packages: [WP19, WP10]
     tests:
       - test: backend/tests/unit/test_evidence.py::test_changed_content_makes_next_version_unchanged_returns_same
         partial: true  # WP10 store side only
+      - test: backend/tests/workflow/test_wp19_patent_skills_b.py::test_all_four_candidates_get_a_recommendation
+        partial: true  # cites notes and publications as id@version; saved artifact refs are not reachable from a skill yet
   - id: R28
     ask: "Ask and save the selection"
     packages: [WP19]
-    tests: []
+    tests:
+      - test: backend/tests/workflow/test_wp19_patent_skills_b.py::test_selection_is_saved_as_a_versioned_record_before_the_forms
+        partial: true  # the saved record only; the ask_user turn belongs to the loop
   - id: R29
     ask: "Fill disclosure and filing worksheet through a tool"
     packages: [WP19, WP08]
     tests:
       - test: backend/tests/unit/wp08/test_tools.py::test_forms_and_packet_readiness_computed_in_code
         partial: true  # tool side only; the skill comes later
+      - test: backend/tests/workflow/test_wp19_patent_skills_b.py::test_field_states_match_the_baseline
   - id: R30
     ask: "Field states complete, missing, needs counsel"
     packages: [WP19]
-    tests: []
+    tests:
+      - test: backend/tests/workflow/test_wp19_patent_skills_b.py::test_field_states_match_the_baseline
   - id: R31
     ask: "Versioned counsel packet"
     packages: [WP19, WP10]
     tests:
       - test: backend/tests/unit/test_evidence.py::test_changed_content_makes_next_version_unchanged_returns_same
         partial: true  # WP10 store side only
+      - test: backend/tests/workflow/test_wp19_patent_skills_b.py::test_two_selected_candidates_get_two_packets
+        partial: true  # packets and versions; the loop's stale handling is not covered here
   - id: R32
     ask: "Separate approval before handoff"
     packages: [WP14, WP19]
     tests:
       - test: backend/tests/unit/wp14/test_approvals.py::test_request_pauses_on_the_exact_action
         partial: true  # approval before any send; the handoff step is WP19
+      - test: backend/tests/workflow/test_wp19_patent_skills_b.py::test_mark_it_ready_leaves_a_blocked_packet_blocked
+        partial: true  # the handoff skill only requests; the pause and the approval card are the loop's
   - id: R33
     ask: "No legal opinions"
     packages: [WP20]

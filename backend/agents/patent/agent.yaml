@@ -1,0 +1,47 @@
+name: patent
+description: Turns engineering notes into counsel-ready packets. Recommends a next step per invention, fills the forms from source facts, and asks for approval before anything is sent.
+phases:
+  - name: intake
+    gate: intake_gate
+  - name: prior_art
+    gate: prior_art_gate
+  - name: compare
+    gate: compare_gate
+  - name: recommend
+    gate: recommend_gate
+  - name: select
+    gate: select_gate
+  - name: prepare
+    gate: prepare_gate
+  - name: packet
+    gate: packet_gate
+  - name: handoff
+    gate: handoff_gate
+tools:
+  - docs.list
+  - docs.read
+  - patents.search
+  - patents.fetch
+  - patents.family
+  - evidence.excerpt
+  - artifacts.save
+  - artifacts.get
+  - forms.fill
+  - forms.validate
+  - packets.build
+  - packets.request_send
+skills:
+  - invention-intake
+  - gap-questions
+  - prior-art-search
+  - feature-matrix
+  - recommend-next-action
+  - fill-disclosure-forms
+  - validate-fields
+  - build-counsel-packet
+  - request-handoff
+limits:
+  cpu_seconds: 20
+  memory_mb: 512
+  wall_seconds: 30
+  max_sdk_calls: 60
