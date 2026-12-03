@@ -1,0 +1,80 @@
+{
+  "label": "SYNTHETIC: invented for testing; no real company, person or patent.",
+  "queries": {
+    "camera-free occupancy sensor office": [
+      {
+        "result_id": "S-1",
+        "title": "Veltrix Sensing: Room Radar",
+        "url": "https://veltrixsensing.example/product",
+        "snippet": "Camera-free radar occupancy.",
+        "file": "competitors/veltrix_product.html"
+      },
+      {
+        "result_id": "S-2",
+        "title": "Orbiq Spaces Inc: Orbiq Spot",
+        "url": "https://orbiqspaces.example/product",
+        "snippet": "Occupancy sensing, no install visit.",
+        "file": "competitors/orbiq_product.html"
+      },
+      {
+        "result_id": "S-3",
+        "title": "OrbiQ Space Analytics (Orbiq Spot)",
+        "url": "https://www.orbiqspaces.example/product?ref=ad",
+        "snippet": "Same product, rebranded listing.",
+        "file": "competitors/orbiq_product.html"
+      },
+      {
+        "result_id": "S-4",
+        "title": "NimbleRoom Analytics: NimbleRoom Count",
+        "url": "https://nimbleroom.example/product",
+        "snippet": "Privacy-first headcount.",
+        "file": "competitors/nimbleroom_product.html"
+      },
+      {
+        "result_id": "S-5",
+        "title": "NimbleRoom pricing",
+        "url": "https://nimbleroom.example/pricing",
+        "snippet": "Plans and pricing.",
+        "file": "competitors/nimbleroom_pricing.html"
+      },
+      {
+        "result_id": "S-6",
+        "title": "Harrowgate Occupancy Ltd",
+        "url": "https://harrowgate-occupancy.example/product",
+        "snippet": "UK presence sensing.",
+        "file": "competitors/harrowgate_product.html"
+      },
+      {
+        "result_id": "S-7",
+        "title": "Quillon Presence",
+        "url": "https://quillonpresence.example/product",
+        "snippet": "Desk and room presence.",
+        "file": "competitors/quillon_product.json"
+      }
+    ],
+    "manual alternatives": [
+      {
+        "result_id": "M-1",
+        "title": "Badge-swipe occupancy counts",
+        "url": "https://alternatives.example/badge-swipes",
+        "snippet": "Counts entries only; misses tailgating and exits.",
+        "file": "alternatives/badge_swipes.md"
+      },
+      {
+        "result_id": "M-2",
+        "title": "Manual headcounts",
+        "url": "https://alternatives.example/manual-headcounts",
+        "snippet": "Staff walk rounds twice a day.",
+        "file": "alternatives/manual_headcounts.md"
+      },
+      {
+        "result_id": "M-3",
+        "title": "Wi-Fi connection counts",
+        "url": "https://alternatives.example/wifi-counts",
+        "snippet": "Counts devices, not people.",
+        "file": "alternatives/wifi_counts.md"
+      }
+    ]
+  },
+  "duplicate_hint": "S-2 and S-3 are the same company (domain orbiqspaces.example)."
+}

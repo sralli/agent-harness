@@ -1,0 +1,166 @@
+{
+  "label": "SYNTHETIC: invented for testing; no real company, person or patent.",
+  "reviews": [
+    {
+      "review_id": "R-01",
+      "date": "2026-01-09",
+      "region": "US",
+      "text": "Install took a full day, the sensor was 12 ft from the far wall and kept missing people.",
+      "product": "Veltrix Room Radar",
+      "units_in_text": "as written; mixed ft/m/m2, USD/GBP, seconds/ms"
+    },
+    {
+      "review_id": "R-02",
+      "date": "2026-01-15",
+      "region": "US",
+      "text": "Great counts but the dashboard is slow, about 3 seconds per page.",
+      "product": "Veltrix Room Radar",
+      "units_in_text": "as written; mixed ft/m/m2, USD/GBP, seconds/ms"
+    },
+    {
+      "review_id": "R-03",
+      "date": "2026-02-01",
+      "region": "UK",
+      "text": "Battery lasted 8 months, not the 3 years promised.",
+      "product": "Harrowgate Presence",
+      "units_in_text": "as written; mixed ft/m/m2, USD/GBP, seconds/ms"
+    },
+    {
+      "review_id": "R-04",
+      "date": "2026-02-07",
+      "region": "US",
+      "text": "Price crept up from $5 to $7 per sensor after renewal.",
+      "product": "Orbiq Spot",
+      "units_in_text": "as written; mixed ft/m/m2, USD/GBP, seconds/ms"
+    },
+    {
+      "review_id": "R-05",
+      "date": "2026-02-12",
+      "region": "UK",
+      "text": "Setup took 45 minutes per room with a technician.",
+      "product": "Harrowgate Presence",
+      "units_in_text": "as written; mixed ft/m/m2, USD/GBP, seconds/ms"
+    },
+    {
+      "review_id": "R-06",
+      "date": "2026-02-20",
+      "region": "US",
+      "text": "Counts double in the open-plan area where two sensors overlap.",
+      "product": "NimbleRoom Count",
+      "units_in_text": "as written; mixed ft/m/m2, USD/GBP, seconds/ms"
+    },
+    {
+      "review_id": "R-07",
+      "date": "2026-03-02",
+      "region": "UK",
+      "text": "Sensor covers 25 m2 but our meeting rooms are bigger, needed three units.",
+      "product": "Harrowgate Presence",
+      "units_in_text": "as written; mixed ft/m/m2, USD/GBP, seconds/ms"
+    },
+    {
+      "review_id": "R-08",
+      "date": "2026-03-09",
+      "region": "US",
+      "text": "Love that there is no camera; staff were comfortable.",
+      "product": "NimbleRoom Count",
+      "units_in_text": "as written; mixed ft/m/m2, USD/GBP, seconds/ms"
+    },
+    {
+      "review_id": "R-09",
+      "date": "2026-03-15",
+      "region": "US",
+      "text": "Shows a person in an empty room when the ceiling fan is on.",
+      "product": "Orbiq Spot",
+      "units_in_text": "as written; mixed ft/m/m2, USD/GBP, seconds/ms"
+    },
+    {
+      "review_id": "R-10",
+      "date": "2026-03-22",
+      "region": "UK",
+      "text": "Support took 5 days to reply.",
+      "product": "Harrowgate Presence",
+      "units_in_text": "as written; mixed ft/m/m2, USD/GBP, seconds/ms"
+    },
+    {
+      "review_id": "R-11",
+      "date": "2026-04-01",
+      "region": "US",
+      "text": "Placement guide was vague, we had blind spots behind glass partitions.",
+      "product": "Veltrix Room Radar",
+      "units_in_text": "as written; mixed ft/m/m2, USD/GBP, seconds/ms"
+    },
+    {
+      "review_id": "R-12",
+      "date": "2026-04-10",
+      "region": "UK",
+      "text": "Reports in GBP but billing came in USD.",
+      "product": "NimbleRoom Count",
+      "units_in_text": "as written; mixed ft/m/m2, USD/GBP, seconds/ms"
+    },
+    {
+      "review_id": "R-13",
+      "date": "2026-02-07",
+      "region": "US",
+      "text": "Price crept up from $5 to $7 per sensor after renewal.",
+      "product": "Orbiq Spot",
+      "units_in_text": "as written; mixed ft/m/m2, USD/GBP, seconds/ms"
+    },
+    {
+      "review_id": "R-14",
+      "date": "2026-04-18",
+      "region": "US",
+      "text": "Battery replacement every 6 weeks is a chore across 80 sensors.",
+      "product": "Veltrix Room Radar",
+      "units_in_text": "as written; mixed ft/m/m2, USD/GBP, seconds/ms"
+    },
+    {
+      "review_id": "R-15",
+      "date": "2026-04-25",
+      "region": "US",
+      "text": "Calibration took 2 days of settling time but then worked well.",
+      "product": "Orbiq Spot",
+      "units_in_text": "as written; mixed ft/m/m2, USD/GBP, seconds/ms"
+    },
+    {
+      "review_id": "R-16",
+      "date": "2026-05-03",
+      "region": "UK",
+      "text": "Latency of 500 ms on live view, fine for us.",
+      "product": "NimbleRoom Count",
+      "units_in_text": "as written; mixed ft/m/m2, USD/GBP, seconds/ms"
+    },
+    {
+      "review_id": "R-17",
+      "date": "2026-05-11",
+      "region": "US",
+      "text": "Wanted data export in CSV, only PDF offered.",
+      "product": "Veltrix Room Radar",
+      "units_in_text": "as written; mixed ft/m/m2, USD/GBP, seconds/ms"
+    },
+    {
+      "review_id": "R-18",
+      "date": "2026-05-19",
+      "region": "UK",
+      "text": "Detected people through a 3 m partition that should have blocked it.",
+      "product": "Harrowgate Presence",
+      "units_in_text": "as written; mixed ft/m/m2, USD/GBP, seconds/ms"
+    },
+    {
+      "review_id": "R-19",
+      "date": "2026-06-02",
+      "region": "US",
+      "text": "Cheaper than badge-swipe analytics but I do not trust it for compliance.",
+      "product": "NimbleRoom Count",
+      "units_in_text": "as written; mixed ft/m/m2, USD/GBP, seconds/ms"
+    },
+    {
+      "review_id": "R-20",
+      "date": "2026-06-14",
+      "region": "UK",
+      "text": "Our privacy officer approved it quickly because no images are stored.",
+      "product": "Harrowgate Presence",
+      "units_in_text": "as written; mixed ft/m/m2, USD/GBP, seconds/ms"
+    }
+  ],
+  "note": "20 reviews is a small sample; it does not show market-wide prevalence."
+}

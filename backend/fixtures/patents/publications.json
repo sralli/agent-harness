@@ -1,0 +1,104 @@
+{
+  "label": "SYNTHETIC: invented for testing; no real company, person or patent.",
+  "families": [
+    {
+      "family_id": "SYN-FAM-A",
+      "members": [
+        "SYN-US-1100001",
+        "SYN-EP-1100002"
+      ],
+      "relates_to": [
+        "INV-1"
+      ]
+    },
+    {
+      "family_id": "SYN-FAM-B",
+      "members": [
+        "SYN-US-2100001"
+      ],
+      "relates_to": [
+        "INV-2"
+      ]
+    },
+    {
+      "family_id": "SYN-FAM-C",
+      "members": [
+        "SYN-US-3100001"
+      ],
+      "relates_to": [
+        "INV-3"
+      ]
+    },
+    {
+      "family_id": "SYN-FAM-D",
+      "members": [
+        "SYN-US-4100001"
+      ],
+      "relates_to": [
+        "INV-4"
+      ]
+    }
+  ],
+  "publications": [
+    {
+      "publication_id": "SYN-US-1100001",
+      "family_id": "SYN-FAM-A",
+      "title": "Radar presence sensing with installer-assisted alignment",
+      "publication_date": "2024-03-14",
+      "status_wording": "Application pending",
+      "source_url": "https://patents.example/SYN-US-1100001",
+      "abstract": "Alignment by a walk test.",
+      "independent_claims": [
+        "1. A presence sensor comprising a radar and a processor configured to align a coverage map using a user-guided walk test."
+      ]
+    },
+    {
+      "publication_id": "SYN-EP-1100002",
+      "family_id": "SYN-FAM-A",
+      "title": "Radar presence sensing with installer-assisted alignment",
+      "publication_date": "2024-09-26",
+      "status_wording": "Granted",
+      "source_url": "https://patents.example/SYN-EP-1100002",
+      "abstract": "Variant using a mobile device; narrower than the US member.",
+      "independent_claims": [
+        "1. A method of aligning a radar coverage map to a room using positions reported by a mobile device carried by an installer."
+      ]
+    },
+    {
+      "publication_id": "SYN-US-2100001",
+      "family_id": "SYN-FAM-B",
+      "title": "Coverage planning for ceiling radar from floor plans",
+      "publication_date": "2023-11-02",
+      "status_wording": "Application pending",
+      "source_url": "https://patents.example/SYN-US-2100001",
+      "abstract": "Floor-plan based placement.",
+      "independent_claims": [
+        "1. A method comprising modelling signal loss through partitions in a floor plan and selecting sensor positions to cover a target area."
+      ]
+    },
+    {
+      "publication_id": "SYN-US-3100001",
+      "family_id": "SYN-FAM-C",
+      "title": "Masked occupancy sharing between sensors",
+      "publication_date": "2025-02-18",
+      "status_wording": "Granted",
+      "source_url": "https://patents.example/SYN-US-3100001",
+      "abstract": "Masked grid sharing; no duplicate removal.",
+      "independent_claims": [
+        "1. A system in which sensors transmit masked occupancy grids to a gateway that sums the grids."
+      ]
+    },
+    {
+      "publication_id": "SYN-US-4100001",
+      "family_id": "SYN-FAM-D",
+      "title": "Adaptive wake scheduling for presence radar",
+      "publication_date": "2022-07-07",
+      "status_wording": "Expired (fee not paid)",
+      "source_url": "https://patents.example/SYN-US-4100001",
+      "abstract": "Interval extension after idle time.",
+      "independent_claims": [
+        "1. A radar presence sensor that extends its sampling interval after a period without detected motion."
+      ]
+    }
+  ]
+}
