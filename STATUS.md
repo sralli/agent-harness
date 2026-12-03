@@ -1,8 +1,27 @@
 # Status
 
-Updated by each agent when its package changes state. Integrator writes a three-line summary here every hour.
+Edited only by the integrator, from PR state. Last checked 2026-12-03.
 
-**Summary:** WP00 spine merged 3 Dec (PR #2; make check passes on Linux and macOS). Wave 1 (WP01 to WP11) launched.
+- **Merged:** WP00 spine (PR #2).
+- **In review:** none. No wave-1 PRs (WP01 to WP11) opened yet.
+- **Blocked:** none.
+
+**Wave 2 ready to start (all dependencies merged):** none yet.
+
+| Wave-2 package | Depends on | Still waiting on |
+|---|---|---|
+| WP12 | WP03, WP04, WP05, WP09, WP10 | all |
+| WP13 | WP03, WP09 | all |
+| WP14 | WP04, WP10 | all |
+| WP15 | WP12 | all |
+| WP16 | WP03, WP06, WP08 | all |
+| WP17 | WP16, WP10 | all |
+| WP18 | WP03, WP06, WP08 | all |
+| WP19 | WP18, WP10, WP14 | all |
+| WP20 | WP03, WP06 | all |
+| WP21 | WP10, WP12, WP14, WP05 | all |
+| WP22 | WP09, WP16, WP18 | all |
+| WP23 | WP02, WP11 | all |
 
 | Package | Wave | Reviewer | Status | Session | Branch / PR | Blocker | Next |
 |---|---|---|---|---|---|---|---|
