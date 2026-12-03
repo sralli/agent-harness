@@ -30,5 +30,9 @@ else:
     if to_request:  # evidence for the gate: saved before the first request pauses the run
         artifacts.save(kind="handoff-request", content=json.dumps(results, sort_keys=True))
     for item in to_request:  # last: the first request pauses the run until a person decides
-        packets.request_send(packet_id=item["packet_id"], version=int(item["version"]))
+        packets.request_send(
+            packet_id=item["packet_id"],
+            version=int(item["version"]),
+            recipient=str(params.get("recipient", "counsel")),
+        )
     finish(json.dumps({"handoff": results}, sort_keys=True))

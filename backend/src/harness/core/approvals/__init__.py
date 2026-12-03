@@ -8,6 +8,7 @@ from harness.core.approvals.models import (
     SendOutcome,
     SendState,
 )
+from harness.core.approvals.raiser import SendApprovalRaiser
 from harness.core.approvals.sender import SendOnce
 from harness.core.approvals.service import ApprovalService
 
@@ -16,6 +17,7 @@ __all__ = [
     "ApprovalService",
     "Decision",
     "DecisionResult",
+    "SendApprovalRaiser",
     "SendOnce",
     "SendOutcome",
     "SendState",

@@ -7,7 +7,7 @@ What each part proves:
 | Part | What you see | Where it comes from |
 |---|---|---|
 | 1. Two agents | both messages are routed and run by the same parent loop; Research ends `partial`, Patent stops at `select` | `core/loop`, `core/router`, gates in `agents/*/phases.py` |
-| 2. Approval | request, reject (nothing sent), request again, approve v1; INV-1 v1 sent twice gives one delivery; INV-4 (a draft) gets no request | `core/approvals` (fingerprint, `SendOnce`) |
+| 2. Approval | the tool door raises each approval (via request-handoff): reject (nothing sent), request again, approve v1; INV-1 v1 sent twice gives one delivery; INV-4 (a draft) gets no request | `core/gateway` + `core/approvals` (fingerprint, `SendApprovalRaiser`, `SendOnce`) |
 | 3. Change files | `fixtures/changes/new_family_E.json` (closer prior art) and `new_contributor.json` (outside contributor P-5) are merged into the fixtures | `scripts/demo.py` |
 | 4. Restart | new process, boot recovery hashes the collections and finds the change | `core/recovery`, `core/changes` |
 | 5. Consequences | stale, cancelled, blocked, untouched, v2, and a late request to send v1 again being blocked | stored records, not model prose |
@@ -57,7 +57,7 @@ UNTOUCHED: art_8402321180cce262 v1 current
 v2 after the recheck:
   recheck-t-patent: rebuilt INV-1; reason: outside contributor P-5 on INV-1; agreement unknown; SYN-US-5100001 is closer prior art to INV-1
   INV-1 packet is now v2 (current); it needs a fresh approval
-a late request to send the superseded v1 again -> blocked: send art_bc837c4ca87cb21e@1 is already held by approval apr_2
+a late request to send the superseded v1 again -> blocked: packet art_...@1 is stale; request the current version
 
 Done. Every number above comes from stored records, not from model prose.
 ```
