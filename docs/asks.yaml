@@ -11,7 +11,9 @@ asks:
   - id: R2
     ask: "Pick an agent or route the request"
     packages: [WP13]
-    tests: []
+    tests:
+      - test: backend/tests/unit/test_wp13_router.py::test_three_prompts_route_to_research_patent_and_a_question
+        partial: true  # routing only; choosing an agent by hand is the endpoint (WP02)
   - id: R3
     ask: "Show which agent handles it"
     packages: [WP11, WP23]
@@ -21,7 +23,9 @@ asks:
   - id: R4
     ask: "Clarify when unclear"
     packages: [WP13]
-    tests: []
+    tests:
+      - test: backend/tests/unit/test_wp13_router.py::test_three_prompts_route_to_research_patent_and_a_question
+      - test: backend/tests/unit/test_wp13_router.py::test_unknown_agent_or_empty_question_still_asks_one_question
   - id: R5
     ask: "Call the model and run tools"
     packages: [WP04, WP08, WP09]
@@ -290,7 +294,9 @@ asks:
   - id: R55
     ask: "Routing eval against Opus labels (ours)"
     packages: [WP13]
-    tests: []
+    tests:
+      - test: backend/tests/unit/test_wp13_router.py::test_the_eval_runs_offline_from_recorded_labels
+        partial: true  # labels.json is hand-written until `python -m evals.routing.label` records real Opus labels (needs a key)
   - id: R56
     ask: "Sign-up and login (ours)"
     packages: [WP01]
