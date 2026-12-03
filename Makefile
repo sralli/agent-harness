@@ -1,9 +1,9 @@
-# make setup | check | test | test-fast | coverage | demo
+# make setup | check | test | test-fast | coverage | demo | eval-routing
 SHELL := /bin/bash
 UV := uv --project backend
 ADMIN_URL = $(shell scripts/ensure_postgres.sh)
 
-.PHONY: setup check test test-fast coverage demo lint types imports secrets frontend-check
+.PHONY: setup check test test-fast coverage demo lint types imports secrets frontend-check eval-routing
 
 setup:
 	$(UV) sync
@@ -48,3 +48,6 @@ demo:
 	  (uv run python -m harness.api.demo run --crash-at after_work:run_skill; echo "exit $$?") && \
 	  echo "--- run 2: restart resumes from the Postgres checkpoint" && \
 	  uv run python -m harness.api.demo run
+
+eval-routing:  # routing eval: cheap router vs Opus labels (WP13)
+	cd backend && PYTHONPATH=src:. uv run python -m evals.routing.run
