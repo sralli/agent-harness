@@ -1,0 +1,9 @@
+{
+  "label": "SYNTHETIC: invented for testing; no real company, person or patent.",
+  "url": "https://quillonpresence.example/product",
+  "fetch": {
+    "status": 503,
+    "error": "service unavailable",
+    "body": null
+  }
+}

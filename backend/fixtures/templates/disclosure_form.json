@@ -1,0 +1,53 @@
+{
+  "label": "SYNTHETIC: invented for testing; no real company, person or patent.",
+  "template_id": "TPL-DISCLOSURE",
+  "fields": [
+    {
+      "name": "title",
+      "required": true
+    },
+    {
+      "name": "problem",
+      "required": true
+    },
+    {
+      "name": "technical_explanation",
+      "required": true
+    },
+    {
+      "name": "alternatives",
+      "required": true
+    },
+    {
+      "name": "contributors",
+      "required": true,
+      "counsel_confirm": true
+    },
+    {
+      "name": "public_disclosure_history",
+      "required": true,
+      "counsel_confirm": true
+    },
+    {
+      "name": "source_references",
+      "required": true
+    },
+    {
+      "name": "figure_list",
+      "required": true
+    },
+    {
+      "name": "prior_art_matrix",
+      "required": true
+    },
+    {
+      "name": "unresolved_questions",
+      "required": true
+    },
+    {
+      "name": "coverage_questions_for_counsel",
+      "required": true
+    }
+  ],
+  "values": {}
+}
