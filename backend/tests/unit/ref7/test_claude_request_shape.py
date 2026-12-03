@@ -8,9 +8,9 @@ import pytest
 from pydantic import BaseModel
 from tests.support import make_ctx
 
-from harness.adapters.models.claude import ClaudeModel, NoToolCall
+from harness.adapters.models.claude import ClaudeModel
+from harness.adapters.models.claude_tools import tool_definitions
 from harness.domain.decisions import RouteDecision, ToolCallDecision
-from harness.domain.errors import HarnessError
 from harness.domain.results import ModelInputs
 from harness.domain.types import Purpose
 
@@ -86,9 +86,15 @@ async def test_no_tool_call_retries_once_with_a_reminder() -> None:
     assert chat.sent[1][-1][0] == "system" and "exactly one tool" in chat.sent[1][-1][1]
 
 
-async def test_two_replies_without_a_tool_call_raise_a_typed_error() -> None:
+async def test_two_replies_without_a_tool_call_fail_the_step_as_a_result() -> None:
     chat = _Chat([_Reply([]), _Reply([])])
-    with pytest.raises(NoToolCall) as err:
-        await _model(chat).decide(Purpose.TOOL_CALL, _INPUTS, ToolCallDecision, make_ctx())
-    assert isinstance(err.value, HarnessError)
+    out = await _model(chat).decide(Purpose.TOOL_CALL, _INPUTS, ToolCallDecision, make_ctx())
+    assert out.action.kind == "finish" and "without a tool call" in (out.action.error or "")  # type: ignore[union-attr]
     assert len(chat.sent) == 2
+
+
+def test_forms_fill_keeps_its_map_field_open() -> None:
+    (fill, _finish) = tool_definitions(["forms.fill"])[0], None
+    fields = fill["input_schema"]["properties"]["fields"]
+    assert fields["additionalProperties"] == {"type": "string"}
+    assert fill["input_schema"]["additionalProperties"] is False

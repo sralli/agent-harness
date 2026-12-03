@@ -11,7 +11,7 @@ from pydantic import BaseModel
 
 from harness.adapters.models.claude_tools import decision_from_reply, tool_definitions
 from harness.domain.context import StepContext
-from harness.domain.errors import HarnessError, MissingApiKey
+from harness.domain.errors import MissingApiKey
 from harness.domain.results import ModelInputs
 from harness.domain.types import Purpose
 
@@ -24,10 +24,6 @@ _REMINDER = (
     "Do not answer in plain text."
 )
 _ONE_TOOL = "Respond by calling exactly one tool."
-
-
-class NoToolCall(HarnessError):
-    """Claude replied without a tool call twice in a row on a tool turn."""
 
 
 class _Reply(Protocol):
@@ -128,9 +124,7 @@ class ClaudeModel:
         # Sonnet 5.5 refuses forced tool_choice (any/tool): auto choice, strict tools, one at a time
         tooled = client.bind_tools(defs, tool_choice={"type": "auto"}, parallel_tool_calls=False)
         reply = await tooled.ainvoke(messages)
-        if not reply.tool_calls:  # one retry with a reminder, then a typed error, never a finish
+        if not reply.tool_calls:  # one retry with a reminder; a second miss fails the step
             reply = await tooled.ainvoke([*messages, ("system", _REMINDER)])
-            if not reply.tool_calls:
-                raise NoToolCall("model made no tool call after a retry with a reminder")
         text = reply.content if isinstance(reply.content, str) else ""
         return schema.model_validate(decision_from_reply(list(reply.tool_calls), text))

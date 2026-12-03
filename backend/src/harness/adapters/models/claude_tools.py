@@ -30,7 +30,7 @@ def _strict(node: object) -> object:
     """Close every object schema (additionalProperties false, required present) for strict tools."""
     if isinstance(node, dict):
         out = {str(k): _strict(v) for k, v in cast(dict[object, object], node).items()}
-        if out.get("type") == "object":
+        if out.get("type") == "object" and "properties" in out:  # not a map (additionalProperties)
             out["additionalProperties"] = False
             out.setdefault("required", [])
         return out
