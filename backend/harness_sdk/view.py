@@ -40,4 +40,7 @@ def restrict(allowed_modules: Iterable[str]) -> None:
         parts = name.split(".")
         if parts[0] == _PACKAGE and len(parts) > 1 and parts[1] not in _ALWAYS | allowed:
             del sys.modules[name]
+            if len(parts) == 2 and _PACKAGE in sys.modules:
+                # `from harness_sdk import x` finds an attribute before it asks the finders
+                sys.modules[_PACKAGE].__dict__.pop(parts[1], None)
     sys.meta_path.insert(0, _Guard(allowed))

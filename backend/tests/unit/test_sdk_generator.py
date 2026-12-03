@@ -83,3 +83,30 @@ def test_tool_schema_doc_lists_every_tool() -> None:
     for tool, spec in CATALOG.items():
         assert f"## `{tool}`" in text
         assert json.dumps(spec.input_model.model_json_schema(), indent=2, sort_keys=True) in text
+
+
+def test_request_send_never_returns_a_delivery() -> None:
+    code = (
+        "import io, sys, json\n"
+        "from harness_sdk import packets\n"
+        "from harness_sdk.client import ToolError\n"
+        "sys.stdin = io.StringIO(json.dumps({'outcome': 'ok', 'error': None, "
+        "'data': {'delivery_id': 'd1'}}) + '\\n')\n"
+        "sys.stdout = io.StringIO()\n"
+        "try:\n    r = packets.request_send('p1', 1)\n"
+        "except ToolError:\n    r = 'raised'\n"
+        "sys.stdout = sys.__stdout__\n"
+        "print(r)"
+    )
+    assert _py(code=code).stdout.strip() == "raised"
+
+
+def test_module_imported_before_restrict_is_blocked_too() -> None:
+    code = (
+        "import harness_sdk.patents\n"
+        "from harness_sdk import catalog, view\n"
+        "view.restrict(catalog.AGENT_MODULES['research'])\n"
+        "try:\n    from harness_sdk import patents\n    print('imported')\n"
+        "except view.ModuleNotAllowed as e:\n    print(e)\n"
+    )
+    assert "harness_sdk.patents is not available" in _py(code=code).stdout

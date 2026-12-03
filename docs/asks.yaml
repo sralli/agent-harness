@@ -236,8 +236,10 @@ asks:
     ask: "Code mode by default (ours)"
     packages: [WP05, WP06]
     tests:
-      - test: backend/tests/unit/test_sdk_generator.py::test_agent_views_match_the_catalog
-        partial: true  # typed SDK and approval-only sends; sandbox execution is WP05
+      - test: backend/tests/unit/test_sdk_generator.py::test_request_send_returns_approval_required_not_a_delivery
+        partial: true  # approval-only sends; sandbox execution is WP05
+      - test: backend/tests/unit/test_sdk_generator.py::test_pyright_strict_passes_on_generated_sdk
+        partial: true  # typed SDK; sandbox execution is WP05
   - id: R59
     ask: "Skills drive the work (ours)"
     packages: [WP03]
