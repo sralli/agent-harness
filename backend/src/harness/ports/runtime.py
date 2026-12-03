@@ -30,6 +30,19 @@ class ToolPort(Protocol):
         ...
 
 
+class ToolBackend(Protocol):
+    """Runs the tools behind the door (fixtures today). The door does permission, budget and
+    logging; the backend only runs a tool."""
+
+    def names(self) -> list[str]:
+        """Every tool this backend can run."""
+        ...
+
+    async def call(self, ctx: StepContext, tool: str, args: dict[str, Any]) -> ToolResult:
+        """Run one tool. Never raises: every outcome comes back as a ToolResult."""
+        ...
+
+
 class SandboxPort(Protocol):
     async def run(
         self,

@@ -1,0 +1,11 @@
+---
+name: find-competitors
+metadata:
+  version: "1"
+description: Search for competing products and manual alternatives. Results are leads, never evidence.
+tools: [products.search, artifacts.save]
+---
+
+Runs the product and manual-alternative searches and saves a `competitor-leads` artifact. Every lead is
+marked `evidence: "none"`. The snippet is kept only as a search hint; it must never be copied into a
+finding. Use `check-pages` to fetch the page, then cite an excerpt from it.

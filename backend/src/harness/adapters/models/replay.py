@@ -9,7 +9,7 @@ from pathlib import Path
 from pydantic import BaseModel
 
 from harness.domain.context import StepContext
-from harness.domain.errors import HarnessError, ReplayMismatch
+from harness.domain.errors import ReplayMismatch, UnsafeRecording
 from harness.domain.keys import inputs_hash, model_call_key
 from harness.domain.records import JsonObj
 from harness.domain.results import ModelInputs
@@ -19,10 +19,6 @@ from harness.ports import ModelPort
 _KEY_LIKE = re.compile(
     r"""sk-[A-Za-z0-9_-]{20,}|(?i:api[_-]?key)["']?\s*[:=]\s*["'][A-Za-z0-9/+_-]{16,}["']"""
 )
-
-
-class UnsafeRecording(HarnessError):
-    """A recording looked like it held a secret, so it was not written."""
 
 
 class RecordingStore:

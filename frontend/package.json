@@ -6,7 +6,8 @@
     "dev": "next dev",
     "build": "next build",
     "lint": "eslint .",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "node --import \"./app/(chat)/__tests__/register.mjs\" --test \"app/**/__tests__/*.test.ts\" \"components/**/__tests__/*.test.ts\""
   },
   "dependencies": {
     "next": "16.5.0",

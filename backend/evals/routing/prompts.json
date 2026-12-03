@@ -1,0 +1,82 @@
+[
+  {
+    "id": "p01",
+    "prompt": "Find who already sells scheduling software to dental clinics and what customers complain about"
+  },
+  {
+    "id": "p02",
+    "prompt": "Who are the competitors in warehouse robotics and what do customers say is missing?"
+  },
+  {
+    "id": "p03",
+    "prompt": "Compare existing solutions for remote patient monitoring and list customer gaps"
+  },
+  {
+    "id": "p04",
+    "prompt": "What alternatives do small farms use today for soil sensing, and what is missing?"
+  },
+  {
+    "id": "p05",
+    "prompt": "Map the market for AI meeting notes tools and the complaints in reviews"
+  },
+  {
+    "id": "p06",
+    "prompt": "Which vendors already solve invoice matching for mid-size firms?"
+  },
+  {
+    "id": "p07",
+    "prompt": "Summarize what customers dislike about current e-bike rental apps"
+  },
+  {
+    "id": "p08",
+    "prompt": "Research who offers battery recycling services in Europe"
+  },
+  {
+    "id": "p09",
+    "prompt": "Which of our proposed inventions deserve a patent review?"
+  },
+  {
+    "id": "p10",
+    "prompt": "Prepare the disclosure document for the self-cooling battery invention"
+  },
+  {
+    "id": "p11",
+    "prompt": "Check prior art for our adaptive antenna idea and rank candidates for filing"
+  },
+  {
+    "id": "p12",
+    "prompt": "Extract the inventions from these engineering notes and fill the disclosure worksheet"
+  },
+  {
+    "id": "p13",
+    "prompt": "Draft the counsel packet for the selected invention"
+  },
+  {
+    "id": "p14",
+    "prompt": "Which inventions are strongest against the reference patents?"
+  },
+  {
+    "id": "p15",
+    "prompt": "Build the feature-by-reference matrix for our three candidate inventions"
+  },
+  {
+    "id": "p16",
+    "prompt": "Hello"
+  },
+  {
+    "id": "p17",
+    "prompt": "Can you help me with my project?"
+  },
+  {
+    "id": "p18",
+    "prompt": "Do the thing from before"
+  },
+  {
+    "id": "p19",
+    "prompt": "What's the weather in Paris?"
+  },
+  {
+    "id": "p20",
+    "prompt": "Look at this"
+  }
+]

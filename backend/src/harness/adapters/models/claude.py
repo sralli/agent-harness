@@ -10,7 +10,7 @@ from typing import Any, Protocol
 from pydantic import BaseModel
 
 from harness.domain.context import StepContext
-from harness.domain.errors import HarnessError
+from harness.domain.errors import MissingApiKey
 from harness.domain.results import ModelInputs
 from harness.domain.types import Purpose
 
@@ -18,10 +18,6 @@ SONNET = "claude-sonnet-5-5"
 HAIKU = "claude-haiku-5-5"
 _CHEAP = frozenset({Purpose.ROUTE, Purpose.VERIFY_RESULTS})
 _Messages = list[tuple[str, str]]
-
-
-class MissingApiKey(HarnessError):
-    """ANTHROPIC_API_KEY is not set in the environment."""
 
 
 class _Reply(Protocol):

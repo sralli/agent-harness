@@ -1,0 +1,18 @@
+---
+name: voice-of-customer
+metadata:
+  version: "1"
+description: Read the mock reviews and keyword data and save themed findings that keep ids, dates, regions and units.
+tools: [reviews.query, keywords.query, artifacts.save]
+---
+
+Reads every review and keyword row, drops exact repeats (same product, date and text) and counts them once,
+then saves one `voice-of-customer` artifact:
+
+* `reviews_read` and `reviews_total`: "n of N reviews read". Each theme says "k of n unique reviews".
+* Each theme keeps its `review_ids`, and each cited review keeps `date`, `region`, `product` and its
+  text as written (units untouched). A duplicate's id is listed under `duplicate_review_ids`.
+* Themes are `inference`, never a fact. A theme note says the sample is small and is not market
+  prevalence. No percentage of "customers" is ever claimed.
+* Keyword rows keep `geography`, `unit` and `period`. A volume the source does not report stays
+  `{"kind": "unknown", ...}`; it is never read as 0. Search interest is not proof of demand.
