@@ -19,7 +19,13 @@ asks:
   - id: R5
     ask: "Call the model and run tools"
     packages: [WP04, WP08, WP09]
-    tests: []
+    tests:
+      - test: backend/tests/unit/test_gateway.py::test_same_call_key_runs_once
+        partial: true  # the door only; fixture tools and model switch come later
+      - test: backend/tests/unit/wp08/test_tools.py::test_same_inputs_give_same_outputs
+        partial: true  # tools run over fixtures; door and model switch come later
+      - test: backend/tests/unit/test_model_switch.py::test_claude_adapter_with_mocked_client_picks_models
+        partial: true  # model call via mocked Claude; tools in WP04, WP08
   - id: R6
     ask: "History and separate user sessions"
     packages: [WP01, WP02]
@@ -27,15 +33,20 @@ asks:
   - id: R7
     ask: "Control tools per agent"
     packages: [WP04]
-    tests: []
+    tests:
+      - test: backend/tests/asks/test_r07_control_tools_per_agent.py::test_r07
   - id: R8
     ask: "Errors, timeouts, execution limits"
     packages: [WP04, WP05, WP12]
-    tests: []
+    tests:
+      - test: backend/tests/unit/test_gateway.py::test_safe_tool_timeout_retries_twice_then_partial
+        partial: true  # tool timeouts and budget; sandbox and loop limits come later
   - id: R9
     ask: "Record what happened"
     packages: [WP04, WP23]
-    tests: []
+    tests:
+      - test: backend/tests/unit/test_gateway.py::test_denied_tool_has_no_effect_is_logged_and_readable
+        partial: true  # tool-call log only; tracker comes later
   - id: R10
     ask: "Approval before mock sends"
     packages: [WP14, WP11]
@@ -71,11 +82,15 @@ asks:
   - id: R17
     ask: "Fetch pages; snippets are not evidence"
     packages: [WP16, WP08]
-    tests: []
+    tests:
+      - test: backend/tests/unit/wp08/test_tools.py::test_search_results_are_not_evidence
+        partial: true  # fetch tool and excerpt check only; the skill comes later
   - id: R18
     ask: "Keep source ids, dates, geography, units"
     packages: [WP17, WP10]
-    tests: []
+    tests:
+      - test: backend/tests/unit/wp08/test_tools.py::test_reviews_and_keywords_keep_ids_dates_geography_units
+        partial: true  # reviews carry ids, dates and regions; saving findings is WP10
   - id: R19
     ask: "Facts, vendor claims, inferences, unknowns; conflicts visible"
     packages: [WP17, WP10]
@@ -99,7 +114,9 @@ asks:
   - id: R24
     ask: "Independent claims, families, exact ids and statuses"
     packages: [WP18, WP08]
-    tests: []
+    tests:
+      - test: backend/tests/unit/wp08/test_tools.py::test_patent_ids_statuses_families_and_conflicts
+        partial: true  # patent tools only; the skills come later
   - id: R25
     ask: "Feature-by-reference matrix"
     packages: [WP18]
@@ -119,7 +136,9 @@ asks:
   - id: R29
     ask: "Fill disclosure and filing worksheet through a tool"
     packages: [WP19, WP08]
-    tests: []
+    tests:
+      - test: backend/tests/unit/wp08/test_tools.py::test_forms_and_packet_readiness_computed_in_code
+        partial: true  # tool side only; the skill comes later
   - id: R30
     ask: "Field states complete, missing, needs counsel"
     packages: [WP19]
@@ -159,15 +178,19 @@ asks:
   - id: R39
     ask: "Fixture/replay mode and fake-model mode"
     packages: [WP09, WP22]
-    tests: []
+    tests:
+      - test: backend/tests/unit/test_model_switch.py::test_replay_with_changed_input_fails_loudly
+        partial: true  # replay and framework; fake rules in WP22
   - id: R40
     ask: "Call limits, timeouts, bounded retries"
     packages: [WP04]
-    tests: []
+    tests:
+      - test: backend/tests/asks/test_r40_call_limits_timeouts_bounded_retries.py::test_r40
   - id: R41
     ask: "Permissions in code"
     packages: [WP04]
-    tests: []
+    tests:
+      - test: backend/tests/asks/test_r41_permissions_in_code.py::test_r41
   - id: R42
     ask: "Users kept separate"
     packages: [WP01]
@@ -183,7 +206,9 @@ asks:
   - id: R45
     ask: "No duplicate records or sends"
     packages: [WP14, WP21, WP08]
-    tests: []
+    tests:
+      - test: backend/tests/unit/wp08/test_firm.py::test_concurrent_sends_record_one_delivery_per_key
+        partial: true  # mock firm side only; ledger and recovery come later
   - id: R46
     ask: "No secrets in code or logs"
     packages: [WP24]
@@ -212,6 +237,8 @@ asks:
     ask: "Agents, tools, model are plug-ins (ours)"
     packages: [WP03, WP06]
     tests:
+      - test: backend/tests/unit/test_sdk_generator.py::test_agent_views_match_the_catalog
+        partial: true  # tools plug-in: the SDK is generated from the catalog and viewed per agent; agents and model come with WP03/WP09
       - test: backend/tests/unit/test_wp03_runtime.py::test_scaffolded_third_agent_loads_and_runs_without_harness_changes
         partial: true  # agents plug in; tools (WP06) and model (WP09) later
   - id: R53
@@ -221,7 +248,9 @@ asks:
   - id: R54
     ask: "Recorded real Claude run (ours)"
     packages: [WP09, WP25]
-    tests: []
+    tests:
+      - test: backend/tests/unit/test_model_switch.py::test_recordings_never_contain_an_api_key
+        partial: true  # record/replay plumbing; the recorded run is WP25
   - id: R55
     ask: "Routing eval against Opus labels (ours)"
     packages: [WP13]
@@ -237,7 +266,11 @@ asks:
   - id: R58
     ask: "Code mode by default (ours)"
     packages: [WP05, WP06]
-    tests: []
+    tests:
+      - test: backend/tests/unit/test_sdk_generator.py::test_request_send_returns_approval_required_not_a_delivery
+        partial: true  # approval-only sends; sandbox execution is WP05
+      - test: backend/tests/unit/test_sdk_generator.py::test_pyright_strict_passes_on_generated_sdk
+        partial: true  # typed SDK; sandbox execution is WP05
   - id: R59
     ask: "Skills drive the work (ours)"
     packages: [WP03]

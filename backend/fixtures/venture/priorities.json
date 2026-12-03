@@ -1,0 +1,36 @@
+{
+  "label": "SYNTHETIC: invented for testing; no real company, person or patent.",
+  "priorities": [
+    {
+      "invention_id": "INV-1",
+      "name": "self-calibration",
+      "business_rank": 1,
+      "reason": "Install time is the main cost to customers; every pilot needs a site visit today."
+    },
+    {
+      "invention_id": "INV-4",
+      "name": "battery-saving sampling",
+      "business_rank": 2,
+      "reason": "Battery-powered variant is the 2027 launch product."
+    },
+    {
+      "invention_id": "INV-3",
+      "name": "privacy-preserving coordination",
+      "business_rank": 3,
+      "reason": "Differentiates against camera-based rivals in UK tenders."
+    },
+    {
+      "invention_id": "INV-2",
+      "name": "sensor placement",
+      "business_rank": 4,
+      "reason": "Helps sales engineers; not on the launch critical path."
+    }
+  ],
+  "boundary": {
+    "segment": "office buildings, 50 to 500 rooms",
+    "geography": [
+      "US",
+      "UK"
+    ]
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "label": "SYNTHETIC: invented for testing; no real company, person or patent.",
+  "records": [
+    {
+      "publication_id": "SYN-US-1100001",
+      "register": "SYNTHETIC Register A",
+      "status_wording": "Abandoned",
+      "as_of": "2026-08-01",
+      "source_url": "https://register.example/SYN-US-1100001"
+    },
+    {
+      "publication_id": "SYN-US-1100001",
+      "register": "SYNTHETIC Publication page",
+      "status_wording": "Application pending",
+      "as_of": "2024-03-14",
+      "source_url": "https://patents.example/SYN-US-1100001"
+    }
+  ]
+}
