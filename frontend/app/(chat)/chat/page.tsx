@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
 import { ApprovalCard } from "../../../components/cards/ApprovalCard";
+import { CompetitorTable } from "../../../components/cards/DataTable";
 import { QuestionCard } from "../../../components/cards/QuestionCard";
 import { Tracker } from "../../../components/tracker/Tracker";
 import { TrackerController } from "../../../components/tracker/controller";
@@ -37,6 +38,7 @@ export default function ChatPage() {
       <ol aria-label="Messages">
         {state.messages.map((m) => <li key={m.id}><strong>{m.role}:</strong> {m.content}</li>)}
       </ol>
+      {state.competitors && <CompetitorTable data={state.competitors} />}
       {state.error && <p role="alert">{state.error}</p>}
       {p?.type === "question" && <QuestionCard q={p} onAnswer={(a) => void controller.answer(p, a)} />}
       {p?.type === "approval" && (

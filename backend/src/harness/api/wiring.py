@@ -2,22 +2,34 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
+from langgraph.checkpoint.memory import InMemorySaver
+
 from harness.adapters.fake_model import FakeModel
 from harness.adapters.memory import (
+    MemoryApprovalStore,
     MemoryArtifactStore,
     MemoryCheckpointStore,
     MemoryCodeRunStore,
+    MemoryDelivery,
     MemoryEventSink,
     MemoryEvidenceStore,
     MemoryModelCallStore,
     MemoryRunStore,
+    MemorySendLedger,
     MemoryStepStore,
     MemoryToolCallLog,
     SystemClock,
+    UuidIds,
 )
+from harness.adapters.models import ClaudeModel, RecordingStore, ReplayModel
+from harness.adapters.models.claude import anthropic_client_factory
+from harness.adapters.models.fake_rules import register_fake_rules
+from harness.adapters.plugins.agents import YamlAgentRegistry
+from harness.adapters.plugins.skills import PluginSkills
 from harness.adapters.postgres import (
     Database,
     PgArtifactStore,
@@ -33,14 +45,27 @@ from harness.adapters.recording_model import RecordingModel
 from harness.adapters.skills_dir import FilesystemSkills
 from harness.adapters.subprocess_sandbox import SubprocessSandbox
 from harness.adapters.tools.registry import build_toolbox
+from harness.api.agui import RunEventBuffer
+from harness.api.chat_graph import ChatGraph
+from harness.core.approvals import ApprovalService, SendOnce
 from harness.core.gateway import CallBudget, Gateway, backend_handlers, with_artifact_events
+from harness.core.loop import PHASE_SKILLS, LoopDeps, ModuleGates, ParentLoop
+from harness.core.models import FakeEngine, ModelSwitch, RuleRegistry
+from harness.core.router import Router
+from harness.core.skills import SkillResolver
 from harness.core.thin_path import Hook, ThinPath
+from harness.domain.errors import MissingSetting
+from harness.domain.types import Purpose
 from harness.ports import (
+    ApprovalStore,
     ArtifactStore,
     CheckpointStore,
+    Clock,
     CodeRunStore,
     EvidenceStore,
+    IdFactory,
     ModelCallStore,
+    ModelPort,
     RunStore,
     StepStore,
     ToolCallLog,
@@ -109,3 +134,98 @@ def build(database_url: str | None, hook: Hook | None = None) -> Wired:
         **({"hook": hook} if hook else {}),
     )
     return Wired(path, steps, artifacts, runs, tool_calls, model_calls, events, gateway)
+
+
+@dataclass(frozen=True)
+class ChatStack:
+    """Everything POST /agui and the run history need, on in-memory stores."""
+
+    graph: ChatGraph
+    buffer: RunEventBuffer
+    steps: StepStore
+    runs: RunStore
+    artifacts: ArtifactStore
+    tool_calls: ToolCallLog
+    approvals: ApprovalStore
+    ids: IdFactory
+    clock: Clock
+    model_mode: str
+
+
+def _named(name: str) -> Callable[[Purpose], str]:
+    return lambda _purpose: name
+
+
+def build_model(
+    mode: str, env: Mapping[str, str], model_calls: ModelCallStore, clock: Clock
+) -> ModelPort:
+    """fake (default), replay (recorded answers, offline) or live (Claude, key from `env`)."""
+    port: ModelPort
+    model_for: Callable[[Purpose], str]
+    if mode == "fake":
+        registry = RuleRegistry()
+        register_fake_rules(registry)
+        port, model_for = FakeEngine(registry), _named("fake")
+    elif mode == "replay":
+        folder = Path(
+            env.get("HARNESS_RECORDINGS_DIR", str(BACKEND.parent / "recordings" / "calls"))
+        )
+        port, model_for = ReplayModel(RecordingStore(folder)), _named("replay")
+    elif mode == "live":
+        if not env.get("ANTHROPIC_API_KEY"):
+            raise MissingSetting("ANTHROPIC_API_KEY is not set (HARNESS_MODEL_MODE=live)")
+        port, model_for = ClaudeModel(anthropic_client_factory(env)), ClaudeModel.model_for
+    else:
+        raise MissingSetting(f"HARNESS_MODEL_MODE must be fake, replay or live, not {mode!r}")
+    return ModelSwitch(port, model_calls, clock, mode, model_for)
+
+
+def build_chat(model_mode: str, env: Mapping[str, str], fixtures: Path | None = None) -> ChatStack:
+    """The real parent loop, router, agents, skills, tool door, approvals and tracker events."""
+    clock, ids = SystemClock(), UuidIds()
+    steps, runs, artifacts = MemoryStepStore(), MemoryRunStore(), MemoryArtifactStore()
+    tool_calls, model_calls = MemoryToolCallLog(), MemoryModelCallStore()
+    approvals, buffer = MemoryApprovalStore(), RunEventBuffer()
+    model = build_model(model_mode, env, model_calls, clock)
+    door = Gateway(
+        with_artifact_events(
+            backend_handlers(build_toolbox(fixtures or BACKEND / "fixtures", artifacts, clock)),
+            buffer,
+            clock,
+        ),
+        tool_calls,
+        CallBudget(MAX_CALLS_PER_RUN),
+        MemoryEvidenceStore(),
+        clock,
+    )
+    sandbox = SubprocessSandbox(door)
+    registry = YamlAgentRegistry(BACKEND / "agents", BACKEND / "skills")
+    resolver = SkillResolver(registry, PluginSkills(BACKEND / "skills", registry))
+    deps = LoopDeps(
+        model=model,
+        sandbox=sandbox,
+        resolver=resolver,
+        steps=steps,
+        code_runs=MemoryCodeRunStore(),
+        artifacts=artifacts,
+        events=buffer,
+        clock=clock,
+        gates=ModuleGates(BACKEND / "agents"),
+        phase_skills=PHASE_SKILLS,
+    )
+    loop = ParentLoop(deps, registry, Router(model, registry), runs, InMemorySaver(), clock)
+    graph = ChatGraph(
+        loop,
+        resolver,
+        sandbox,
+        steps,
+        artifacts,
+        ApprovalService(approvals, clock, ids),
+        approvals,
+        SendOnce(approvals, artifacts, MemorySendLedger(), MemoryDelivery(), clock),
+        clock,
+        ids,
+    )
+    return ChatStack(
+        graph, buffer, steps, runs, artifacts, tool_calls, approvals, ids, clock, model_mode
+    )

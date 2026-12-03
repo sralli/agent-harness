@@ -198,12 +198,24 @@ R1 to R50 are the brief's asks; R51 to R59 are ours. "(partial)" means the test 
 | R58 | Code mode by default (ours) | [`test_r58_code_mode_by_default_ours.py`](backend/tests/asks/test_r58_code_mode_by_default_ours.py) (ask test)<br>[`test_sandbox_contract.py`](backend/tests/unit/test_sandbox_contract.py) (partial)<br>[`test_sdk_generator.py`](backend/tests/unit/test_sdk_generator.py) (partial)<br>[`test_sdk_generator.py`](backend/tests/unit/test_sdk_generator.py) (partial) |
 | R59 | Skills drive the work (ours) | [`test_r59_skills_drive_the_work_ours.py`](backend/tests/asks/test_r59_skills_drive_the_work_ours.py) (ask test)<br>[`test_wp03_runtime.py`](backend/tests/unit/test_wp03_runtime.py) (partial) |
 
+## Screenshots
+
+Taken by `make screenshots` (real API on the fake model, the Next.js app, Chromium via Playwright, a local Postgres for logins). The change step runs the two change files through the change tracker over the same stores the API uses. `POST /agui` picks its model from `HARNESS_MODEL_MODE` (`fake` default, `replay` from `HARNESS_RECORDINGS_DIR`, `live` with `ANTHROPIC_API_KEY`).
+
+| | |
+|---|---|
+| Login | ![login](docs/screenshots/01-login.png) |
+| Research chat with the competitor table | ![competitors](docs/screenshots/02-research-competitor-table.png) |
+| Tracker beside the chat: steps and outputs | ![tracker](docs/screenshots/03-tracker-steps-and-outputs.png) |
+| Patent selection form | ![selection](docs/screenshots/04-patent-selection-form.png) |
+| Approval card | ![approval](docs/screenshots/05-approval-card.png) |
+| Stale and blocked after the change files | ![stale](docs/screenshots/06-stale-and-blocked-after-change.png) |
+
 ## Limitations
 
 Stated plainly, so nobody finds them by surprise:
 
 * **The code sandbox is not a security boundary yet (D31, issue #34).** Hardening was deferred by the owner: the package merged on its functional tests. The static import check reads code text and **can be bypassed** (review rounds found routes through `functools`, string annotations and metaclasses that run arbitrary code). The subprocess fallback, which `make demo` uses, runs as the session user with full network and file access and is **not a security boundary**. The Docker sandbox (no network, read-only root, limits) passes its contract tests on the owner's Mac with Docker (#37); CI has no daemon, so those tests skip there. Until #34 closes, run only the repo's own skills and fixture-model code, never code from an untrusted source. Every side effect still goes through the tool door, and sends need a stored approval.
-* **The chat endpoint is not mounted.** `api/app.py` serves login and run history; `POST /agui` waits for the parent loop to be wired in. The demo drives the loop directly.
 * **Approvals are not yet raised by the tool door.** `packets.request_send` returns "approval required" from the door; the demo creates the approval request through `ApprovalService`, as the handoff step will.
 * **Lineage is per artifact, not per invention for the chart, recommendation and competitor matrix.** Skills record the inventions and publications each artifact came from, so a change marks exactly its dependents stale (INV-1's forms, packet, claim chart and recommendation; INV-4's forms and packet stay current). But the claim chart, recommendation and competitor matrix are each one artifact across all inventions, so a change to one invention marks the whole artifact stale and it is re-run whole, INV-4's rows included. Collection versions are not recorded as inputs.
 * **Fake model.** The offline model is a deterministic rule set that reads the facts it is given. It proves the harness, not the model. The live run is recorded once by the owner (`recordings/claude_run.json`, [docs/recording.md](docs/recording.md)); until that file exists the replay test skips.
