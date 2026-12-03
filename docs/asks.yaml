@@ -63,6 +63,8 @@ asks:
     ask: "Approval before mock sends"
     packages: [WP14, WP11]
     tests:
+      - test: backend/tests/unit/wp14/test_approvals.py::test_request_pauses_on_the_exact_action
+        partial: true  # service level; gateway wiring pending
       - test: 'frontend/app/(chat)/__tests__/chat.test.ts::approve sends the right resume payload'
         partial: true  # WP11 frontend side only, against a typed mock of the WP02 endpoint
   - id: R11
@@ -195,7 +197,9 @@ asks:
   - id: R32
     ask: "Separate approval before handoff"
     packages: [WP14, WP19]
-    tests: []
+    tests:
+      - test: backend/tests/unit/wp14/test_approvals.py::test_request_pauses_on_the_exact_action
+        partial: true  # approval before any send; the handoff step is WP19
   - id: R33
     ask: "No legal opinions"
     packages: [WP20]
@@ -258,6 +262,8 @@ asks:
     ask: "Exact action; reject does nothing; edits re-approved"
     packages: [WP14, WP11]
     tests:
+      - test: backend/tests/unit/wp14/test_approvals.py::test_edited_arguments_need_a_new_approval
+        partial: true  # service level; gateway wiring pending
       - test: 'frontend/app/(chat)/__tests__/chat.test.ts::edit sends the right resume payload'
         partial: true  # WP11 frontend side only, against a typed mock of the WP02 endpoint
   - id: R45
@@ -266,6 +272,8 @@ asks:
     tests:
       - test: backend/tests/unit/wp08/test_firm.py::test_concurrent_sends_record_one_delivery_per_key
         partial: true  # mock firm side only; ledger and recovery come later
+      - test: backend/tests/unit/wp14/test_approvals.py::test_kill_before_acknowledgement_delivers_exactly_once
+        partial: true  # send-once under kills; boot recovery is WP21
   - id: R46
     ask: "No secrets in code or logs"
     packages: [WP24]

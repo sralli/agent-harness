@@ -1,10 +1,10 @@
 # Status
 
-Edited only by the integrator, from PR state. Last checked 2026-12-03 14:45 UTC.
+Edited only by the integrator, from PR state. Last checked 2026-12-03 14:50 UTC.
 
-- **Merged:** wave 1: WP00-WP04, WP06-WP11 (11 of 12). Wave 2: WP13, WP16, WP17 (13:40), WP18, WP22, WP23. INT #14, #15, #16, #23, #25 merged 14:35-14:39.
-- **In review:** WP14 (#27, fixes pushed in e1a88d1 after a second round of spec + code changes). INT #22 needs code re-review of 963ad46 (integrator merged main in; `wiring.py` conflict with #16 resolved). INT merged 14:33-14:38: #15, #14, #25, #23, #16.
-- **Blocked:** WP05 (#8) paused for the owner's sandbox-scope ruling and Docker run (D28); gates WP12, WP15, WP21. WP20 (#17) waits on INT #22.
+- **Merged:** wave 1: WP00-WP04, WP06-WP11 (11 of 12). Wave 2: WP13, WP16, WP17, WP18, WP22, WP23. INT #15, #14, #25, #23, #16 merged 14:33-14:38; INT #22 merged 14:43 (`make check` on main after: 297 passed).
+- **In review:** WP14 (#27, fixes in e1a88d1; spec + code re-review). INT #28 (EvidenceStore/SourceStore ports, Postgres evidence adapter) awaits code review.
+- **Blocked:** WP05 (#8) paused for the owner's sandbox-scope ruling and Docker run (D28); gates WP12, WP15, WP21. WP20 (#17): INT #22 merged, so the builder rebases, runs `make check`, marks ready and drops `needs-owner`.
 
 **Wave 2 ready to start (all dependencies merged, not yet opened):** none. WP14 open (#27); WP19 follows WP14; WP12 waits only on WP05.
 
@@ -41,10 +41,10 @@ Edited only by the integrator, from PR state. Last checked 2026-12-03 14:45 UTC.
 | WP04 #4, WP08 #9 | `ToolBackend` port; real `Gateway` over WP08 fixture tools in `api/wiring.py` (+ `EventingToolPort` for `artifact.saved`) | [INT PR #16](https://github.com/sralli/agent-harness/pull/16), merged 14:38. The real `Gateway` is now wired; `StubGateway` remains only for older tests. Open points for the reviewer: 200-call budget placeholder; `artifact.saved` is also emitted when a repeated call key is answered from the log. |
 | WP04 #4 | `SourceStore` port in `ports/` | WP04 merged. Will promote `core/gateway/handlers.SourceSink` together with WP10's `EvidenceStore` (which also stores sources) once WP10 merges, so there is one port, not two. |
 | WP04 #4 | `ToolOutcome.partial` value? | Not made. The enum is fixed in `docs/architecture.md` §58 and WP04's `timeout` + `partial:` error fits it. Owner decides if a distinct value is wanted (would need an architecture PR with `needs-owner`). |
-| WP10 #7 | Promote `EvidenceStore` to `ports/`; Postgres adapter; `adapters/postgres.py` vs `adapters/postgres/` package clash | WP10 merged: next INT PR (with WP04's `SourceStore`; replaces `MemorySourceSink` from #16) |
+| WP10 #7 | Promote `EvidenceStore` to `ports/`; Postgres adapter; `adapters/postgres.py` vs `adapters/postgres/` package clash | [INT PR #28](https://github.com/sralli/agent-harness/pull/28) (with WP04's `SourceStore`; `MemorySourceSink` removed; `PgEvidenceStore` in `adapters/postgres.py`), awaiting code review |
 | WP05 #8 | Replace spine `adapters/subprocess_sandbox.py` with re-export; sandbox image build in `docker-compose.yml` | after WP05 merges |
 | WP11 #12 | `/` redirects to `/chat` | WP11 merged: INT PR next |
-| Orchestrator, for WP20 #17 | `FakeModel(preferred_skill=...)`; wiring passes `demo-echo` | [INT PR #22](https://github.com/sralli/agent-harness/pull/22) (opened by the orchestrator): code approved on e275e39; integrator merged main in (wiring.py conflict with #16) so it needs code re-review of 963ad46, then integrator merges. Touches `api/wiring.py`, as does #16: whichever merges second rebases. |
+| Orchestrator, for WP20 #17 | `FakeModel(preferred_skill=...)`; wiring passes `demo-echo` | [INT PR #22](https://github.com/sralli/agent-harness/pull/22) (opened by the orchestrator): merged 14:43 after code re-review of 963ad46. Touches `api/wiring.py`, as does #16: whichever merges second rebases. |
 | WP20 #17 | `partial: true` entries in `docs/asks.yaml` for R33, R38, R48 | Builder adds them (AGENTS.md: builders edit asks.yaml for their own tests). |
 | WP13 #20 | `Makefile` target `eval-routing` | [INT PR #25](https://github.com/sralli/agent-harness/pull/25), merged 14:36 |
 | WP13 #20 | Optional `question` field on `RouteDecision` (replaces `"clarify"` sentinel) | after WP13 merges; domain change, small INT PR |
