@@ -4,6 +4,8 @@ asks:
     ask: "Simple web chat, CLI or messaging bot"
     packages: [WP02, WP11]
     tests:
+      - test: 'frontend/app/(chat)/__tests__/chat.test.ts::a reload mid-run reconnects, shows history and the pending card, and runs nothing'
+        partial: true  # WP11 frontend side only, against a typed mock of the WP02 endpoint
       - test: backend/tests/unit/test_agui.py::test_events_arrive_in_order_with_step_ids
         partial: true  # endpoint only; the chat UI is WP11
   - id: R2
@@ -13,7 +15,9 @@ asks:
   - id: R3
     ask: "Show which agent handles it"
     packages: [WP11, WP23]
-    tests: []
+    tests:
+      - test: 'frontend/app/(chat)/__tests__/chat.test.ts::answering a question card resumes the paused run'
+        partial: true  # WP11 frontend side only, against a typed mock of the WP02 endpoint
   - id: R4
     ask: "Clarify when unclear"
     packages: [WP13]
@@ -52,7 +56,9 @@ asks:
   - id: R10
     ask: "Approval before mock sends"
     packages: [WP14, WP11]
-    tests: []
+    tests:
+      - test: 'frontend/app/(chat)/__tests__/chat.test.ts::approve sends the right resume payload'
+        partial: true  # WP11 frontend side only, against a typed mock of the WP02 endpoint
   - id: R11
     ask: "Survive restart: conversations, checkpoints, artifacts, approvals"
     packages: [WP00, WP21]
@@ -208,7 +214,9 @@ asks:
   - id: R44
     ask: "Exact action; reject does nothing; edits re-approved"
     packages: [WP14, WP11]
-    tests: []
+    tests:
+      - test: 'frontend/app/(chat)/__tests__/chat.test.ts::edit sends the right resume payload'
+        partial: true  # WP11 frontend side only, against a typed mock of the WP02 endpoint
   - id: R45
     ask: "No duplicate records or sends"
     packages: [WP14, WP21, WP08]
@@ -251,6 +259,8 @@ asks:
     ask: "AG-UI chat with generative cards (ours)"
     packages: [WP02, WP11]
     tests:
+      - test: 'frontend/app/(chat)/__tests__/chat.test.ts::answering a question card resumes the paused run'
+        partial: true  # WP11 frontend side only, against a typed mock of the WP02 endpoint
       - test: backend/tests/unit/test_agui.py::test_events_arrive_in_order_with_step_ids
         partial: true  # server events only; cards are WP11
   - id: R54

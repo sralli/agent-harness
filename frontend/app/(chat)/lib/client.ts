@@ -1,0 +1,87 @@
+import { ROUTES, type AgUiEvent, type ChatMessage, type ResumePayload, type RunAgentInput, type RunHistory } from "./contract";
+import { readEvents } from "./sse";
+
+export type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
+
+export class HttpError extends Error {
+  readonly status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
+
+/** Talks to the AG-UI endpoint. fetch and the token source are injected so tests need no network. */
+export class AgUiClient {
+  private readonly baseUrl: string;
+  private readonly fetchFn: FetchLike;
+  private readonly getToken: () => string | null;
+
+  constructor(baseUrl: string, fetchFn: FetchLike, getToken: () => string | null) {
+    this.baseUrl = baseUrl;
+    this.fetchFn = fetchFn;
+    this.getToken = getToken;
+  }
+
+  private headers(extra: Record<string, string> = {}): Record<string, string> {
+    const token = this.getToken();
+    return token ? { ...extra, Authorization: `Bearer ${token}` } : extra;
+  }
+
+  private async post(input: RunAgentInput): Promise<AsyncGenerator<AgUiEvent>> {
+    const res = await this.fetchFn(this.baseUrl + ROUTES.agent, {
+      method: "POST",
+      headers: this.headers({ "Content-Type": "application/json", Accept: "text/event-stream" }),
+      body: JSON.stringify(input),
+    });
+    if (!res.ok || !res.body) throw new HttpError(res.status, `agent request failed (${res.status})`);
+    return readEvents(res.body);
+  }
+
+  /** Send a user message (the server resumes a pending interrupt or routes it). */
+  send(threadId: string, runId: string, messages: ChatMessage[]): Promise<AsyncGenerator<AgUiEvent>> {
+    return this.post({ threadId, runId, messages, state: {}, tools: [], context: [], forwardedProps: {} });
+  }
+
+  /** Answer a paused interrupt by its id. The server resumes the run it paused, never a new one. */
+  resume(threadId: string, runId: string, payload: ResumePayload): Promise<AsyncGenerator<AgUiEvent>> {
+    const resume = [{ interruptId: payload.interruptId, status: "resolved" as const, payload }];
+    return this.post({ threadId, runId, messages: [], state: {}, tools: [], context: [], resume, forwardedProps: {} });
+  }
+
+  /**
+   * Reload while a card is open: an empty request with no resume. WP02 answers with the snapshot and
+   * the open interrupt and runs nothing. Only call this when a card was pending, because on a thread
+   * with no open interrupt the same request would start a new run.
+   */
+  reconnect(threadId: string, runId: string): Promise<AsyncGenerator<AgUiEvent>> {
+    return this.post({ threadId, runId, messages: [], state: {}, tools: [], context: [], forwardedProps: {} });
+  }
+
+  async history(runId: string): Promise<RunHistory> {
+    const res = await this.fetchFn(this.baseUrl + ROUTES.runHistory(runId), { headers: this.headers() });
+    if (!res.ok) throw new HttpError(res.status, `history failed (${res.status})`);
+    return (await res.json()) as RunHistory;
+  }
+}
+
+export async function signIn(base: string, f: FetchLike, email: string, password: string): Promise<string> {
+  const res = await f(base + ROUTES.login, {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ username: email, password }).toString(),
+  });
+  if (!res.ok) throw new HttpError(res.status, "Sign-in failed. Check your email and password.");
+  const body = (await res.json()) as { access_token?: unknown };
+  if (typeof body.access_token !== "string" || body.access_token === "") throw new HttpError(res.status, "Sign-in failed. The server sent no token.");
+  return body.access_token;
+}
+
+export async function signUp(base: string, f: FetchLike, email: string, password: string): Promise<void> {
+  const res = await f(base + ROUTES.register, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email, password }),
+  });
+  if (!res.ok) throw new HttpError(res.status, "Sign-up failed. Try another email or a longer password.");
+}
