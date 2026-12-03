@@ -13,10 +13,14 @@ services:
       retries: 20
     volumes: ["pgdata:/var/lib/postgresql/data"]
 
-  # Build stub: WP05 fills in the real sandbox image. Build with `docker compose build sandbox`.
+  # Sandbox image (WP05): Python plus harness_sdk, run with no network, read-only root and limits.
+  # Build with `docker compose build sandbox`; the tag matches DockerSandbox's default image.
+  # The same image is also built by harness.adapters.sandbox.build_image.
   sandbox:
-    build: ./sandbox
-    image: harness-sandbox:dev
+    build:
+      context: ./backend
+      dockerfile: ../docker/sandbox/Dockerfile
+    image: harness-sandbox:latest
     profiles: ["build"]
 
 volumes:
