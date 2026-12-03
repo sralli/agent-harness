@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 import hashlib
+from collections.abc import Sequence
 from uuid import UUID
 
 from harness.domain.records import ArtifactRecord
-from harness.domain.types import VersionRef
+from harness.domain.types import EntityRef, VersionRef
 from harness.ports import Clock
 from harness.ports.stores import ArtifactStore
 
@@ -28,9 +29,9 @@ class ArtifactVersioner:
         artifact_id: str,
         kind: str,
         content: str,
-        inputs: list[VersionRef] | None = None,
+        inputs: Sequence[VersionRef | EntityRef] | None = None,
     ) -> ArtifactRecord:
-        refs = inputs or []
+        refs = list(inputs or [])
         digest = content_hash(content)
         latest = await self._store.get(user_id, artifact_id)
         if latest is not None and latest.content_hash == digest and latest.inputs == refs:

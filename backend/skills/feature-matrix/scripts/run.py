@@ -6,7 +6,7 @@ from typing import Any
 
 from harness_sdk import artifacts, docs, finish, patents
 from harness_sdk.client import ToolError
-from harness_sdk.types import VersionRef
+from harness_sdk.types import EntityRef
 
 type Rec = dict[str, Any]  # Any: JSON records from tools and artifacts
 
@@ -182,12 +182,12 @@ for note_id in note_ids:
                 }
         rows.append({"invention_id": inv, "feature": feat["feature"], "cells": cells})
 
-# lineage: the inventions compared and every publication read; a change to one reopens this
-lineage: list[VersionRef] = [
-    {"id": i, "version": 1}
-    for i in sorted(
+# lineage: the inventions compared and the publications actually fetched; a change reopens this
+lineage: list[EntityRef] = [
+    {"id": entity}
+    for entity in sorted(
         {str(r["invention_id"]) for r in rows}
-        | {str(i["id"]) for i in patents.search(query="")["items"]}
+        | {pub_id for pubs in by_family.values() for pub_id, _ in pubs}
     )
 ]
 ref = artifacts.save(

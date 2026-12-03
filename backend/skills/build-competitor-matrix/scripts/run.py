@@ -6,7 +6,7 @@ from typing import Any
 
 from harness_sdk import artifacts, companies, evidence, finish, pages, products
 from harness_sdk.client import ToolError
-from harness_sdk.types import VersionRef
+from harness_sdk.types import EntityRef
 
 type Row = dict[str, Any]  # Any: JSON rows from the tools
 
@@ -196,8 +196,8 @@ def main() -> None:
         "rows": [build_row(c) for c in collected],
         "sources": source_list(collected),
     }
-    # lineage: every search result and page the entries were read from
-    lineage: list[VersionRef] = [{"id": s["result_id"], "version": 1} for s in result["sources"]]
+    # lineage: every search result the entries were read from (fetched or failed)
+    lineage: list[EntityRef] = [{"id": s["result_id"]} for s in result["sources"]]
     ref = artifacts.save(
         kind="competitor-matrix", content=json.dumps(result, sort_keys=True), inputs=lineage
     )

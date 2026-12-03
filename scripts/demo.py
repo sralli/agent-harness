@@ -77,7 +77,12 @@ from harness.core.router import Router
 from harness.core.skills import SkillResolver
 from harness.domain.context import StepContext
 from harness.domain.errors import UnsafeRecording
-from harness.domain.records import CollectionMember, RunRecord, StepRecord
+from harness.domain.records import (
+    ArtifactRecord,
+    CollectionMember,
+    RunRecord,
+    StepRecord,
+)
 from harness.domain.results import Limits
 from harness.domain.types import (
     ArtifactStatus,
@@ -155,6 +160,9 @@ class StoryResult:
 
     stale: list[VersionRef]
     stale_kinds: list[str]  # artifact kinds the lineage reached, sorted, no repeats
+    by_invention: dict[
+        str, list[str]
+    ]  # invention id -> "kind:status" of every artifact listing it
     cancelled: list[str]
     blocked: list[str]
     untouched: list[VersionRef]
@@ -561,6 +569,15 @@ async def story(model_for: Callable[[World], ModelPort], out: TextIO) -> StoryRe
         shutil.rmtree(workdir, ignore_errors=True)
 
 
+def _status_by_invention(rows: list[ArtifactRecord]) -> dict[str, list[str]]:
+    out: dict[str, list[str]] = {}
+    for row in rows:
+        for ref in row.inputs:
+            if ref.id.startswith("INV-"):
+                out.setdefault(ref.id, []).append(f"{row.kind}:{row.status.value}")
+    return out
+
+
 async def collect(
     w: World, old: dict[str, VersionRef], statuses: dict[str, str], old_send: SendState
 ) -> StoryResult:
@@ -582,6 +599,7 @@ async def collect(
             for r in rows
             if r.status is ArtifactStatus.STALE
         ],
+        by_invention=_status_by_invention(rows),
         stale_kinds=sorted({r.kind for r in rows if r.status is ArtifactStatus.STALE}),
         cancelled=[a.approval_id for a in approvals if a.status.value == "cancelled"],
         blocked=[

@@ -18,7 +18,7 @@ from harness.domain.tools import (
     GetArtifactIn,
     SaveArtifactIn,
 )
-from harness.domain.types import VersionRef
+from harness.domain.types import EntityRef, VersionRef
 from harness.ports import ArtifactStore, Clock
 
 
@@ -34,7 +34,7 @@ async def save_version(
     artifact_id: str,
     record_kind: str,
     content: str,
-    inputs: list[VersionRef],
+    inputs: list[VersionRef | EntityRef],
 ) -> ArtifactRefOut:
     """Unchanged content returns the current version; changed content makes version n+1."""
     content_hash = hashlib.sha256(content.encode()).hexdigest()

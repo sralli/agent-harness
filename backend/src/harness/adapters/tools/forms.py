@@ -14,7 +14,7 @@ from harness.adapters.tools.write_tools import artifact_id_for, save_version
 from harness.domain.context import StepContext
 from harness.domain.errors import NotFound, ToolFailure
 from harness.domain.tools import FormIn, FormOut, IdIn, ValidateOut
-from harness.domain.types import FieldStatus, VersionRef
+from harness.domain.types import EntityRef, FieldStatus
 from harness.ports import ArtifactStore, Clock
 
 FORM_KIND = "form"
@@ -53,7 +53,7 @@ class FormsFill(ToolHandler[FormIn, FormOut]):
             FORM_KIND,
             content,
             # lineage: the form is made from this invention's facts
-            [VersionRef(id=candidate, version=1)] if candidate else [],
+            [EntityRef(id=candidate)] if candidate else [],
         )
         return FormOut(form_id=ref.artifact_id, fields=fields)
 
