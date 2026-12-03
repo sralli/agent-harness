@@ -13,7 +13,13 @@ from fastapi import FastAPI
 from pydantic import JsonValue
 from tests.support import ALICE, BOB, T0
 
-from harness.adapters.memory import MemoryRunStore, MemoryStepStore, UuidIds
+from harness.adapters.memory import (
+    MemoryArtifactStore,
+    MemoryRunStore,
+    MemoryStepStore,
+    MemoryToolCallLog,
+    UuidIds,
+)
 from harness.api.agui import AguiService, RunEventBuffer, build_router
 from harness.api.agui.seams import (
     AskInterrupt,
@@ -21,9 +27,16 @@ from harness.api.agui.seams import (
     PendingInterrupt,
     TextReply,
 )
-from harness.domain.records import RunRecord, StepRecord
+from harness.domain.records import ArtifactRecord, RunRecord, StepRecord, ToolCallRecord
 from harness.domain.results import HarnessEvent
-from harness.domain.types import EventKind, RunStatus, StepStatus
+from harness.domain.types import (
+    ArtifactStatus,
+    EventKind,
+    RunStatus,
+    StepStatus,
+    ToolOutcome,
+    VersionRef,
+)
 
 
 class Owners:
@@ -94,13 +107,18 @@ class FakeGraph:
 class Rig:
     def __init__(self) -> None:
         self.steps, self.runs, self.buffer = MemoryStepStore(), MemoryRunStore(), RunEventBuffer()
+        self.tool_calls, self.artifacts = MemoryToolCallLog(), MemoryArtifactStore()
         self.graph = FakeGraph(self.steps, self.buffer)
         self.user = ALICE
         self.service = service = AguiService(
             self.graph, self.steps, Owners(), self.buffer, UuidIds()
         )
         app = FastAPI()
-        app.include_router(build_router(service, self.steps, self.runs, lambda: self.user))
+        app.include_router(
+            build_router(
+                service, self.steps, self.runs, self.tool_calls, self.artifacts, lambda: self.user
+            )
+        )
         self.client = httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t")
 
     async def post(self, text: str, thread: str = "t1") -> list[dict[str, Any]]:
@@ -174,6 +192,66 @@ async def test_history_returns_same_steps_as_stream(rig: Rig) -> None:
     resp = await rig.client.get(f"/runs/{run_id}/history")
     assert resp.status_code == 200
     assert resp.json()["steps"] == streamed
+
+
+def _run(run_id: str, user: UUID) -> RunRecord:
+    return RunRecord(
+        run_id=run_id, thread_id="t1", user_id=user, agent="research",
+        status=RunStatus.PAUSED, created_at=T0, updated_at=T0,
+    )  # fmt: skip
+
+
+def _call(key: str, run_id: str, user: UUID, tool: str) -> ToolCallRecord:
+    return ToolCallRecord(
+        call_key=key, run_id=run_id, step_id="s", user_id=user, tool=tool,
+        args_hash="h", outcome=ToolOutcome.OK, created_at=T0,
+    )  # fmt: skip
+
+
+def _artifact(user: UUID, aid: str, **over: object) -> ArtifactRecord:
+    base: dict[str, object] = {
+        "artifact_id": aid, "version": 1, "kind": "brief", "user_id": user,
+        "content": "text", "content_hash": "h", "created_at": T0,
+    }  # fmt: skip
+    return ArtifactRecord.model_validate(base | over)
+
+
+async def test_history_adds_this_runs_tool_calls_artifacts_and_unknown_mode(rig: Rig) -> None:
+    events = await rig.post("go")
+    run_id = events[0]["runId"]
+    await rig.runs.put(_run(run_id, ALICE))
+    before = (await rig.client.get(f"/runs/{run_id}/history")).json()["steps"]
+    step = (await rig.steps.list_for_run(ALICE, run_id))[0]
+    await rig.steps.append(
+        step.model_copy(update={"outputs": [VersionRef(id="a1", version=1)], "seq": None})
+    )
+    await rig.tool_calls.put(_call("k1", run_id, ALICE, "web.fetch"))
+    await rig.tool_calls.put(_call("k2", "other-run", ALICE, "web.search"))
+    await rig.tool_calls.put(_call("k3", run_id, BOB, "web.search"))
+    await rig.artifacts.save(_artifact(ALICE, "a1"))
+    await rig.artifacts.save(_artifact(ALICE, "a2"))  # not listed by this run's steps
+    await rig.artifacts.save(_artifact(BOB, "a1", content="bobs"))
+    await rig.artifacts.mark_stale(ALICE, VersionRef(id="a1", version=1), "source changed")
+    body = (await rig.client.get(f"/runs/{run_id}/history")).json()
+    assert body["tool_calls"] == [{"call_key": "k1", "tool": "web.fetch"}]
+    assert body["artifacts"] == [
+        {
+            "artifact_id": "a1", "version": 1, "kind": "brief", 
+            "content": "text", "status": ArtifactStatus.STALE.value,
+            "stale_reason": "source changed",
+        }
+    ]  # fmt: skip
+    assert body["mode"]["kind"] == "unknown"
+    assert "recovery" not in body
+    assert list(body["steps"]) == list(before)  # same step ids, shape unchanged
+    assert set(body["steps"][step.step_id]) == set(before[step.step_id])
+
+
+async def test_history_extra_fields_are_empty_for_a_bare_run(rig: Rig) -> None:
+    run_id = (await rig.post("go"))[0]["runId"]
+    await rig.runs.put(_run(run_id, ALICE))
+    body = (await rig.client.get(f"/runs/{run_id}/history")).json()
+    assert body["tool_calls"] == [] and body["artifacts"] == []
 
 
 async def test_other_users_thread_and_history_look_missing(rig: Rig) -> None:
