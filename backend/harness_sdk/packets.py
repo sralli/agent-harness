@@ -26,6 +26,7 @@ def build(
 def request_send(
     packet_id: str,
     version: int,
+    recipient: str | None = None,
 ) -> ApprovalRequired:
     """Request a send; needs approval.
 
@@ -34,4 +35,6 @@ def request_send(
     args: dict[str, object] = {}
     args["packet_id"] = packet_id
     args["version"] = version
+    if recipient is not None:
+        args["recipient"] = recipient
     return call_request("packets.request_send", args)

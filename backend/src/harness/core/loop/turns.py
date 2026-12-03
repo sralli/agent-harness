@@ -7,6 +7,7 @@ from uuid import UUID
 
 from langgraph.types import interrupt
 
+from harness.core.approvals import Decision
 from harness.core.loop.code_step import CodeStep
 from harness.core.loop.deps import LoopDeps, ref_of
 from harness.core.loop.phase_gate import PhaseGate
@@ -14,6 +15,7 @@ from harness.core.loop.run_closer import RunCloser
 from harness.core.loop.state import MAX_MODEL_TURNS, MAX_RETRIES, LoopState, LoopUpdate, Outcome
 from harness.domain.context import StepContext
 from harness.domain.decisions import NextActionDecision
+from harness.domain.errors import ApprovalMismatch
 from harness.domain.loop import (
     AgentManifest,
     AskUser,
@@ -26,6 +28,19 @@ from harness.domain.loop import (
 from harness.domain.records import StepRecord
 from harness.domain.results import ModelInputs
 from harness.domain.types import Purpose, StepStatus
+
+_RULES = (
+    "Pick exactly one action for this turn. Rules: while a skill listed in `skills` is not in "
+    "`done_skills`, run the next one (run_skill). Use ask_user only when `pending_question` is set "
+    "or a person's decision is required; never ask about something a listed skill produces. "
+    "Use finish_phase only when every listed skill is done; a gate decides whether the phase "
+    "really ends. Do not repeat a skill that is done."
+)
+
+
+def _instructions(manifest: AgentManifest, phase: str) -> str:
+    """What the live model is told each turn: the agent's own instructions, the phase, the rules."""
+    return f"{manifest.instructions}\n\nCurrent phase: {phase}.\n{_RULES}"
 
 
 class TurnRunner:
@@ -81,7 +96,7 @@ class TurnRunner:
                     "pending_question": state.get("pending"),
                     "answers": state.get("qa", []),  # what the user said to each question
                 },
-                instructions="Pick exactly one action for this turn.",
+                instructions=_instructions(self._m, phase.name),
             ),
             NextActionDecision,
             ctx,
@@ -184,18 +199,52 @@ class TurnRunner:
         reply = str(
             interrupt(pending)
         )  # on resume LangGraph re-runs this node; nothing above writes
+        user = UUID(state["user_id"])
+        blocker: str | None = None
+        approval = pending.get("approval")
+        if approval is not None:
+            verdict = reply.strip().lower()
+            if verdict not in ("approve", "reject"):
+                return {}  # not a decision: the question stays pending and is asked again
+            blocker = await self._decide(user, approval, verdict)
         step_id = state.get("waiting_step")
         if step_id is not None:
-            last = (await self._d.steps.history(UUID(state["user_id"]), step_id))[-1]
+            last = (await self._d.steps.history(user, step_id))[-1]
+            status = StepStatus.BLOCKED if blocker else StepStatus.DONE
             await self._d.steps.append(
                 last.model_copy(
                     update={
-                        "status": StepStatus.DONE,
-                        "blocker": None,
+                        "status": status,
+                        "blocker": blocker,
                         "next_action": "decide",
                         "finished_at": self._d.clock.now(),
                     }
                 )
             )
         qa = [*state.get("qa", []), {"question": str(pending["question"]), "answer": reply}]
-        return {"answers": [*state.get("answers", []), reply], "qa": qa, "pending": None}
+        update: LoopUpdate = {
+            "answers": [*state.get("answers", []), reply],
+            "qa": qa,
+            "pending": None,
+        }
+        queue = list(state.get("approval_queue", []))
+        if queue:  # the same step raised more approvals: ask the next one
+            update["pending"], update["approval_queue"] = queue[0], queue[1:]
+            if step_id is not None:
+                closed = (await self._d.steps.history(user, step_id))[-1]
+                update["waiting_step"] = await self._wait(closed, queue[0])
+        return update
+
+    async def _decide(self, user: UUID, approval: dict[str, str], verdict: str) -> str | None:
+        """Record the person's decision. Returns why the step ended, or None when approved."""
+        service = self._d.approvals
+        if service is None:
+            raise TypeError("an approval is pending but the loop has no ApprovalService")
+        decision = Decision.APPROVE if verdict == "approve" else Decision.REJECT
+        try:
+            await service.decide(user, approval["approval_id"], approval["fingerprint"], decision)
+        except ApprovalMismatch:  # an edit to the packet cancelled it while the run was paused
+            return f"approval {approval['approval_id']} is no longer pending (packet changed)"
+        if decision is Decision.REJECT:
+            return "send rejected by the person; nothing was sent"
+        return None

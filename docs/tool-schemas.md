@@ -1048,6 +1048,11 @@ Input:
       "title": "Packet Id",
       "type": "string"
     },
+    "recipient": {
+      "default": "counsel",
+      "title": "Recipient",
+      "type": "string"
+    },
     "version": {
       "title": "Version",
       "type": "integer"
@@ -1068,6 +1073,54 @@ Output:
 {
   "additionalProperties": false,
   "properties": {
+    "approval_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Approval Id"
+    },
+    "fingerprint": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Fingerprint"
+    },
+    "packet": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Packet"
+    },
+    "recipient": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Recipient"
+    },
     "status": {
       "title": "Status",
       "type": "string"

@@ -16,3 +16,12 @@ Costs and safety:
 * About one model call per loop turn (a few dozen), mostly Sonnet. Read the printed story before committing the file.
 * The model only chooses the next skill; the skills are the repo's own tested scripts. The subprocess sandbox that runs them is not a security boundary (D31, #34), so do not point this at untrusted code.
 * The live model may choose differently from the fake one; the approval, change and recovery steps of the story are scripted and behave the same.
+
+## Why the first live run showed Patent paused with 0 saved artifacts (REF2 finding)
+
+The first recording had the Patent agent `paused` with 0 saved artifacts, while the fake run saves 8 before it stops at `select`. That was a harness bug, in two parts:
+
+1. **The live model was given no agent instructions.** Each turn sent Claude only `phase`, `skills`, `done_skills` and the one line "Pick exactly one action for this turn." The agent's `SKILL.md` (what the phases are, "run invention-intake, then gap-questions") never reached the model, and nothing said when `ask_user` is allowed. With no context, the live model could answer `ask_user` on turn one. The loop pauses on that question, so the run was `paused` before any skill had run. The fake model follows fixed rules and never does this. Fix: `TurnRunner` now sends the agent's instructions, the current phase and explicit action rules (`core/loop/turns.py`).
+2. **The demo printed a fixed line** ("The Patent agent stops at 'select'") whatever the run did, so the story read as if the live run had reached `select`. It now prints the phase the run actually stopped at, taken from its step records.
+
+The earlier recording is no longer representative. The owner should run `make record` again; this session cannot (no key).

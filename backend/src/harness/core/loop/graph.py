@@ -76,7 +76,11 @@ class ParentLoop:
             return "ask" if state.get("pending") else "turn"
 
         sub.add_conditional_edges("turn", after_turn)
-        sub.add_edge("ask", "turn")
+
+        def after_ask(state: LoopState) -> Literal["ask", "turn"]:
+            return "ask" if state.get("pending") else "turn"  # a non-decision asks again
+
+        sub.add_conditional_edges("ask", after_ask)
         return sub.compile()
 
     async def _route(self, state: LoopState) -> LoopUpdate:
@@ -149,6 +153,7 @@ class ParentLoop:
                 status="paused",
                 question=str(value["question"]),
                 options=[str(o) for o in value.get("options", [])],
+                approval=value.get("approval"),
                 agent=out.get("agent"),
                 refs=list(out.get("refs", [])),
             )

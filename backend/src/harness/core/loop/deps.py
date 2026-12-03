@@ -6,6 +6,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any, Protocol
 
+from harness.core.approvals import ApprovalService
 from harness.core.loop.gates import GateProvider
 from harness.core.skills import SkillResolver
 from harness.domain.context import StepContext
@@ -42,6 +43,7 @@ class LoopDeps:
     gates: GateProvider
     phase_skills: Mapping[str, Mapping[str, tuple[str, ...]]]
     subagents: SubagentRunner | None = None
+    approvals: ApprovalService | None = None  # decides the approvals a paused run waits on
 
 
 def ref_of(text: str) -> VersionRef:

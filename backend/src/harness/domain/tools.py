@@ -130,10 +130,15 @@ class PacketIn(_Model):
 class RequestSendIn(_Model):
     packet_id: str
     version: int
+    recipient: str = "counsel"
 
 
 class ApprovalRequiredOut(_Model):
     status: str
+    approval_id: str | None = None  # set when the door raised the approval
+    fingerprint: str | None = None
+    recipient: str | None = None
+    packet: str | None = None
 
 
 def _t(

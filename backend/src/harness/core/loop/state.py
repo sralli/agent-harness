@@ -38,6 +38,7 @@ class LoopUpdate(TypedDict, total=False):
     waiting_step: str  # step_id of the WAITING step for the pending question
     pending: dict[str, Any] | None  # Any: question + options JSON
     answers: list[str]
+    approval_queue: list[dict[str, Any]]  # Any: JSON; more approvals raised by the same step
 
 
 class _Identity(TypedDict):
@@ -58,5 +59,6 @@ class LoopResult(Frozen):
     reason: str = ""
     question: str | None = None
     options: list[str] = []  # noqa: RUF012  # frozen pydantic copies defaults
+    approval: dict[str, str] | None = None  # set when the pause is an approval decision
     agent: str | None = None
     refs: list[str] = []  # noqa: RUF012
