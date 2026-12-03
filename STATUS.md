@@ -1,12 +1,12 @@
 # Status
 
-Edited only by the integrator, from PR state. Last checked 2026-12-03 12:30 UTC.
+Edited only by the integrator, from PR state. Last checked 2026-12-03 12:40 UTC.
 
-- **Merged:** WP00 (#2), WP04 (#4), WP07 (#6), WP09 (#5, 12:19), WP08 (#9, 12:21), WP06 (#3, 12:22), WP03 (#13, 12:24), WP01 (#10, 12:27). WP02 (#11) merging now under `LOCK WP02`.
-- **In review:** WP11 (#12) approved, next in the merge queue. WP05 (#8) and WP10 (#7) have changes requested. INT #14, #15 await code review.
+- **Merged:** WP00, WP01, WP02, WP03, WP04, WP06, WP07, WP08, WP09, WP11 (10 of 12 in waves 0-1; WP02 and WP11 landed 12:30).
+- **In review:** WP05 (#8) and WP10 (#7), both with changes requested. INT #14, #15, #16 await code review.
 - **Blocked:** none hard. WP05 needs the owner's Docker run before merge; WP10's builder has not pushed since 11:12.
 
-**Wave 2 ready to start (all dependencies merged): WP13, WP16, WP18, WP20.** WP23 becomes ready when WP02 and WP11 land.
+**Wave 2 ready to start (all dependencies merged): WP13, WP16, WP18, WP20, WP23.** Everything else waits on WP10 and/or WP05.
 
 | Wave-2 package | Depends on | Still waiting on |
 |---|---|---|
@@ -21,7 +21,7 @@ Edited only by the integrator, from PR state. Last checked 2026-12-03 12:30 UTC.
 | WP20 | WP03, WP06 | **ready** |
 | WP21 | WP10, WP12, WP14, WP05 | WP05, WP10, WP12, WP14 |
 | WP22 | WP09, WP16, WP18 | WP16, WP18 |
-| WP23 | WP02, WP11 | WP02 (merging), WP11 |
+| WP23 | WP02, WP11 | **ready** |
 
 ## Cross-package issues (integrator watching)
 
@@ -49,7 +49,7 @@ Edited only by the integrator, from PR state. Last checked 2026-12-03 12:30 UTC.
 |---|---|---|---|---|---|---|---|
 | WP00 Spine | 0 | Owner + code reviewer | merged | | wp/00-spine / [PR #2](https://github.com/sralli/agent-harness/pull/2) | Docker daemon missing here: fallback used, see PR | Owner approval, then wave 1 |
 | WP01 Login and ownership | 1 | SR1 | merged | | wp/01-login-and-ownership / [PR #10](https://github.com/sralli/agent-harness/pull/10) | | Done. Integrator: wiring (Auth, HARNESS_JWT_SECRET) |
-| WP02 AG-UI endpoint and sessions | 1 | SR1 | in review | | wp/02-agui-endpoint / [PR #11](https://github.com/sralli/agent-harness/pull/11) | Merging now (LOCK WP02 12:28) | Merge |
+| WP02 AG-UI endpoint and sessions | 1 | SR1 | merged | | wp/02-agui-endpoint / [PR #11](https://github.com/sralli/agent-harness/pull/11) | | Done. Integrator: wire AguiService |
 | WP03 Agents and skills runtime | 1 | SR2 | merged | | wp/03-agents-skills-runtime / [PR #13](https://github.com/sralli/agent-harness/pull/13) | | Done. Integrator: wire PluginSkills |
 | WP04 Tool door | 1 | SR3 | merged | | wp/04-tool-door / [PR #4](https://github.com/sralli/agent-harness/pull/4) | | Done. Integrator: wiring + SourceStore port |
 | WP05 Code sandbox | 1 | SR2 | changes requested | | wp/05-code-sandbox / [PR #8](https://github.com/sralli/agent-harness/pull/8) | Owner must run Docker suite; `needs-owner-look` | Re-review of e690836 |
@@ -58,7 +58,7 @@ Edited only by the integrator, from PR state. Last checked 2026-12-03 12:30 UTC.
 | WP08 Fixture tools and mock firm | 1 | SR4 | merged | | wp/08-fixture-tools / [PR #9](https://github.com/sralli/agent-harness/pull/9) | | Done. Integrator: ToolBackend port, wire handlers into Gateway |
 | WP09 Model switch | 1 | SR4 | merged | | wp/09-model-switch / [PR #5](https://github.com/sralli/agent-harness/pull/5) | | Done. Integrator: wiring for model modes |
 | WP10 Artifacts and evidence store | 1 | SR5 | changes requested | | wp/10-artifacts-evidence / [PR #7](https://github.com/sralli/agent-harness/pull/7) | No push since 11:12 | Builder fixes spec and code items |
-| WP11 Chat UI | 1 | SR1 | in review | | wp/11-chat-ui / [PR #12](https://github.com/sralli/agent-harness/pull/12) | | Spec + code approved on a402372; merge after WP02 |
+| WP11 Chat UI | 1 | SR1 | merged | | wp/11-chat-ui / [PR #12](https://github.com/sralli/agent-harness/pull/12) | | Done. Integrator: frontend test script, `/` redirect |
 | WP12 Parent loop and phases | 2 | SR5 | todo | | | | |
 | WP13 Router and routing eval | 2 | SR5 | todo | | | | Ready to start |
 | WP14 Approvals and send-once | 2 | SR3 | todo | | | | |
@@ -70,6 +70,6 @@ Edited only by the integrator, from PR state. Last checked 2026-12-03 12:30 UTC.
 | WP20 Shared skills | 2 | SR6 | todo | | | | Ready to start |
 | WP21 Change tracker and restart recovery | 2 | SR3 | todo | | | | |
 | WP22 Fake model rules | 2 | SR4 | todo | | | | |
-| WP23 Live tracker | 2 | SR1 | todo | | | | |
+| WP23 Live tracker | 2 | SR1 | todo | | | | Ready to start |
 | WP24 Adversarial and end-to-end tests | 3 | SR5 | todo | | | | |
 | WP25 Demo, README and recording | 3 | SR6 | todo | | | | |
