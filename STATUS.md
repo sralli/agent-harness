@@ -3,7 +3,7 @@
 Edited only by the integrator, from PR state. Last checked 2026-12-03 13:10 UTC.
 
 - **Merged:** wave 1: WP00-WP04, WP06-WP09, WP11 (10 of 12). Wave 2: WP16 (12:48), WP23 (12:52), WP18 (12:54), WP13 (13:07).
-- **In review:** WP22 (#24, changes requested), WP10 (#7, changes requested, no builder push since 11:12). INT #14, #15, #16, #22, #23 await code review; none has a verdict yet (oldest opened 11:27).
+- **In review:** WP22 (#24, changes requested), WP10 (#7, changes requested, no builder push since 11:12). INT #14, #15, #16, #22, #23, #25 await code review; none has a verdict yet (oldest opened 11:27). The code reviewer may only be watching `WPnn` PRs.
 - **Blocked:** WP05 (#8) paused by the orchestrator until the owner rules on sandbox scope (Docker as the only boundary?); also needs the owner's Docker run (D28). WP20 (#17) waits on INT #22. WP10 gates WP12, WP14, WP17, WP19, WP21.
 
 **Wave 2 ready to start (all dependencies merged, not yet opened):** none. WP13, WP16, WP18, WP23 merged; WP20 and WP22 are open. WP17 next once WP10 merges.
@@ -45,7 +45,7 @@ Edited only by the integrator, from PR state. Last checked 2026-12-03 13:10 UTC.
 | WP11 #12 | `/` redirects to `/chat` | WP11 merged: INT PR next |
 | Orchestrator, for WP20 #17 | `FakeModel(preferred_skill=...)`; wiring passes `demo-echo` | [INT PR #22](https://github.com/sralli/agent-harness/pull/22) (opened by the orchestrator), awaiting code review; integrator merges. Touches `api/wiring.py`, as does #16: whichever merges second rebases. |
 | WP20 #17 | `partial: true` entries in `docs/asks.yaml` for R33, R38, R48 | Builder adds them (AGENTS.md: builders edit asks.yaml for their own tests). |
-| WP13 #20 | `Makefile` target `eval-routing` | WP13 merged: INT PR now |
+| WP13 #20 | `Makefile` target `eval-routing` | [INT PR #25](https://github.com/sralli/agent-harness/pull/25), awaiting code review |
 | WP13 #20 | Optional `question` field on `RouteDecision` (replaces `"clarify"` sentinel) | after WP13 merges; domain change, small INT PR |
 | WP11 #12, WP23 #18 | `frontend/package.json` `test` script run by `make frontend-check` | [INT PR #23](https://github.com/sralli/agent-harness/pull/23), awaiting code review |
 | WP23 #18 | Mount `<Tracker>` beside the chat page; `TrackerSource` adapter on `ChatController` events | after WP23 merges |
