@@ -42,6 +42,7 @@ class StaleWork(Frozen):
     blocked: list[VersionRef] = Field(default_factory=lambda: [])
     cancelled_approvals: list[str] = Field(default_factory=lambda: [])
     rechecks: dict[str, str] = Field(default_factory=lambda: {})  # thread_id -> recheck run_id
+    recheck_failures: dict[str, str] = Field(default_factory=lambda: {})  # thread_id -> why
 
 
 class ChangeOutcome(Frozen):

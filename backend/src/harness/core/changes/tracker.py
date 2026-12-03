@@ -92,13 +92,14 @@ class ChangeTracker:
         for ref in marked:
             cancelled += await self._approvals.cancel_for_packet(user_id, ref.id, ref.version)
         await self._save_questions(user_id, impacts)
-        rechecks = await self._reopen_steps(user_id, marked)
+        rechecks, failures = await self._reopen_steps(user_id, marked)
         return StaleWork(
             user_id=user_id,
             artifacts=list(marked),
             blocked=[r for r, (_, b) in marked.items() if b],
             cancelled_approvals=cancelled,
             rechecks=rechecks,
+            recheck_failures=failures,
         )
 
     async def _save_questions(self, user_id: UUID, impacts: list[ImpactedInput]) -> None:
@@ -114,7 +115,7 @@ class ChangeTracker:
 
     async def _reopen_steps(
         self, user_id: UUID, marked: dict[VersionRef, tuple[str, bool]]
-    ) -> dict[str, str]:
+    ) -> tuple[dict[str, str], dict[str, str]]:
         """Append a stale (or blocked) event to each step that made or used stale work, then
         start one recheck run per affected thread."""
         threads: dict[str, list[VersionRef]] = {}
@@ -130,13 +131,17 @@ class ChangeTracker:
                 await self._emit(run, touched)
                 threads.setdefault(run.thread_id, []).extend(touched)
                 reasons.setdefault(run.thread_id, reason)
-        out: dict[str, str] = {}
+        started: dict[str, str] = {}
+        failures: dict[str, str] = {}
         for thread_id, refs in threads.items():
             unique = list(dict.fromkeys(refs))
-            out[thread_id] = await self._recheck.start(
-                user_id, thread_id, reasons[thread_id], unique
-            )
-        return out
+            try:
+                started[thread_id] = await self._recheck.start(
+                    user_id, thread_id, reasons[thread_id], unique
+                )
+            except Exception as err:  # one thread failing must not stop the others; it is reported
+                failures[thread_id] = f"{type(err).__name__}: {err}"
+        return started, failures
 
     async def _append_event(self, step: StepRecord, reason: str, blocked: bool) -> None:
         now = self._clock.now()

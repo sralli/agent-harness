@@ -509,3 +509,52 @@ async def test_kill_during_form_write_then_restart_gives_one_form_and_one_done_s
     history = await steps.history(ALICE, "s-form")
     assert [h.status for h in history].count(StepStatus.DONE) == 1
     assert history[-1].status is StepStatus.DONE
+
+
+class FlakyRechecks(Rechecks):
+    async def start(
+        self, user_id: UUID, thread_id: str, reason: str, stale: list[VersionRef]
+    ) -> str:
+        if thread_id == "t1":
+            raise RuntimeError("loop unavailable")
+        return await super().start(user_id, thread_id, reason, stale)
+
+
+async def test_a_failed_recheck_does_not_stop_other_threads_or_the_rest_of_boot() -> None:
+    w = World()
+    refs = await w.build()
+    # a second thread also uses INV-1 work, so two threads are affected
+    row = await w.versioner.save(ALICE, "note-INV-1", "k", "n", [VersionRef(id="INV-1", version=1)])
+    await w.steps.append(
+        StepRecord(
+            step_id="r2-note",
+            run_id="r2",
+            thread_id="t2",
+            user_id=ALICE,
+            agent="patent",
+            phase="work",
+            status=StepStatus.DONE,
+            outputs=[VersionRef(id="note-INV-1", version=row.version)],
+            started_at=T0,
+            finished_at=T0,
+        )
+    )
+    assert refs
+    flaky = FlakyRechecks()
+    w.tracker._recheck = flaky  # pyright: ignore[reportPrivateUsage]
+    fixtures = Fixtures({"patents": [member("A")]})
+    runs = MemoryRunStore()
+    await runs.put(run_row("rc", "tc", RunStatus.RUNNING))
+    resumer = Resumer()
+    rec, _ = boot(w, MemorySendLedger(), KillableFirm(), runs, resumer, Sandbox(), fixtures)
+    await rec.run()
+    fixtures.data = {"patents": [member("A"), member("SYN-US-5100001")]}
+
+    report = await rec.run()
+
+    assert (
+        list(report.rechecks_failed) == ["t1"]
+        and "loop unavailable" in report.rechecks_failed["t1"]
+    )
+    assert [t for t, _ in flaky.started] == ["t2"]  # the other thread was still rechecked
+    assert report.runs_resumed == ["rc"]  # step 5 still ran after the failed recheck
