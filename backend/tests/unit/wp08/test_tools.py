@@ -179,3 +179,54 @@ async def test_bad_fixture_data_is_a_typed_failure_not_a_crash(
     assert r.outcome is ToolOutcome.FAILED and r.error
     (world_dir / "keywords" / "keywords.json").write_text("not json")
     assert (await toolbox.call(CTX, "keywords.query", {"query": ""})).outcome is ToolOutcome.FAILED
+
+
+async def test_wrong_shaped_fixtures_are_typed_failures(
+    world_dir: Path, toolbox: FixtureToolbox
+) -> None:
+    cases = {
+        "keywords/keywords.json": ("keywords.query", {"query": ""}, CTX),
+        "reviews/reviews.json": ("reviews.query", {"query": ""}, CTX),
+        "search/results.json": ("products.search", {"query": ""}, CTX),
+        "patents/publications.json": ("patents.search", {"query": ""}, PCTX),
+        "patents/legal_status.json": ("patents.family", {"id": "SYN-US-1100001"}, PCTX),
+        "templates/disclosure_form.json": (
+            "forms.fill",
+            {"form": "disclosure_form", "fields": {}},
+            PCTX,
+        ),
+    }
+    for rel, (tool, args, ctx) in cases.items():
+        original = (world_dir / rel).read_text()
+        for broken in ("{}", "[]"):
+            (world_dir / rel).write_text(broken)
+            r = await toolbox.call(ctx, tool, args)
+            assert r.outcome is ToolOutcome.FAILED and r.error, (rel, broken)
+        (world_dir / rel).write_text(original)
+
+
+async def test_page_without_a_body_is_not_a_source(
+    world_dir: Path, toolbox: FixtureToolbox
+) -> None:
+    url = "https://quillonpresence.example/product"
+    page = world_dir / "competitors" / "quillon_product.json"
+    page.write_text(json.dumps({"url": url, "fetch": {"status": 200}}))
+    assert (await toolbox.call(CTX, "pages.fetch", {"url": url})).outcome is ToolOutcome.FAILED
+    page.write_text(json.dumps({"url": url, "fetch": {"status": 200, "body": None}}))
+    assert (await toolbox.call(CTX, "pages.fetch", {"url": url})).outcome is ToolOutcome.FAILED
+
+
+async def test_typed_value_without_a_reason_is_refused(
+    world_dir: Path, toolbox: FixtureToolbox
+) -> None:
+    (world_dir / "keywords" / "keywords.json").write_text(
+        '{"keywords": [{"keyword_id": "K", "v": {"kind": "unknown"}}]}'
+    )
+    assert (await toolbox.call(CTX, "keywords.query", {"query": ""})).outcome is ToolOutcome.FAILED
+
+
+async def test_row_search_finds_text_inside_typed_cells(toolbox: FixtureToolbox) -> None:
+    by_value = await toolbox.call(CTX, "keywords.query", {"query": "1900"})
+    assert [r["keyword_id"] for r in by_value.data["items"]] == ["K-01"]
+    by_reason = await toolbox.call(CTX, "keywords.query", {"query": "not reported"})
+    assert [r["keyword_id"] for r in by_reason.data["items"]] == ["K-06"]

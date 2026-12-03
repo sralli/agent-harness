@@ -20,7 +20,7 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict, Field
 
 from harness.adapters.tools.rows import Cell, to_cell
-from harness.domain.errors import NotFound
+from harness.domain.errors import NotFound, ToolFailure
 
 DOC_DIRS = ("notes", "people", "history", "venture", "alternatives")
 
@@ -76,6 +76,13 @@ def _read_json(path: Path) -> Any:  # noqa: ANN401  # Any: JSON document, shape 
     return json.loads(path.read_text(encoding="utf-8"))
 
 
+def _need(doc: object, key: str, where: str) -> Any:  # noqa: ANN401  # Any: JSON value at `key`
+    """doc[key], or a typed failure when the fixture file has the wrong shape."""
+    if not isinstance(doc, dict) or key not in doc:
+        raise ToolFailure(f"fixture {where} has no {key!r}")
+    return doc[key]  # pyright: ignore[reportUnknownVariableType]
+
+
 class FixtureWorld:
     def __init__(self, root: Path) -> None:
         self._root = root
@@ -108,7 +115,8 @@ class FixtureWorld:
     # search, pages
     def search_hits(self) -> list[SearchHit]:
         raw: dict[str, Any] = self._json("search/results.json")  # Any: JSON
-        hits = [SearchHit.model_validate(r) for rows in raw["queries"].values() for r in rows]
+        queries: dict[str, list[Any]] = _need(raw, "queries", "search/results.json")  # Any: JSON
+        hits = [SearchHit.model_validate(r) for rows in queries.values() for r in rows]
         return sorted({h.result_id: h for h in hits}.values(), key=lambda h: h.result_id)
 
     def page_index(self) -> dict[str, PageEntry]:
@@ -116,10 +124,10 @@ class FixtureWorld:
         index = {h.url: PageEntry(url=h.url, file=h.file) for h in self.search_hits()}
         for path in sorted((self._root / "competitors").glob("*.json")):
             doc: dict[str, Any] = _read_json(path)  # Any: JSON
-            fetch: dict[str, Any] | None = doc.get("fetch")  # Any: JSON
-            if fetch is not None and "url" in doc:
-                rel = path.relative_to(self._root).as_posix()
-                status = int(fetch["status"])
+            rel = path.relative_to(self._root).as_posix()
+            if "fetch" in doc and "url" in doc:
+                fetch: dict[str, Any] = doc["fetch"]  # Any: JSON
+                status = int(_need(fetch, "status", rel))
                 fails = None if status == 200 else f"HTTP {status}: {fetch.get('error', 'error')}"
                 index[doc["url"]] = PageEntry(url=doc["url"], file=rel, fails_with=fails)
         return index
@@ -127,19 +135,24 @@ class FixtureWorld:
     def page_text(self, entry: PageEntry) -> str:
         path = self._root / entry.file
         if path.suffix == ".json":
-            body = _read_json(path)["fetch"].get("body")
-            return "" if body is None else str(body)
+            fetch = _need(_read_json(path), "fetch", entry.file)
+            body = _need(fetch, "body", entry.file)
+            if not isinstance(body, str):  # a missing or unverified body is not page text
+                raise ToolFailure(f"page {entry.url} has no text to cite")
+            return body
         return path.read_text(encoding="utf-8")
 
     # rows
     def rows(self, folder: str, key: str) -> list[dict[str, Cell]]:
-        raw: dict[str, list[dict[str, Any]]] = self._json(f"{folder}/{folder}.json")  # Any: JSON
-        return [{k: to_cell(v) for k, v in row.items()} for row in raw[key]]
+        rel = f"{folder}/{folder}.json"
+        rows: list[dict[str, Any]] = _need(self._json(rel), key, rel)  # Any: JSON
+        return [{k: to_cell(v) for k, v in row.items()} for row in rows]
 
     # patents
     def patents(self) -> list[PatentDoc]:
-        raw: dict[str, Any] = self._json("patents/publications.json")  # Any: JSON
-        return [PatentDoc.model_validate(p) for p in raw["publications"]]
+        rel = "patents/publications.json"
+        pubs: list[Any] = _need(self._json(rel), "publications", rel)  # Any: JSON
+        return [PatentDoc.model_validate(p) for p in pubs]
 
     def patent(self, publication_id: str) -> PatentDoc:
         for p in self.patents():
@@ -148,17 +161,19 @@ class FixtureWorld:
         raise NotFound(f"patent {publication_id}")
 
     def status_records(self, publication_id: str) -> list[StatusRecord]:
-        raw: dict[str, Any] = self._json("patents/legal_status.json")  # Any: JSON
+        rel = "patents/legal_status.json"
+        records: list[Any] = _need(self._json(rel), "records", rel)  # Any: JSON
         return [
             r
-            for r in (StatusRecord.model_validate(x) for x in raw["records"])
+            for r in (StatusRecord.model_validate(x) for x in records)
             if r.publication_id == publication_id
         ]
 
     # forms
     def form_fields(self, template: str) -> list[FormField]:
-        raw: dict[str, Any] = self._json(f"templates/{template}.json")  # Any: JSON
-        return [FormField.model_validate(f) for f in raw["fields"]]
+        rel = f"templates/{template}.json"
+        fields: list[Any] = _need(self._json(rel), "fields", rel)  # Any: JSON
+        return [FormField.model_validate(f) for f in fields]
 
     def source_text(self, source_id: str) -> str:
         """Text behind a source id: a successfully fetched page, a document or a patent.

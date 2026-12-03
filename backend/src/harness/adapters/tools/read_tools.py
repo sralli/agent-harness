@@ -6,7 +6,7 @@ import hashlib
 import re
 
 from harness.adapters.tools.base import ToolHandler
-from harness.adapters.tools.rows import RowsOut
+from harness.adapters.tools.rows import Cell, RowsOut, cell_text
 from harness.adapters.tools.world import FixtureWorld, page_source_id, patent_text
 from harness.domain.context import StepContext
 from harness.domain.errors import ToolFailure
@@ -68,6 +68,10 @@ class ProductsSearch(ToolHandler[QueryIn, ItemsOut]):
         )
 
 
+def _row_text(row: dict[str, Cell]) -> str:
+    return " ".join(cell_text(v) for v in row.values())
+
+
 class RowSearch(ToolHandler[QueryIn, RowsOut]):
     """reviews.query and keywords.query: typed rows; a null in the file comes back as Unknown."""
 
@@ -81,9 +85,7 @@ class RowSearch(ToolHandler[QueryIn, RowsOut]):
 
     async def handle(self, ctx: StepContext, args: QueryIn) -> RowsOut:
         rows = self._world.rows(self._folder, self._key)
-        return RowsOut(
-            items=[r for r in rows if _matches(args.query, " ".join(str(v) for v in r.values()))]
-        )
+        return RowsOut(items=[r for r in rows if _matches(args.query, _row_text(r))])
 
 
 class PagesFetch(ToolHandler[UrlIn, PageOut]):

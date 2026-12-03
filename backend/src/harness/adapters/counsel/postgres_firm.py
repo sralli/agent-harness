@@ -8,7 +8,7 @@ from typing import Any
 
 from harness.adapters.counsel.firm import FirmFaults, check_send_key
 from harness.adapters.postgres import Database
-from harness.domain.errors import ToolTimeout
+from harness.domain.errors import ToolFailure, ToolTimeout
 from harness.domain.results import DeliveryReceipt, DeliveryRequest
 from harness.ports import Clock, IdFactory
 
@@ -92,5 +92,6 @@ class PostgresCounselFirm:
                 "SELECT * FROM firm_deliveries WHERE send_key = %s", (request.key,)
             )
             row = await cur.fetchone()
-        assert row is not None  # the insert or an earlier one put it there
+        if row is None:  # cannot happen: the insert or an earlier one stored it
+            raise ToolFailure(f"firm lost the delivery for {request.key}")
         return _receipt(row)
