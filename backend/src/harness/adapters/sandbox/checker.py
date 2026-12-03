@@ -55,26 +55,23 @@ def check_code(
     except SyntaxError as exc:
         raise SandboxViolation(f"syntax error: {exc.msg}") from exc
     allowed = [*allowed_modules, *extra_modules, *ALLOWED_STDLIB]
+    receivers = _receiver_attributes(tree)
     for node in ast.walk(tree):
         if isinstance(node, ast.AsyncFunctionDef | ast.Await | ast.AsyncFor | ast.AsyncWith):
             raise SandboxViolation("async code is not allowed")
         for name in _imported(node):
             if not any(name == m or name.startswith(m + ".") for m in allowed):
                 raise SandboxViolation(f"import not allowed: {name}")
-        _check_names(node)
+        _check_names(node, receivers)
 
 
-def _check_names(node: ast.AST) -> None:
+def _check_names(node: ast.AST, receivers: set[int]) -> None:
     """Reject dunders, banned builtins used in any way, and attributes that reach sys or os.
 
     Underscore-prefixed attributes are private to whatever owns them, so they are refused unless
-    reached through `self` or `cls` (a skill script's own classes).
+    they are read off the receiver (first parameter) of a method inside the script's own class.
     """
-    if (
-        isinstance(node, ast.Attribute)
-        and node.attr.startswith("_")
-        and not (isinstance(node.value, ast.Name) and node.value.id in {"self", "cls"})
-    ):
+    if isinstance(node, ast.Attribute) and node.attr.startswith("_") and id(node) not in receivers:
         raise SandboxViolation(f"private attribute not allowed: {node.attr}")
     if isinstance(node, ast.MatchClass):
         for attr in node.kwd_attrs:
@@ -94,6 +91,24 @@ def _check_names(node: ast.AST) -> None:
         raise SandboxViolation(f"import not allowed: {node.name}")
     if isinstance(node, ast.arg) and _dunder(node.arg):
         raise SandboxViolation(f"name not allowed: {node.arg}")
+
+
+def _receiver_attributes(tree: ast.AST) -> set[int]:
+    """Ids of `x._y` nodes where `x` is the first parameter of a method of a class in the code."""
+    found: set[int] = set()
+    for cls in (n for n in ast.walk(tree) if isinstance(n, ast.ClassDef)):
+        for method in (n for n in cls.body if isinstance(n, ast.FunctionDef)):
+            if not method.args.args:
+                continue
+            receiver = method.args.args[0].arg
+            found.update(
+                id(n)
+                for n in ast.walk(method)
+                if isinstance(n, ast.Attribute)
+                and isinstance(n.value, ast.Name)
+                and n.value.id == receiver
+            )
+    return found
 
 
 def _dunder(name: str) -> bool:

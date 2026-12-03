@@ -99,6 +99,9 @@ async def rig(request: pytest.FixtureRequest) -> AsyncIterator[Rig]:
         "match 1:\n    case object(_sys=s):\n        pass",
         "try:\n    1 / 0\nexcept ZeroDivisionError as e:\n    e.__traceback__.tb_frame",
         "import gc\ngc.get_objects()",
+        "import collections as self\nx = self._sys",
+        "import collections\ndef f(self):\n    return self._sys\ns = f(collections)",
+        "import json as j\nj.get_objects",
     ],
 )
 async def test_forbidden_code_is_rejected_before_running(rig: Rig, code: str) -> None:
@@ -337,3 +340,13 @@ async def test_close_run_during_a_run_does_not_raise() -> None:
     await box.close_run(CTX.run_id)
     out = await asyncio.wait_for(task, 5)
     assert out.status in {CodeRunStatus.FAILED, CodeRunStatus.LIMIT_EXCEEDED}
+
+
+def test_a_class_may_use_its_own_private_attributes() -> None:
+    from harness.adapters.sandbox.checker import check_code
+
+    check_code(
+        "class A:\n    def __init__(self):\n        self._x = 1\n"
+        "    def f(self):\n        return self._x",
+        SDK,
+    )
