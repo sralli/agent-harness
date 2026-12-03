@@ -3,7 +3,9 @@ asks:
   - id: R1
     ask: "Simple web chat, CLI or messaging bot"
     packages: [WP02, WP11]
-    tests: []
+    tests:
+      - test: backend/tests/unit/test_agui.py::test_events_arrive_in_order_with_step_ids
+        partial: true  # endpoint only; the chat UI is WP11
   - id: R2
     ask: "Pick an agent or route the request"
     packages: [WP13]
@@ -145,7 +147,9 @@ asks:
   - id: R36
     ask: "Pause and resume"
     packages: [WP12, WP02]
-    tests: []
+    tests:
+      - test: backend/tests/unit/test_agui.py::test_reply_to_paused_question_resumes_same_run
+        partial: true  # endpoint resume only; graph pause is WP12
   - id: R37
     ask: "Changed inputs mark work stale and recheck"
     packages: [WP21, WP23]
@@ -213,7 +217,9 @@ asks:
   - id: R53
     ask: "AG-UI chat with generative cards (ours)"
     packages: [WP02, WP11]
-    tests: []
+    tests:
+      - test: backend/tests/unit/test_agui.py::test_events_arrive_in_order_with_step_ids
+        partial: true  # server events only; cards are WP11
   - id: R54
     ask: "Recorded real Claude run (ours)"
     packages: [WP09, WP25]
@@ -229,7 +235,9 @@ asks:
   - id: R57
     ask: "Live tracker (ours)"
     packages: [WP02, WP23]
-    tests: []
+    tests:
+      - test: backend/tests/unit/test_agui.py::test_history_returns_same_steps_as_stream
+        partial: true  # history and stream only; tracker UI is WP23
   - id: R58
     ask: "Code mode by default (ours)"
     packages: [WP05, WP06]
