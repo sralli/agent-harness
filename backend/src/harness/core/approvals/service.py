@@ -67,51 +67,47 @@ class ApprovalService:
         )
 
     async def decide(
-        self,
-        user_id: UUID,
-        approval_id: str,
-        fingerprint: str,
-        decision: Decision,
-        edited_recipient: str | None = None,
-    ) -> DecisionResult:
+        self, user_id: UUID, approval_id: str, fingerprint: str, decision: Decision
+    ) -> ApprovalRecord:
         """Only the owner can decide (reads filter by user). A wrong fingerprint raises.
 
-        approve marks it approved. reject only records the rejection. edit cancels this approval
-        and issues a new pending request for the edited action, which needs its own decision.
+        approve marks it approved. reject only records the rejection.
+        """
+        if await self._store.get(user_id, approval_id) is None:
+            raise NotFound(f"approval {approval_id}")
+        approve = decision is Decision.APPROVE
+        status = ApprovalStatus.APPROVED if approve else ApprovalStatus.REJECTED
+        return await self._store.decide(
+            user_id, approval_id, fingerprint, status, str(user_id), self._clock.now(), None
+        )
+
+    async def edit(
+        self, user_id: UUID, approval_id: str, fingerprint: str, recipient: str
+    ) -> DecisionResult:
+        """Issue a new pending request for the edited action, then cancel the edited one.
+
+        The new request comes first, so a failure in between leaves two pending requests (neither
+        can send without a decision) rather than none.
         """
         row = await self._store.get(user_id, approval_id)
         if row is None:
             raise NotFound(f"approval {approval_id}")
-        now = self._clock.now()
-        by = str(user_id)
-        if decision is Decision.APPROVE:
-            return DecisionResult(
-                approval=await self._store.decide(
-                    user_id, approval_id, fingerprint, ApprovalStatus.APPROVED, by, now, None
-                )
-            )
-        if decision is Decision.REJECT:
-            return DecisionResult(
-                approval=await self._store.decide(
-                    user_id, approval_id, fingerprint, ApprovalStatus.REJECTED, by, now, None
-                )
-            )
-        if edited_recipient is None:
-            raise ApprovalMismatch("an edit must carry the edited recipient")
+        if recipient == row.recipient:
+            raise ApprovalMismatch("the edit changes nothing; approve or reject instead")
+        replacement = await self.request_send(
+            _context_of(row),
+            recipient,
+            VersionRef(id=row.packet_id, version=row.packet_version),
+            row.input_versions,
+        )
         cancelled = await self._store.decide(
             user_id,
             approval_id,
             fingerprint,
             ApprovalStatus.CANCELLED,
-            by,
-            now,
-            {"recipient": edited_recipient},
-        )
-        replacement = await self.request_send(
-            _context_of(row),
-            edited_recipient,
-            VersionRef(id=row.packet_id, version=row.packet_version),
-            row.input_versions,
+            str(user_id),
+            self._clock.now(),
+            {"recipient": recipient},
         )
         return DecisionResult(approval=cancelled, replacement=replacement)
 

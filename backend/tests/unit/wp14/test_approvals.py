@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+from datetime import datetime
+from uuid import UUID
+
 import pytest
 from tests.support import ALICE, BOB, T0, make_ctx
 
@@ -19,7 +22,7 @@ from harness.core.approvals import (
     approval_fingerprint,
 )
 from harness.domain.errors import ApprovalMismatch, NotFound
-from harness.domain.records import ApprovalRecord, ArtifactRecord
+from harness.domain.records import ApprovalRecord, ArtifactRecord, SendRecord
 from harness.domain.results import DeliveryReceipt, DeliveryRequest
 from harness.domain.types import ApprovalStatus, ArtifactStatus, SendStatus, VersionRef
 
@@ -28,7 +31,7 @@ INPUT = VersionRef(id="art_9", version=1)
 
 
 class FixedClock:
-    def now(self):  # type: ignore[no-untyped-def]
+    def now(self) -> datetime:
         return T0
 
 
@@ -50,6 +53,7 @@ class KillableFirm:
 
     def __init__(self) -> None:
         self.firm = MemoryDelivery()
+        self.committed: set[str] = set()  # keys the firm has accepted
         self.die_before = False
         self.die_after_commit = False
 
@@ -57,6 +61,7 @@ class KillableFirm:
         if self.die_before:
             raise Crash("before dispatch")
         receipt = await self.firm.send(request)
+        self.committed.add(request.key)
         if self.die_after_commit:
             raise Crash("after the firm committed")
         return receipt
@@ -72,7 +77,14 @@ class KillableLedger(MemorySendLedger):
         super().__init__()
         self.die_on_mark = False
 
-    async def mark(self, user_id, send_key, status, delivery_id, at):  # type: ignore[no-untyped-def]
+    async def mark(
+        self,
+        user_id: UUID,
+        send_key: str,
+        status: SendStatus,
+        delivery_id: str | None,
+        at: datetime,
+    ) -> None:
         if self.die_on_mark:
             raise Crash("before acknowledgement")
         await super().mark(user_id, send_key, status, delivery_id, at)
@@ -110,14 +122,11 @@ class World:
     async def approved(self) -> ApprovalRecord:
         await self.packet()
         req = await self.request()
-        result = await self.service.decide(
-            ALICE, req.approval_id, req.fingerprint, Decision.APPROVE
-        )
-        return result.approval
+        return await self.service.decide(ALICE, req.approval_id, req.fingerprint, Decision.APPROVE)
 
 
 def _deliveries(w: World) -> int:
-    return len(w.firm.firm._receipts)  # type: ignore[attr-defined]  # test peeks at the fake
+    return len(w.firm.committed)
 
 
 async def test_request_pauses_on_the_exact_action() -> None:
@@ -142,9 +151,8 @@ async def test_reject_changes_nothing() -> None:
     w = World()
     await w.packet()
     req = await w.request()
-    result = await w.service.decide(ALICE, req.approval_id, req.fingerprint, Decision.REJECT)
-    assert result.approval.status is ApprovalStatus.REJECTED
-    assert result.replacement is None
+    rejected = await w.service.decide(ALICE, req.approval_id, req.fingerprint, Decision.REJECT)
+    assert rejected.status is ApprovalStatus.REJECTED
     assert await w.approvals.list_pending(ALICE, None) == []
     assert (await w.sender.send(ALICE, req.approval_id)).state is SendState.BLOCKED
     assert _deliveries(w) == 0
@@ -156,13 +164,7 @@ async def test_edited_arguments_need_a_new_approval() -> None:
     w = World()
     await w.packet()
     req = await w.request()
-    result = await w.service.decide(
-        ALICE,
-        req.approval_id,
-        req.fingerprint,
-        Decision.EDIT,
-        edited_recipient="other@firm.example",
-    )
+    result = await w.service.edit(ALICE, req.approval_id, req.fingerprint, "other@firm.example")
     assert result.approval.status is ApprovalStatus.CANCELLED
     new = result.replacement
     assert new is not None
@@ -303,3 +305,61 @@ async def test_stale_packet_cancels_an_approved_unsent_approval() -> None:
     assert got is not None and got.status is ApprovalStatus.CANCELLED
     assert (await w.sender.send(ALICE, approval.approval_id)).state is SendState.BLOCKED
     assert _deliveries(w) == 0
+
+
+async def test_edit_that_changes_nothing_is_refused() -> None:
+    w = World()
+    req = await w.request()
+    with pytest.raises(ApprovalMismatch):
+        await w.service.edit(ALICE, req.approval_id, req.fingerprint, req.recipient)
+    got = await w.approvals.get(ALICE, req.approval_id)
+    assert got is not None and got.status is ApprovalStatus.PENDING
+
+
+async def test_second_approval_for_a_sent_packet_is_not_reported_as_delivered() -> None:
+    w = World()
+    first = await w.approved()
+    assert (await w.sender.send(ALICE, first.approval_id)).state is SendState.SENT
+    other = await w.request("someone-else@firm.example")
+    await w.service.decide(ALICE, other.approval_id, other.fingerprint, Decision.APPROVE)
+    out = await w.sender.send(ALICE, other.approval_id)
+    assert out.state is SendState.BLOCKED
+    assert out.reason and first.approval_id in out.reason
+    assert _deliveries(w) == 1
+
+
+class RacingLedger(KillableLedger):
+    """Another worker writes the key between our read and our intent."""
+
+    def __init__(self, rival: SendRecord) -> None:
+        super().__init__()
+        self.rival = rival
+        self.raced = False
+
+    async def get(self, user_id: UUID, send_key: str) -> SendRecord | None:
+        row = await super().get(user_id, send_key)
+        if not self.raced:
+            self.raced = True
+            await super().record_intent(self.rival)
+        return row
+
+
+async def test_refused_intent_is_reread_and_an_unknown_send_is_not_retried() -> None:
+    w = World()
+    approval = await w.approved()
+    rival = SendRecord(
+        send_key="pkt_1@2",
+        user_id=ALICE,
+        approval_id=approval.approval_id,
+        packet_ref=PACKET,
+        status=SendStatus.UNKNOWN,
+        created_at=T0,
+        updated_at=T0,
+    )
+    w.ledger = RacingLedger(rival)
+    w.sender = SendOnce(w.approvals, w.artifacts, w.ledger, w.firm, FixedClock())
+    out = await w.sender.send(ALICE, approval.approval_id)
+    assert out.state is SendState.UNKNOWN
+    assert _deliveries(w) == 0
+    row = await w.ledger.get(ALICE, "pkt_1@2")
+    assert row is not None and row.status is SendStatus.UNKNOWN

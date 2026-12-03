@@ -11,7 +11,6 @@ from harness.domain.types import Frozen
 class Decision(StrEnum):
     APPROVE = "approve"
     REJECT = "reject"
-    EDIT = "edit"
 
 
 class ApprovalInterrupt(Frozen):
@@ -23,7 +22,7 @@ class ApprovalInterrupt(Frozen):
 
 
 class DecisionResult(Frozen):
-    """`approval` is the decided record. After an edit, `replacement` is the new pending request."""
+    """After an edit: `approval` is the cancelled record, `replacement` the new pending request."""
 
     approval: ApprovalRecord
     replacement: ApprovalRecord | None = None

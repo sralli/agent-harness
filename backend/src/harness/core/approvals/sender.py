@@ -41,12 +41,10 @@ class SendOnce:
         key = send_key(packet)
 
         existing = await self._ledger.get(user_id, key)
-        if existing is not None and existing.status is SendStatus.SENT:
-            return SendOutcome(state=SendState.SENT, send_key=key, delivery_id=existing.delivery_id)
-        if existing is not None and existing.status is SendStatus.UNKNOWN:
-            return SendOutcome(
-                state=SendState.UNKNOWN, send_key=key, reason="an earlier send is unconfirmed"
-            )
+        if existing is not None:
+            settled = _settled(existing, approval.approval_id)
+            if settled is not None:
+                return settled
 
         latest = await self._artifacts.get(user_id, packet.id)
         stale = await self._why_not_current(user_id, approval, packet, latest)
@@ -55,7 +53,7 @@ class SendOnce:
 
         if existing is None:  # a rerun after a crash finds its intent and goes straight on
             now = self._clock.now()
-            await self._ledger.record_intent(
+            written = await self._ledger.record_intent(
                 SendRecord(
                     send_key=key,
                     user_id=user_id,
@@ -66,6 +64,13 @@ class SendOnce:
                     updated_at=now,
                 )
             )
+            if not written:  # someone else wrote the key since we looked: act on what is there
+                current = await self._ledger.get(user_id, key)
+                if current is None:
+                    return _blocked(f"send {key} could not be recorded")
+                settled = _settled(current, approval.approval_id)
+                if settled is not None:
+                    return settled
         receipt = await self._firm.send(
             DeliveryRequest(
                 key=key, recipient=approval.recipient, packet=packet, body=latest.content
@@ -90,10 +95,25 @@ class SendOnce:
         if latest.status is ArtifactStatus.STALE:
             return f"packet {packet} is stale: {latest.stale_reason}"
         for ref in approval.input_versions:
+            # A ref the artifact store does not know is a collection version: the change tracker
+            # marks the packet itself stale when one of those changes, which is checked above.
             dep = await self._artifacts.get(user_id, ref.id, ref.version)
             if dep is not None and dep.status is ArtifactStatus.STALE:
                 return f"input {ref} is stale: {dep.stale_reason}"
         return None
+
+
+def _settled(row: SendRecord, approval_id: str) -> SendOutcome | None:
+    """The outcome a ledger row already decides, or None when this approval may continue it."""
+    if row.approval_id != approval_id:
+        return _blocked(f"send {row.send_key} is already held by approval {row.approval_id}")
+    if row.status is SendStatus.SENT:
+        return SendOutcome(state=SendState.SENT, send_key=row.send_key, delivery_id=row.delivery_id)
+    if row.status is SendStatus.UNKNOWN:
+        return SendOutcome(
+            state=SendState.UNKNOWN, send_key=row.send_key, reason="an earlier send is unconfirmed"
+        )
+    return None
 
 
 def _blocked(reason: str) -> SendOutcome:
