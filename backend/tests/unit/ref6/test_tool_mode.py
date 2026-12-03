@@ -242,3 +242,13 @@ async def test_the_history_reports_the_run_mode_and_unknown_without_a_run() -> N
     )  # fmt: skip
     await runs.put(run)
     assert (await reader.read(ALICE, "r")).execution_mode == "tools"
+
+
+async def test_a_model_that_never_calls_a_tool_fails_the_step_without_raising() -> None:
+    chat = _Chat(_Reply([], "prose"))
+    model = ClaudeModel(lambda _m: chat)  # type: ignore[arg-type,return-value]
+    runner = ToolTurnRunner(model, _Door(MemoryToolCallLog()))
+    out = await runner.run(
+        make_ctx(), SCRIPT, ["harness_sdk"], Limits(max_sdk_calls=5), ("artifacts.save",)
+    )
+    assert out.status is not CodeRunStatus.OK and "without a tool call" in (out.error or "")
