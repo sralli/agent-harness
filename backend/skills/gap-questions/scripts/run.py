@@ -27,14 +27,17 @@ def missing_names(line: str) -> list[str]:
     return [re.sub(r"^the\s+", "", p.strip()) for p in parts if p.strip()]
 
 
-def question(inv: str, name: str, author: str, name_field: str, source_line: str) -> Rec:
+def question(inv: str, author: str | None, name_field: str, source_line: str) -> Rec:
     return {
         "candidate": inv,
         "field": name_field,
         "question": inv + ": what is the " + name_field + "?",
-        "ask_of": author,
+        "ask_of": author or {"kind": "unknown", "reason": "no Author line"},
         "source_line": source_line,
-        "answer": {"kind": "unknown", "reason": "not yet answered by " + author},
+        "answer": {
+            "kind": "unknown",
+            "reason": "not yet answered by " + (author or "an unknown author"),
+        },
     }
 
 
@@ -49,19 +52,17 @@ for note_id in note_ids:
         continue
     inv = head.group(1)
     who = re.search(r"Author:\s*(.+?)\.\s*Date", text)
-    author = who.group(1) if who else "the inventor"
+    author = who.group(1) if who else None
     line = field(text, "MISSING")
     if line:
         for name in missing_names(line):
-            questions.append(question(inv, name, author, name, "MISSING: " + line))
+            questions.append(question(inv, author, name, "MISSING: " + line))
     open_point = field(text, "Open point")
     if open_point and not open_point.lower().startswith("none"):
-        questions.append(
-            question(inv, "open point", author, "open point", "Open point: " + open_point)
-        )
+        questions.append(question(inv, author, "open point", "Open point: " + open_point))
     for label, key in REQUIRED:
         if field(text, label) is None:
-            questions.append(question(inv, key, author, key, "no '" + label + "' line"))
+            questions.append(question(inv, author, key, "no '" + label + "' line"))
 
 ref = artifacts.save(
     kind="gap-questions", content=json.dumps({"questions": questions}, sort_keys=True)

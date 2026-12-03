@@ -5,6 +5,7 @@ import re
 from typing import Any
 
 from harness_sdk import artifacts, finish, patents
+from harness_sdk.client import ToolError
 
 type Rec = dict[str, Any]  # Any: JSON records from tools and artifacts
 
@@ -15,8 +16,12 @@ def parse(text: str) -> Rec:
     abstract = re.search(r"^Abstract:\s*(.+)$", text, re.MULTILINE)
     published = re.search(r"^Published:\s*(.+)$", text, re.MULTILINE)
     return {
-        "abstract": abstract.group(1).strip() if abstract else "",
-        "publication_date": published.group(1).strip() if published else "",
+        "abstract": abstract.group(1).strip()
+        if abstract
+        else {"kind": "unknown", "reason": "no Abstract line in the fetched text"},
+        "publication_date": published.group(1).strip()
+        if published
+        else {"kind": "unknown", "reason": "no Published line in the fetched text"},
         "independent_claims": claims,
     }
 
@@ -35,7 +40,7 @@ for fam in family_ids:
     for item in patents.family(id=first)["items"]:
         try:
             parsed = parse(patents.fetch(id=item["id"])["text"])
-        except Exception as exc:  # a failed fetch is unverified, not empty
+        except ToolError as exc:  # a failed fetch is unverified, not empty
             members.append(
                 {
                     "publication_id": item["id"],

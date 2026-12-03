@@ -5,6 +5,7 @@ import re
 from typing import Any
 
 from harness_sdk import artifacts, docs, finish, patents
+from harness_sdk.client import ToolError
 
 type Rec = dict[str, Any]  # Any: JSON records from tools and artifacts
 
@@ -90,7 +91,11 @@ def cell(feature: str, refs: list[tuple[str, list[str]]]) -> Rec:
             score = len(wanted & stems(passage)) / max(len(wanted), 1)
             if score > best_score:
                 best, best_id, best_score = passage, ref_id, score
-    scope = {"publications": [r for r, _ in refs], "parts_read": SCOPE_PARTS}
+    scope = {
+        "publications": [r for r, _ in refs],
+        "parts_read": SCOPE_PARTS,
+        "unverified_publications": unverified,
+    }
     if best_score >= 0.5:
         return {
             "state": "disclosed",
@@ -106,19 +111,31 @@ def cell(feature: str, refs: list[tuple[str, list[str]]]) -> Rec:
             "overlap": round(best_score, 2),
             "scope": scope,
         }
-    sample_id, sample = refs[0][0], refs[0][1][-1] if refs[0][1] else ""
+    sampled = next(((r, p[-1]) for r, p in refs if p), None)
+    sample_id = sampled[0] if sampled else refs[0][0]
+    sample: Any = (
+        sampled[1]
+        if sampled
+        else {"kind": "unknown", "reason": "no passages were fetched for this family"}
+    )
     return {
         "state": "not_found_in_text_reviewed",
         "excerpt": sample,
+        "excerpt_role": "sample of text reviewed, not evidence of absence",
         "excerpt_source": sample_id,
         "overlap": round(best_score, 2),
         "scope": scope,
     }
 
 
+unverified: list[str] = []  # fetches that failed: not reviewed, so never counted as absent
 by_family: dict[str, list[tuple[str, list[str]]]] = {}
 for item in patents.search(query="")["items"]:
-    pub = parse_pub(patents.fetch(id=item["id"])["text"])
+    try:
+        pub = parse_pub(patents.fetch(id=item["id"])["text"])
+    except ToolError:
+        unverified.append(item["id"])
+        continue
     by_family.setdefault(pub["family"] or item["family"], []).append((item["id"], pub["passages"]))
 
 note_ids = sorted(

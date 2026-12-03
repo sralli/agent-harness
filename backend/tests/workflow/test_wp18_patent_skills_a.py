@@ -161,3 +161,24 @@ def test_skill_declares_only_tools_it_uses(name: str) -> None:
     for tool in declared.removeprefix("tools:").strip(" []").split(", "):
         group, op = tool.split(".")
         assert f"{group}.{op}(" in code, tool
+
+
+async def test_failed_fetch_is_unverified_not_empty(world_dir: Path) -> None:
+    faults = FaultSwitches(timeout_tools={"patents.fetch"})
+    box = build_toolbox(world_dir, MemoryArtifactStore(), SystemClock(), faults)
+    out = await run_skill(box, "prior-art-search")
+    members = [m for f in (await saved(box, out["artifact_id"]))["families"] for m in f["members"]]
+    assert members and all(m["fetched"]["kind"] == "unverified" for m in members)
+    assert all("independent_claims" not in m for m in members)
+    matrix = await run_skill(box, "feature-matrix")  # nothing reviewed: no cell can be built
+    assert matrix["families"] == []
+
+
+async def test_missing_author_is_unknown_not_a_made_up_name(
+    world_dir: Path, toolbox: FixtureToolbox
+) -> None:
+    note = world_dir / "notes" / "INV-4-battery-saving-sampling.md"
+    note.write_text(note.read_text().replace("Author: Tobias Quenby. Date: 2026-05-02. ", ""))
+    out = await run_skill(toolbox, "gap-questions")
+    questions = (await saved(toolbox, out["artifact_id"]))["questions"]
+    assert questions and all(q["ask_of"]["kind"] == "unknown" for q in questions)
