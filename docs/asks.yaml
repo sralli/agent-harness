@@ -209,7 +209,9 @@ asks:
   - id: R52
     ask: "Agents, tools, model are plug-ins (ours)"
     packages: [WP03, WP06]
-    tests: []
+    tests:
+      - test: backend/tests/unit/test_sdk_generator.py::test_agent_views_match_the_catalog
+        partial: true  # tools plug-in: the SDK is generated from the catalog and viewed per agent; agents and model come with WP03/WP09
   - id: R53
     ask: "AG-UI chat with generative cards (ours)"
     packages: [WP02, WP11]
@@ -233,7 +235,9 @@ asks:
   - id: R58
     ask: "Code mode by default (ours)"
     packages: [WP05, WP06]
-    tests: []
+    tests:
+      - test: backend/tests/unit/test_sdk_generator.py::test_agent_views_match_the_catalog
+        partial: true  # typed SDK and approval-only sends; sandbox execution is WP05
   - id: R59
     ask: "Skills drive the work (ours)"
     packages: [WP03]
