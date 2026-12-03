@@ -51,6 +51,25 @@ class RunHistoryReader:
         self._tool_calls = tool_calls
         self._artifacts = artifacts
 
+    async def read_thread(self, user_id: UUID, run_ids: list[str], as_run: str) -> RunHistory:
+        """One view over several runs, read only: no record is copied. Used for the run that
+        carries a change command, so the tracker shows the thread's work as the change left it."""
+        parts = [await self.read(user_id, r) for r in run_ids]
+        seen: set[tuple[str, int]] = set()
+        artifacts: list[ArtifactView] = []
+        for part in parts:
+            for a in part.artifacts:
+                if (a.artifact_id, a.version) not in seen:
+                    seen.add((a.artifact_id, a.version))
+                    artifacts.append(a)
+        return RunHistory(
+            run_id=as_run,
+            steps={k: v for p in parts for k, v in p.steps.items()},
+            tool_calls=[c for p in parts for c in p.tool_calls],
+            artifacts=artifacts,
+            mode=self._mode,
+        )
+
     async def read(self, user_id: UUID, run_id: str) -> RunHistory:
         rows = await self._steps.list_for_run(user_id, run_id)
         calls = await self._tool_calls.list_for_run(user_id, run_id)

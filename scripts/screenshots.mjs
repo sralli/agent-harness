@@ -54,6 +54,8 @@ try {
     await page.waitForTimeout(3000);
     await send("apply the change files"); // the app applies CH-1 and CH-2 and marks work stale
     await page.waitForTimeout(3000);
+    await page.reload(); // the tracker reads the thread's work as the change left it
+    await page.waitForTimeout(3000);
     await shot(page, "06-stale-and-blocked-after-change");
   }
 } catch (e) {

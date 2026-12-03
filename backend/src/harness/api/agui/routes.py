@@ -11,6 +11,7 @@ from fastapi.responses import StreamingResponse
 
 from harness.api.agui.history import MODE_UNKNOWN, RunHistory, RunHistoryReader
 from harness.api.agui.service import AguiService
+from harness.api.change_command import CHANGES_AGENT
 from harness.domain.errors import NotFound
 from harness.domain.types import Unknown
 from harness.ports import ArtifactStore, RunStore, StepStore, ToolCallLog
@@ -33,8 +34,12 @@ def build_history_router(
     async def history(  # pyright: ignore[reportUnusedFunction]
         run_id: str, user_id: Annotated[UUID, user_dep]
     ) -> RunHistory:
-        if await runs.get(user_id, run_id) is None:
+        run = await runs.get(user_id, run_id)
+        if run is None:
             raise HTTPException(status_code=404, detail="run not found")
+        if run.agent == CHANGES_AGENT:  # a change command: show the thread's work as it stands
+            thread = [r.run_id for r in await runs.list_for_thread(user_id, run.thread_id)]
+            return await reader.read_thread(user_id, [r for r in thread if r != run_id], run_id)
         return await reader.read(user_id, run_id)
 
     return router

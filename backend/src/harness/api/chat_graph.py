@@ -73,6 +73,7 @@ class ChatGraph:
     async def start(
         self, user_id: UUID, thread_id: str, run_id: str, message: str
     ) -> AsyncIterator[GraphSignal]:
+        self._changes.note(user_id, thread_id)
         if self._changes.matches(message):
             yield self._say(await self._changes.apply(user_id, thread_id, run_id))
             return
@@ -84,6 +85,7 @@ class ChatGraph:
         self, user_id: UUID, pending: PendingInterrupt, answer: JsonValue
     ) -> AsyncIterator[GraphSignal]:
         thread_id = await self._thread_of(user_id, pending)
+        self._changes.note(user_id, thread_id)
         if isinstance(answer, str) and self._changes.matches(answer):
             # The command does not answer the open card; the card is shown again unless the
             # change cancelled it.

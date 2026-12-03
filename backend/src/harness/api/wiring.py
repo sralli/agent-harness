@@ -21,6 +21,7 @@ from harness.adapters.memory import (
     MemoryArtifactStore,
     MemoryCheckpointStore,
     MemoryCodeRunStore,
+    MemoryCollectionVersionStore,
     MemoryDelivery,
     MemoryEventSink,
     MemoryEvidenceStore,
@@ -43,6 +44,7 @@ from harness.adapters.postgres import (
     PgArtifactStore,
     PgCheckpointStore,
     PgCodeRunStore,
+    PgCollectionVersionStore,
     PgEvidenceStore,
     PgModelCallStore,
     PgRunStore,
@@ -75,6 +77,7 @@ from harness.ports import (
     CheckpointStore,
     Clock,
     CodeRunStore,
+    CollectionVersionStore,
     EvidenceStore,
     IdFactory,
     ModelCallStore,
@@ -178,12 +181,15 @@ class ChatStack:
 
 
 def opener(
-    pool: AsyncConnectionPool[Any] | None, saver: BaseCheckpointSaver[Any]
+    pool: AsyncConnectionPool[Any] | None,
+    saver: BaseCheckpointSaver[Any],
+    restore: Callable[[], Awaitable[None]],
 ) -> Callable[[], Awaitable[None]]:
     async def open_() -> None:
         if pool is not None and isinstance(saver, AsyncPostgresSaver):
             await pool.open()
             await saver.setup()
+        await restore()  # working fixtures back to the recorded collection version
 
     return open_
 
@@ -252,11 +258,13 @@ def build_chat(
         tool_calls, model_calls = PgToolCallLog(db), PgModelCallStore(db)
         code_runs, evidence = PgCodeRunStore(db), PgEvidenceStore(db)
         approvals, ledger = PgApprovalStore(db), PgSendLedger(db)
+        versions: CollectionVersionStore = PgCollectionVersionStore(db)
     else:
         steps, runs, artifacts = MemoryStepStore(), MemoryRunStore(), MemoryArtifactStore()
         tool_calls, model_calls = MemoryToolCallLog(), MemoryModelCallStore()
         code_runs, evidence = MemoryCodeRunStore(), MemoryEvidenceStore()
         approvals, ledger = MemoryApprovalStore(), MemorySendLedger()
+        versions = MemoryCollectionVersionStore()
     buffer, firm = RunEventBuffer(), MemoryDelivery()
     events = ModeStamped(buffer, model_mode)  # every tracker event says which model mode ran
     model = build_model(model_mode, env, model_calls, clock)
@@ -305,7 +313,9 @@ def build_chat(
     handoff = PatentHandoff(deps, registry.get("patent"), service, artifacts, steps, runs)
     sender = SendOnce(approvals, artifacts, ledger, firm, clock)
     flow = ApprovalFlow(service, approvals, sender, ids)
-    change = ChangeCommand(source, working, runs, artifacts, steps, approvals, events, clock)
+    change = ChangeCommand(
+        source, working, versions, runs, artifacts, steps, approvals, events, clock
+    )
     graph = ChatGraph(loop, handoff, flow, artifacts, runs, ids, change)
     return ChatStack(
         graph,
@@ -321,6 +331,6 @@ def build_chat(
         ids,
         clock,
         model_mode,
-        opener(pool, saver),
+        opener(pool, saver, change.restore),
         closer(pool),
     )

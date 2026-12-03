@@ -30,11 +30,11 @@ class Chat:
             self.stack.graph, self.stack.steps, MemoryThreadOwners(), self.stack.buffer,
             self.stack.ids,
         )  # fmt: skip
-        app = FastAPI()
+        self.app = app = FastAPI()
         app.include_router(
             build_router(
                 service, self.stack.steps, self.stack.runs, self.stack.tool_calls,
-                self.stack.artifacts, lambda: ALICE,
+                self.stack.artifacts, lambda: ALICE, self.stack.model_mode,
             )
         )  # fmt: skip
         self.http = httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t")
@@ -209,6 +209,9 @@ async def test_research_in_the_app_completes_every_phase() -> None:
 async def test_change_command_marks_stale_cancels_approval_and_blocks() -> None:
     """REF5: the app applies CH-1 and CH-2 and reacts as `make demo` prints."""
     chat = Chat()
+    other = await chat.say("t-other", "Review our patent disclosures: which deserve review?")
+    other_card = interrupt_of(other)
+    await chat.resume("t-other", other_card, {"kind": "answer", "answer": {"first": "INV-4"}})
     events = await chat.say("t-ch", "Review our patent disclosures: which deserve counsel review?")
     card = interrupt_of(events)
     chosen = {"kind": "answer", "interruptId": card["id"], "answer": {"first": "INV-1"}}
@@ -222,18 +225,28 @@ async def test_change_command_marks_stale_cancels_approval_and_blocks() -> None:
     assert stale and all(e["value"]["mode"] == "fake" for e in stale)
     assert {"artifact_id", "version", "reason"} <= stale[0]["value"].keys()
     rows = await chat.stack.artifacts.list_for_user(ALICE)
-    assert {a.kind for a in rows if a.status is ArtifactStatus.STALE} >= {"counsel_packet"}
+    stale_rows = [a for a in rows if a.status is ArtifactStatus.STALE]
+    assert {a.kind for a in stale_rows} >= {"counsel_packet", "form"}
     cancelled = await chat.stack.approvals.get(ALICE, approval_id)
     assert cancelled is not None and cancelled.status is ApprovalStatus.CANCELLED
     assert any(a.kind == "counsel-questions" for a in rows)
-    run_ids = {r.run_id for r in await chat.stack.runs.list_for_thread(ALICE, "t-ch")}
+    runs = await chat.stack.runs.list_for_thread(ALICE, "t-ch")
     blocked = [
-        s for rid in run_ids for s in await chat.stack.steps.list_for_run(ALICE, rid)
+        s for r in runs for s in await chat.stack.steps.list_for_run(ALICE, r.run_id)
         if s.status is StepStatus.BLOCKED
     ]  # fmt: skip
     assert blocked
-    again = await chat.say("t-ch", "apply the change files")
+    # INV-4 lives in another thread and does not depend on the changed facts: it stays current
+    inv4 = [a for a in rows if any(getattr(i, "id", "") == "INV-4" for i in a.inputs)]
+    assert inv4 and all(a.status is ArtifactStatus.CURRENT for a in inv4 if a.kind == "form")
+    # a command in a thread with nothing open gets a run of its own, holding no steps
+    again = await chat.say("t-fresh", "apply the change files")
     assert not [e for e in again if e.get("name") == "artifact.stale"]
+    run_id = again[0]["runId"]
+    assert await chat.stack.steps.list_for_run(ALICE, run_id) == []
+    http = httpx.AsyncClient(transport=httpx.ASGITransport(app=chat.app), base_url="http://t")
+    history = (await http.get(f"/runs/{run_id}/history")).json()
+    assert history["steps"] == {} and history["mode"] == "fake"
 
 
 @pytest.mark.asyncio
