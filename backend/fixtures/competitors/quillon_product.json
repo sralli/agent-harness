@@ -4,6 +4,9 @@
   "fetch": {
     "status": 503,
     "error": "service unavailable",
-    "body": null
+    "body": {
+      "kind": "unverified",
+      "reason": "fetch returned 503"
+    }
   }
 }

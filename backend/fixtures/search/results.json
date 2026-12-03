@@ -20,7 +20,7 @@
         "result_id": "S-3",
         "title": "OrbiQ Space Analytics (Orbiq Spot)",
         "url": "https://www.orbiqspaces.example/product?ref=ad",
-        "snippet": "Same product, rebranded listing.",
+        "snippet": "Occupancy sensing, no install visit.",
         "file": "competitors/orbiq_product.html"
       },
       {
@@ -75,6 +75,5 @@
         "file": "alternatives/wifi_counts.md"
       }
     ]
-  },
-  "duplicate_hint": "S-2 and S-3 are the same company (domain orbiqspaces.example)."
+  }
 }
