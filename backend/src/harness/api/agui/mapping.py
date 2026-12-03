@@ -15,6 +15,11 @@ def step_view(step: StepRecord) -> dict[str, Any]:  # Any: JSON for the tracker
     return step.model_dump(mode="json", exclude={"user_id"})
 
 
+def _pointer(token: str) -> str:
+    """Escape one JSON Pointer token (RFC 6901)."""
+    return token.replace("~", "~0").replace("/", "~1")
+
+
 def steps_state(steps: list[StepRecord]) -> dict[str, Any]:  # Any: JSON state
     return {"steps": {s.step_id: step_view(s) for s in steps}}
 
@@ -31,9 +36,9 @@ def delta(before: list[StepRecord], after: list[StepRecord]) -> StateDeltaEvent 
     for step in after:
         view = step_view(step)
         if step.step_id not in old:
-            ops.append({"op": "add", "path": f"/steps/{step.step_id}", "value": view})
+            ops.append({"op": "add", "path": f"/steps/{_pointer(step.step_id)}", "value": view})
         elif old[step.step_id] != view:
-            ops.append({"op": "replace", "path": f"/steps/{step.step_id}", "value": view})
+            ops.append({"op": "replace", "path": f"/steps/{_pointer(step.step_id)}", "value": view})
     return StateDeltaEvent.model_validate({"type": "STATE_DELTA", "delta": ops}) if ops else None
 
 

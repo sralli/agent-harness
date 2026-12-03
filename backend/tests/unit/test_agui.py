@@ -96,7 +96,9 @@ class Rig:
         self.steps, self.runs, self.buffer = MemoryStepStore(), MemoryRunStore(), RunEventBuffer()
         self.graph = FakeGraph(self.steps, self.buffer)
         self.user = ALICE
-        service = AguiService(self.graph, self.steps, Owners(), self.buffer, UuidIds())
+        self.service = service = AguiService(
+            self.graph, self.steps, Owners(), self.buffer, UuidIds()
+        )
         app = FastAPI()
         app.include_router(build_router(service, self.steps, self.runs, lambda: self.user))
         self.client = httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t")
@@ -227,3 +229,42 @@ async def test_reconnect_without_answer_replays_interrupt_and_runs_nothing(rig: 
     assert again[0]["runId"] == first[0]["runId"]
     assert [e["type"] for e in again] == ["RUN_STARTED", "STATE_SNAPSHOT", "RUN_FINISHED"]
     assert again[-1]["outcome"]["type"] == "interrupt"
+
+
+class LateWriter(FakeGraph):
+    """Writes a step row and an event after its last yielded signal."""
+
+    async def start(
+        self, user_id: UUID, thread_id: str, run_id: str, message: str
+    ) -> AsyncIterator[GraphSignal]:
+        await self._step(user_id, run_id, f"{run_id}-s1", StepStatus.RUNNING)
+        yield TextReply(message_id="m1", text="working")
+        await self._step(user_id, run_id, f"{run_id}-s1", StepStatus.DONE)
+        await self.buffer.emit(
+            HarnessEvent(
+                kind=EventKind.ARTIFACT_SAVED,
+                user_id=user_id,
+                run_id=run_id,
+                thread_id=thread_id,
+                at=T0,
+                payload={"artifact_id": "late"},
+            )
+        )
+
+
+async def test_writes_after_the_last_signal_still_reach_the_stream(rig: Rig) -> None:
+    rig.graph = LateWriter(rig.steps, rig.buffer)
+    rig.service._graph = rig.graph  # pyright: ignore[reportPrivateUsage]
+    events = await rig.post("go")
+    last_delta = [e for e in events if e["type"] == "STATE_DELTA"][-1]
+    assert last_delta["delta"][0]["value"]["status"] == "done"
+    assert [e["value"]["artifact_id"] for e in events if e["type"] == "CUSTOM"] == ["late"]
+    assert events[-1]["type"] == "RUN_FINISHED"
+    assert rig.buffer.take(events[0]["runId"]) == []
+
+
+async def test_new_run_without_a_user_message_is_a_run_error(rig: Rig) -> None:
+    events = await rig.post("   ")
+    assert [e["type"] for e in events] == ["RUN_STARTED", "STATE_SNAPSHOT", "RUN_ERROR"]
+    assert events[-1]["code"] == "EmptyRequest"
+    assert rig.graph.calls == []
