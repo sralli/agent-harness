@@ -7,6 +7,7 @@ from typing import Any
 
 from harness_sdk import artifacts, docs, finish, patents
 from harness_sdk.client import ToolError
+from harness_sdk.types import VersionRef
 
 type Rec = dict[str, Any]  # Any: JSON records from tools and artifacts
 
@@ -203,7 +204,17 @@ for note_id in note_ids:
     )
 
 content = {"recommendations": out, "unverified_publications": failed}
-ref = artifacts.save(kind="recommendations", content=json.dumps(content, sort_keys=True))
+# lineage: the inventions advised on and every publication read; a change to one reopens this
+lineage: list[VersionRef] = [
+    {"id": i, "version": 1}
+    for i in sorted(
+        {str(o["candidate"]) for o in out}
+        | {str(i["id"]) for i in patents.search(query="")["items"]}
+    )
+]
+ref = artifacts.save(
+    kind="recommendations", content=json.dumps(content, sort_keys=True), inputs=lineage
+)
 finish(
     json.dumps(
         {

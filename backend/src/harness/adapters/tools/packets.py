@@ -50,6 +50,7 @@ class PacketsBuild(ToolHandler[PacketIn, ArtifactRefOut]):
             every_status += list(statuses.values())
             inputs.append(VersionRef(id=row.artifact_id, version=row.version))
             forms.append({"form": form, "ref": str(inputs[-1]), "fields": statuses})
+        inputs.append(VersionRef(id=args.candidate, version=1))  # lineage: the invention itself
         content = json.dumps(
             {
                 "candidate": args.candidate,

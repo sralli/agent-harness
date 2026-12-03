@@ -85,10 +85,17 @@ async def test_the_story_runs_offline_on_the_fake_model() -> None:
     # the approved v1 was not sent; INV-4 was sent exactly once (two send calls, one delivery)
     assert len(got.deliveries) == 1, got.deliveries
     # a change: INV-1's packet is stale, the unanswered request is cancelled, the step blocked
-    assert len(got.stale) == 1 and len(got.cancelled) == 1 and len(got.blocked) == 1
+    assert len(got.cancelled) == 1
+    # the step that built the packet is blocked, and so are the loop steps whose chart and
+    # recommendation are now stale; no other step is
+    assert "prep-packet-INV-1" in got.blocked
+    assert all(b.startswith(("patent-run-s", "prep-packet-INV-1")) for b in got.blocked)
     assert got.untouched, "INV-4's packet stays current"
     assert got.old_send is SendState.BLOCKED
-    assert got.new_packet.version == 2 and got.stale[0].version == 1
+    assert got.new_packet.version == 2 and {r.version for r in got.stale} == {1}
+    # lineage reaches the packet, its forms, the claim chart and the recommendation (REF3)
+    assert got.stale_kinds == ["counsel_packet", "feature-matrix", "form", "recommendations"]
+    assert len(got.stale) == 5  # 2 forms + packet + chart + recommendation, all INV-1's
     text = out.getvalue()
     for heading in ("STALE:", "CANCELLED approvals:", "BLOCKED steps", "UNTOUCHED:"):
         assert heading in text
