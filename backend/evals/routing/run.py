@@ -1,10 +1,12 @@
 """Score the router against recorded Opus labels. Offline: no network, no key.
 
-Run: `cd backend && PYTHONPATH=src:. uv run python -m evals.routing.run`
+Run: `cd backend && PYTHONPATH=src:. uv run python -m evals.routing.run [--mode fake|replay|live]`
+Live scores Haiku 5.5 (the `route` model); `--record` saves its answers for replay.
 """
 
 from __future__ import annotations
 
+import argparse
 import asyncio
 import json
 from pathlib import Path
@@ -13,9 +15,10 @@ from uuid import UUID
 from pydantic import BaseModel
 
 from harness.adapters.fake_model import FakeModel
+from harness.adapters.models import ClaudeModel, RecordingModel, RecordingStore, ReplayModel
 from harness.core.router import CLARIFY, Clarify, Router
 from harness.domain.context import StepContext
-from harness.domain.errors import NotFound
+from harness.domain.errors import HarnessError, NotFound
 from harness.domain.loop import AgentManifest
 from harness.domain.results import Limits
 from harness.ports.model import ModelPort
@@ -48,7 +51,7 @@ class EvalReport(BaseModel):
 
     @property
     def agreement(self) -> float:
-        return self.agreed / self.total
+        return self.agreed / self.total  # run_eval refuses an empty prompt list
 
 
 class _Agents:
@@ -87,13 +90,14 @@ def load_labels(path: Path = HERE / "labels.json") -> LabelFile:
     return LabelFile.model_validate_json(path.read_text())
 
 
-async def run_eval(
-    model: ModelPort,
-    prompts: list[EvalPrompt],
-    labels: LabelFile,
-) -> EvalReport:
+class EvalError(HarnessError):
+    """The eval inputs are unusable (no prompts, or a prompt without a label)."""
+
+
+async def route_all(model: ModelPort, prompts: list[EvalPrompt]) -> dict[str, str]:
+    """Route every prompt; the answer is an agent name or `clarify`."""
     router = Router(model, _Agents())
-    misses: list[Miss] = []
+    answers: dict[str, str] = {}
     for p in prompts:
         ctx = StepContext(
             user_id=UUID(int=1),
@@ -104,10 +108,22 @@ async def run_eval(
             phase="route",
         )
         out = await router.route(p.prompt, ctx)
-        got = CLARIFY if isinstance(out, Clarify) else out.agent
-        expected = labels.labels[p.id]
-        if got != expected:
-            misses.append(Miss(id=p.id, prompt=p.prompt, expected=expected, got=got))
+        answers[p.id] = CLARIFY if isinstance(out, Clarify) else out.agent
+    return answers
+
+
+async def run_eval(model: ModelPort, prompts: list[EvalPrompt], labels: LabelFile) -> EvalReport:
+    if not prompts:
+        raise EvalError("no prompts to evaluate")
+    unlabeled = [p.id for p in prompts if p.id not in labels.labels]
+    if unlabeled:
+        raise EvalError(f"prompts without a label: {unlabeled}")
+    answers = await route_all(model, prompts)
+    misses = [
+        Miss(id=p.id, prompt=p.prompt, expected=labels.labels[p.id], got=answers[p.id])
+        for p in prompts
+        if answers[p.id] != labels.labels[p.id]
+    ]
     return EvalReport(total=len(prompts), agreed=len(prompts) - len(misses), misses=misses)
 
 
@@ -120,9 +136,28 @@ def format_report(report: EvalReport, labels: LabelFile) -> str:
     return "\n".join(lines)
 
 
-def main() -> None:
+def model_for_mode(mode: str, recordings: Path, record: bool) -> ModelPort:
+    """fake: keyword rules (offline default). replay: recorded answers. live: Haiku for route."""
+    if mode == "fake":
+        return FakeModel()
+    store = RecordingStore(recordings)
+    if mode == "replay":
+        return ReplayModel(store)
+    if mode == "live":
+        live = ClaudeModel()
+        return RecordingModel(live, store) if record else live
+    raise EvalError(f"unknown mode {mode!r}")
+
+
+def main(argv: list[str] | None = None) -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--mode", choices=["fake", "replay", "live"], default="fake")
+    parser.add_argument("--recordings", type=Path, default=HERE / "recordings")
+    parser.add_argument("--record", action="store_true", help="live mode: record each answer")
+    args = parser.parse_args(argv)
     labels = load_labels()
-    report = asyncio.run(run_eval(FakeModel(), load_prompts(), labels))
+    model = model_for_mode(args.mode, args.recordings, args.record)
+    report = asyncio.run(run_eval(model, load_prompts(), labels))
     print(format_report(report, labels))
 
 

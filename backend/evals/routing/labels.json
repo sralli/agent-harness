@@ -1,6 +1,6 @@
 {
-  "labeler": "opus",
-  "recorded": "2026-12-03",
+  "labeler": "unverified (hand-written, pending Opus run via evals.routing.label)",
+  "recorded": "unverified",
   "labels": {
     "p01": "research",
     "p02": "research",

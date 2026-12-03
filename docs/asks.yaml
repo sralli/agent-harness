@@ -24,6 +24,7 @@ asks:
     ask: "Clarify when unclear"
     packages: [WP13]
     tests:
+      - test: backend/tests/unit/test_wp13_router.py::test_three_prompts_route_to_research_patent_and_a_question
       - test: backend/tests/unit/test_wp13_router.py::test_unknown_agent_or_empty_question_still_asks_one_question
   - id: R5
     ask: "Call the model and run tools"
@@ -277,6 +278,7 @@ asks:
     packages: [WP13]
     tests:
       - test: backend/tests/unit/test_wp13_router.py::test_the_eval_runs_offline_from_recorded_labels
+        partial: true  # labels.json is hand-written until `python -m evals.routing.label` records real Opus labels (needs a key)
   - id: R56
     ask: "Sign-up and login (ours)"
     packages: [WP01]
