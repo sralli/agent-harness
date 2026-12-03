@@ -3,8 +3,11 @@
 from __future__ import annotations
 
 from enum import StrEnum
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
+
+from harness.domain.types import Maybe
 
 
 class ClaimStatus(StrEnum):
@@ -34,16 +37,30 @@ class CheckResult(BaseModel):
 
 class VerifiedClaim(BaseModel):
     text: str
-    excerpt_id: str | None
+    excerpt: Maybe[str]  # Unknown when the worker cited no excerpt
     status: ClaimStatus
 
 
-class SubtaskOutcome(BaseModel):
+class OutcomeStatus(StrEnum):
+    DONE = "done"
+    FAILED = "failed"
+
+
+class DoneOutcome(BaseModel):
     subtask_id: str
-    status: str  # "done" | "failed"
-    summary: str | None = None  # None when failed
+    status: Literal[OutcomeStatus.DONE] = OutcomeStatus.DONE
+    summary: str
     claims: list[VerifiedClaim] = Field(default_factory=lambda: [])
-    error: str | None = None
+
+
+class FailedOutcome(BaseModel):
+    subtask_id: str
+    status: Literal[OutcomeStatus.FAILED] = OutcomeStatus.FAILED
+    error: str
+
+
+type SubtaskOutcome = Annotated[DoneOutcome | FailedOutcome, Field(discriminator="status")]
+OUTCOME: TypeAdapter[SubtaskOutcome] = TypeAdapter(SubtaskOutcome)
 
 
 class MergedChecks(BaseModel):

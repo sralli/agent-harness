@@ -12,7 +12,13 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.types import Send
 
 from harness.core.subagents.briefs import normalise
-from harness.core.subagents.models import MergedChecks, SubtaskOutcome
+from harness.core.subagents.models import (
+    OUTCOME,
+    DoneOutcome,
+    FailedOutcome,
+    MergedChecks,
+    SubtaskOutcome,
+)
 from harness.core.subagents.verify import ExcerptLookup, verify_claims
 from harness.core.subagents.worker import SafeWorker, worker_context
 from harness.domain.context import StepContext
@@ -77,16 +83,16 @@ class GraphSubagentRunner:
         ctx, brief = state["ctx"], state["brief"]
         saved = await self._subtasks.get(ctx.user_id, brief.subtask_id)
         if saved is not None and saved.status is StepStatus.DONE and saved.result is not None:
-            return {"outcomes": [SubtaskOutcome.model_validate(saved.result)]}
+            return {"outcomes": [OUTCOME.validate_python(saved.result)]}
         await self._emit(ctx, EventKind.SUBAGENT_STARTED, brief.subtask_id)
         wctx = worker_context(ctx, brief)
         answer = await self._worker.run(wctx, brief)
         if isinstance(answer, str):
-            outcome = SubtaskOutcome(subtask_id=brief.subtask_id, status="failed", error=answer)
+            outcome = FailedOutcome(subtask_id=brief.subtask_id, error=answer)
         else:
             claims = await verify_claims(ctx.user_id, answer, self._excerpts)
-            outcome = SubtaskOutcome(
-                subtask_id=brief.subtask_id, status="done", summary=answer.summary, claims=claims
+            outcome = DoneOutcome(
+                subtask_id=brief.subtask_id, summary=answer.summary, claims=claims
             )
         now = self._clock.now()
         await self._subtasks.save(
@@ -96,7 +102,7 @@ class GraphSubagentRunner:
                 run_id=ctx.run_id,
                 parent_step_id=ctx.step_id,
                 brief=brief,
-                status=StepStatus.DONE if outcome.status == "done" else StepStatus.FAILED,
+                status=StepStatus.DONE if isinstance(outcome, DoneOutcome) else StepStatus.FAILED,
                 result=outcome.model_dump(mode="json"),
                 created_at=now,
                 updated_at=now,

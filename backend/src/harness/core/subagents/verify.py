@@ -6,6 +6,7 @@ from typing import Protocol
 from uuid import UUID
 
 from harness.core.subagents.models import CheckResult, ClaimStatus, VerifiedClaim
+from harness.domain.types import Known, Unknown
 
 
 class ExcerptLookup(Protocol):
@@ -24,5 +25,10 @@ async def verify_claims(
             saved = await excerpts.text(user_id, claim.excerpt_id)
             if saved is not None and claim.quote in saved:
                 status = ClaimStatus.VERIFIED
-        out.append(VerifiedClaim(text=claim.text, excerpt_id=claim.excerpt_id, status=status))
+        cited = (
+            Known(value=claim.excerpt_id)
+            if claim.excerpt_id is not None
+            else Unknown(reason="no excerpt cited")
+        )
+        out.append(VerifiedClaim(text=claim.text, excerpt=cited, status=status))
     return out

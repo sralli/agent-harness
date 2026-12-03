@@ -11,20 +11,25 @@ from harness.adapters.memory import (
     MemoryArtifactStore,
     MemoryEventSink,
     MemorySubtaskStore,
+    MemoryToolCallLog,
     SystemClock,
 )
+from harness.adapters.stub_gateway import StubGateway
 from harness.core.subagents import (
     CheckExecutor,
     ClaimStatus,
+    DoneOutcome,
+    FailedOutcome,
     GraphSubagentRunner,
     MergedChecks,
     SafeWorker,
     normalise,
 )
+from harness.core.subagents.worker import worker_context
 from harness.domain.context import StepContext
 from harness.domain.loop import SubagentBrief
 from harness.domain.results import Limits
-from harness.domain.types import VersionRef
+from harness.domain.types import ToolOutcome, Unknown, VersionRef
 
 EXCERPTS = {"ex1": "The sensor costs 40 USD per unit."}
 
@@ -107,10 +112,10 @@ async def test_one_failing_worker_keeps_its_siblings_results() -> None:
     out = await merged(
         build(ex, artifacts=art), art, [brief("good1"), brief("bad"), brief("good2")]
     )
-    status = sorted(o.status for o in out.outcomes)
+    status = sorted(o.status.value for o in out.outcomes)
     assert status == ["done", "done", "failed"]
-    failed = next(o for o in out.outcomes if o.status == "failed")
-    assert failed.summary is None and failed.error is not None
+    failed = [o for o in out.outcomes if isinstance(o, FailedOutcome)]
+    assert len(failed) == 1 and "boom" in failed[0].error
 
 
 async def test_a_worker_cannot_request_a_send_or_ask_the_user() -> None:
@@ -125,7 +130,7 @@ async def test_a_worker_cannot_request_a_send_or_ask_the_user() -> None:
     out = await merged(
         build(ex, artifacts=art), art, [brief("sender"), brief("asker"), brief("fine")]
     )
-    assert sorted(o.status for o in out.outcomes) == ["done", "failed", "failed"]
+    assert sorted(o.status.value for o in out.outcomes) == ["done", "failed", "failed"]
     assert ex.seen and all(c.read_only and c.parent_step_id == "r1-s0" for c in ex.seen)
 
 
@@ -138,7 +143,10 @@ async def test_claims_are_checked_against_their_excerpts() -> None:
     ]
     ex = Scripted({"a": {"summary": "s", "claims": claims}})
     out = await merged(build(ex, artifacts=art), art, [brief("a")])
-    got = [c.status for c in out.outcomes[0].claims]
+    (only,) = out.outcomes
+    assert isinstance(only, DoneOutcome)
+    got = [c.status for c in only.claims]
+    assert only.claims[2].excerpt == Unknown(reason="no excerpt cited")
     assert got == [ClaimStatus.VERIFIED, ClaimStatus.UNVERIFIED, ClaimStatus.UNVERIFIED]
 
 
@@ -162,5 +170,21 @@ async def test_at_most_four_checks_run_in_parallel() -> None:
 
     art = MemoryArtifactStore()
     out = await merged(build(Parallel(), artifacts=art), art, [brief(str(i)) for i in range(6)])
-    assert len(out.outcomes) == 4 and all(o.status == "done" for o in out.outcomes)
+    assert len(out.outcomes) == 4 and all(isinstance(o, DoneOutcome) for o in out.outcomes)
     assert len(normalise([brief(str(i)) for i in range(6)])) == 4
+
+
+async def test_a_worker_context_is_refused_by_the_door_for_a_send_and_nothing_is_logged() -> None:
+    log, artifacts, events = MemoryToolCallLog(), MemoryArtifactStore(), MemoryEventSink()
+    door = StubGateway(artifacts, log, SystemClock(), events)
+    parent = make_ctx(agent="patent")
+    wctx = worker_context(parent, normalise([brief("a")])[0])
+    assert wctx.read_only and wctx.subtask_id is not None
+    for tool, args in (
+        ("packets.request_send", {}),
+        ("artifacts.save", {"kind": "k", "content": "c", "inputs": []}),
+    ):
+        result = await door.call(wctx, tool, args)
+        assert result.outcome is ToolOutcome.DENIED
+    assert await artifacts.list_for_user(ALICE) == []  # the save did not happen either
+    assert {r.outcome for r in await log.list_for_run(ALICE, "r1")} == {ToolOutcome.DENIED}
