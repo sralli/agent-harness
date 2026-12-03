@@ -1,7 +1,7 @@
 """FastAPI routes: POST /agui (SSE stream) and GET /runs/{run_id}/history."""
 
 from collections.abc import AsyncIterator, Callable
-from typing import Annotated, Any
+from typing import Annotated
 from uuid import UUID
 
 from ag_ui.core import RunAgentInput
@@ -9,15 +9,21 @@ from ag_ui.encoder import EventEncoder
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import StreamingResponse
 
-from harness.api.agui.mapping import step_view
+from harness.api.agui.history import RunHistory, RunHistoryReader
 from harness.api.agui.service import AguiService
 from harness.domain.errors import NotFound
-from harness.ports import RunStore, StepStore
+from harness.ports import ArtifactStore, RunStore, StepStore, ToolCallLog
 
 
 def build_router(
-    service: AguiService, steps: StepStore, runs: RunStore, current_user: Callable[..., UUID]
+    service: AguiService,
+    steps: StepStore,
+    runs: RunStore,
+    tool_calls: ToolCallLog,
+    artifacts: ArtifactStore,
+    current_user: Callable[..., UUID],
 ) -> APIRouter:
+    reader = RunHistoryReader(steps, tool_calls, artifacts)
     router = APIRouter()
     user_dep = Depends(current_user)
 
@@ -40,10 +46,9 @@ def build_router(
     @router.get("/runs/{run_id}/history")
     async def history(  # pyright: ignore[reportUnusedFunction]
         run_id: str, user_id: Annotated[UUID, user_dep]
-    ) -> dict[str, Any]:  # Any: JSON body, same shape as STATE_SNAPSHOT
+    ) -> RunHistory:
         if await runs.get(user_id, run_id) is None:
             raise HTTPException(status_code=404, detail="run not found")
-        rows = await steps.list_for_run(user_id, run_id)
-        return {"run_id": run_id, "steps": {s.step_id: step_view(s) for s in rows}}
+        return await reader.read(user_id, run_id)
 
     return router
