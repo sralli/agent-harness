@@ -102,6 +102,22 @@ async def rig(request: pytest.FixtureRequest) -> AsyncIterator[Rig]:
         "import collections as self\nx = self._sys",
         "import collections\ndef f(self):\n    return self._sys\ns = f(collections)",
         "import json as j\nj.get_objects",
+        "import typing\ndef f(x: \"__import__('builtins').exec('1')\"):\n    pass\n"
+        "typing.get_type_hints(f)",
+        "from typing import get_type_hints",
+        "import dataclasses\ndataclasses.types",
+        "import dataclasses\ndataclasses.functools",
+        "import typing\ntyping.contextlib",
+        "import re\nre.enum",
+        "import statistics\nstatistics.random",
+        "import json\njson.decoder",
+        "import json\nm = json\nm.loads('1')",
+        "import collections\nself = collections\nself._sys.version",
+        "import collections.abc",
+        "from collections import abc",
+        "from json import *",
+        "import dataclasses\ndataclasses.make_dataclass('X', [])",
+        "class A:\n    pass\nA.x.get_objects()",
     ],
 )
 async def test_forbidden_code_is_rejected_before_running(rig: Rig, code: str) -> None:

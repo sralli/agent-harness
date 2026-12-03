@@ -10,12 +10,9 @@ import ast
 from collections.abc import Callable
 from pathlib import Path
 
+from harness.adapters.sandbox.module_surface import ALLOWED_STDLIB, check_surface
 from harness.domain.errors import SandboxViolation
 
-ALLOWED_STDLIB = frozenset(
-    {"json", "math", "re", "datetime", "hashlib", "collections", "typing", "dataclasses"}
-    | {"itertools", "functools", "textwrap", "decimal", "statistics"}
-)
 # Builtins that reach files, the import system or the interpreter's namespaces. Banned as any
 # name (a call, a value, an alias), not only as a direct call.
 BANNED_NAMES = frozenset(
@@ -55,6 +52,7 @@ def check_code(
     except SyntaxError as exc:
         raise SandboxViolation(f"syntax error: {exc.msg}") from exc
     allowed = [*allowed_modules, *extra_modules, *ALLOWED_STDLIB]
+    check_surface(tree)
     receivers = _receiver_attributes(tree)
     for node in ast.walk(tree):
         if isinstance(node, ast.AsyncFunctionDef | ast.Await | ast.AsyncFor | ast.AsyncWith):
