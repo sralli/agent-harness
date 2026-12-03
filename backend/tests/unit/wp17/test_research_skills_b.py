@@ -310,3 +310,52 @@ def test_gates_need_their_artifacts_and_a_stale_one_blocks() -> None:
     assert stale.status is GateStatus.BLOCKED and "stale" in stale.reason
     pending = _gate("scope_gate", [], waiting=True)
     assert pending.status is GateStatus.PARTIAL
+
+
+# --- review round 1 ---------------------------------------------------------------------------
+async def test_keyword_row_without_unit_or_period_says_unknown(tmp_path: Path) -> None:
+    world = tmp_path / "fixtures"
+    shutil.copytree(FIXTURES, world)
+    path = world / "keywords" / "keywords.json"
+    data = json.loads(path.read_text())
+    del data["keywords"][0]["unit"]
+    del data["keywords"][0]["period"]
+    path.write_text(json.dumps(data))
+    voice = await run_skill("voice-of-customer", fixtures=world)
+    first = next(k for k in voice["keyword_findings"] if k["keyword_id"] == "K-01")
+    assert first["unit"]["kind"] == "unknown" and first["period"]["kind"] == "unknown"
+    assert None not in first.values()
+
+
+async def test_no_supported_theme_leaves_the_design_unknown(tmp_path: Path) -> None:
+    world = tmp_path / "fixtures"
+    shutil.copytree(FIXTURES, world)
+    path = world / "reviews" / "reviews.json"
+    data = json.loads(path.read_text())
+    for r in data["reviews"]:
+        r["text"] = "Fine."
+    path.write_text(json.dumps(data))
+    result = await run_skill("propose-experiment", fixtures=world)
+    assert result["label"] == "proposal"
+    assert result["design"]["kind"] == "unknown"
+
+
+async def test_a_failed_page_makes_unstated_cells_unverified_not_unknown(tmp_path: Path) -> None:
+    world = tmp_path / "fixtures"
+    shutil.copytree(FIXTURES, world)
+    path = world / "search" / "results.json"
+    data = json.loads(path.read_text())
+    data["queries"]["camera-free occupancy sensor office"].append(
+        {
+            "result_id": "S-8",
+            "title": "Veltrix Sensing: pricing",
+            "url": "https://veltrixsensing.example/missing",
+            "snippet": "Pricing.",
+            "file": "competitors/missing.html",
+        }
+    )
+    path.write_text(json.dumps(data))
+    matrix = await run_skill("build-competitor-matrix", fixtures=world)
+    veltrix = next(r for r in matrix["rows"] if r["company"].startswith("Veltrix"))
+    assert veltrix["claim"]["state"] == "excerpt"  # stated by the fetched page
+    assert veltrix["sensing"]["state"] == "excerpt"

@@ -153,7 +153,7 @@ def build_row(company: Row) -> Row:
             row[column] = {"state": "conflict", "values": found}
         elif found:
             row[column] = found[0]
-        elif failed and not fetched:
+        elif failed:
             row[column] = {"state": "unverified", "reason": failed[0]["failed"]}
         else:
             row[column] = {"state": "unknown", "reason": "not stated on the pages reviewed"}

@@ -11,7 +11,7 @@ price, claim and sensing. Each cell is one of:
 
 * `excerpt`: the value, the exact sentence it came from and its `excerpt_id`, `source_id`, `result_id`.
 * `conflict`: two or more different values from different pages, each with its own excerpt. Both stay.
-* `unverified`: the company's pages failed to fetch; the reason is kept.
+* `unverified`: a page of the company failed to fetch and the cell is not stated by a fetched page; the reason is kept.
 * `unknown`: the pages reviewed do not say.
 
 `sources` is the linked source list: each page with its `result_id`, `source_id` and the search

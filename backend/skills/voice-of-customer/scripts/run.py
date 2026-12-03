@@ -14,6 +14,7 @@ THEMES: list[tuple[str, tuple[str, ...]]] = [
     ("battery life", ("battery",)),
 ]
 NOTE = "small sample, not market prevalence"
+NOT_REPORTED: Row = {"kind": "unknown", "reason": "not reported for this row"}
 
 
 def unique_reviews(rows: list[Row]) -> tuple[list[Row], dict[str, str]]:
@@ -53,6 +54,7 @@ def theme_findings(unique: list[Row], repeats: dict[str, str]) -> list[Row]:
             ],
             "duplicate_review_ids": repeated,
             "summary": f"{len(hits)} of {len(unique)} unique reviews",
+            "sample_note": NOTE,
         }
         if repeated:
             finding["note"] = f"{', '.join(repeated)} repeats {', '.join(ids)} and is counted once"
@@ -68,8 +70,8 @@ def keyword_findings(rows: list[Row]) -> list[Row]:
             "keyword_id": r["keyword_id"],
             "keyword": r["keyword"],
             "geography": r["geography"],
-            "unit": r.get("unit"),
-            "period": r.get("period"),
+            "unit": r.get("unit", NOT_REPORTED),
+            "period": r.get("period", NOT_REPORTED),
             "monthly_searches": r["monthly_searches"],
         }
         for r in sorted(rows, key=lambda r: str(r["keyword_id"]))
