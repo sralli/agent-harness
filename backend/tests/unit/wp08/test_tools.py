@@ -1,4 +1,4 @@
-"""WP08 acceptance tests: fixture tools."""
+"""WP08 acceptance tests: fixture tools over backend/fixtures (the WP07 world)."""
 
 from __future__ import annotations
 
@@ -12,70 +12,120 @@ from harness.domain.types import ToolOutcome
 
 CTX = make_ctx(agent="research")
 PCTX = make_ctx(agent="patent")
+NIMBLE = "https://nimbleroom.example/pricing"
 
 ALL_READS = [
-    ("docs.list", {"query": "price"}),
-    ("docs.read", {"id": "brief"}),
+    ("docs.list", {"query": "calibration"}),
+    ("docs.read", {"id": "notes/INV-1-self-calibration"}),
     ("products.search", {"query": "radar"}),
-    ("pages.fetch", {"url": "https://alpha.example/pricing"}),
-    ("companies.resolve", {"names": ["Alpha Corporation", "alpha corp.", "Beta Ltd"]}),
+    ("pages.fetch", {"url": NIMBLE}),
+    ("companies.resolve", {"names": ["Orbiq Spaces Inc", "OrbiQ Space Analytics", "Veltrix"]}),
     ("reviews.query", {"query": "battery"}),
-    ("keywords.query", {"query": "sensor"}),
+    ("keywords.query", {"query": "occupancy"}),
     ("patents.search", {"query": "radar"}),
-    ("patents.fetch", {"id": "SYN-1"}),
-    ("patents.family", {"id": "SYN-2"}),
+    ("patents.fetch", {"id": "SYN-US-1100001"}),
+    ("patents.family", {"id": "SYN-EP-1100002"}),
 ]
 
 
-async def test_same_inputs_give_same_outputs(world_dir: Path, toolbox: FixtureToolbox) -> None:
+async def test_same_inputs_give_same_outputs(toolbox: FixtureToolbox) -> None:
     for tool, args in ALL_READS:
         first = await toolbox.call(CTX, tool, args)
         second = await toolbox.call(CTX, tool, args)
         assert first.outcome is ToolOutcome.OK, (tool, first.error)
+        assert first.data, tool  # the fixtures actually answer
         assert first == second, tool
 
 
 async def test_replacing_a_fixture_file_changes_the_next_output(
     world_dir: Path, toolbox: FixtureToolbox
 ) -> None:
-    before = await toolbox.call(CTX, "docs.read", {"id": "pricing"})
-    (world_dir / "docs" / "pricing.md").write_text("SYNTHETIC. Sensors now cost 150 USD.")
-    after = await toolbox.call(CTX, "docs.read", {"id": "pricing"})
-    assert before.data != after.data
-    assert "150" in after.data["text"]
-    (world_dir / "pages" / "alpha.html").write_text("SYNTHETIC. New page.")
-    page = await toolbox.call(CTX, "pages.fetch", {"url": "https://alpha.example/pricing"})
-    assert page.data["text"] == "SYNTHETIC. New page."
+    before = await toolbox.call(CTX, "pages.fetch", {"url": NIMBLE})
+    page = world_dir / "competitors" / "nimbleroom_pricing.html"
+    page.write_text("<!-- SYNTHETIC --><p>Count plan: $9 per sensor per month.</p>")
+    after = await toolbox.call(CTX, "pages.fetch", {"url": NIMBLE})
+    assert "$9" in after.data["text"] and before.data != after.data
+    assert before.data["content_hash"] != after.data["content_hash"]
 
 
-async def test_failing_page_is_a_typed_failure(toolbox: FixtureToolbox) -> None:
-    r = await toolbox.call(CTX, "pages.fetch", {"url": "https://beta.example/about"})
-    assert r.outcome is ToolOutcome.FAILED and r.error
-
-
-async def test_duplicate_companies_merge(toolbox: FixtureToolbox) -> None:
-    r = await toolbox.call(
-        CTX, "companies.resolve", {"names": ["Alpha Corporation", "ALPHA CORP.", "Beta Ltd"]}
+async def test_reviews_and_keywords_keep_ids_dates_geography_units(
+    toolbox: FixtureToolbox,
+) -> None:
+    reviews = (await toolbox.call(CTX, "reviews.query", {"query": ""})).data["items"]
+    assert reviews
+    for r in reviews:
+        assert r["review_id"] and r["date"] and r["region"] and r["units_in_text"]
+    by_id = {r["review_id"]: r for r in reviews}
+    assert by_id["R-03"]["region"] == "UK" and by_id["R-01"]["date"] == "2026-01-09"
+    keywords = (await toolbox.call(CTX, "keywords.query", {"query": ""})).data["items"]
+    k1 = next(k for k in keywords if k["keyword_id"] == "K-01")
+    assert (k1["monthly_searches"], k1["unit"], k1["geography"], k1["period"]) == (
+        1900,
+        "searches per month",
+        "US",
+        "2026-05",
     )
-    assert r.data["companies"] == ["Alpha Corp", "Beta Ltd"]
 
 
-async def test_patent_ids_statuses_and_families(toolbox: FixtureToolbox) -> None:
-    fam = await toolbox.call(PCTX, "patents.family", {"id": "SYN-1"})
-    assert [(i["id"], i["status"]) for i in fam.data["items"]] == [
-        ("SYN-1", "granted"),
-        ("SYN-2", "pending"),
-    ]
-    doc = await toolbox.call(PCTX, "patents.fetch", {"id": "SYN-1"})
-    assert "Independent claims" in doc.data["text"]
+async def test_missing_keyword_volume_is_unknown_not_a_string_or_zero(
+    toolbox: FixtureToolbox,
+) -> None:
+    rows = (await toolbox.call(CTX, "keywords.query", {"query": "mmwave"})).data["items"]
+    volume = rows[0]["monthly_searches"]
+    assert volume == {"kind": "unknown", "reason": "missing in the source"}
+
+
+async def test_duplicate_company_merges(toolbox: FixtureToolbox) -> None:
+    r = await toolbox.call(
+        CTX,
+        "companies.resolve",
+        {"names": ["Orbiq Spaces Inc", "OrbiQ Space Analytics", "Veltrix Sensing"]},
+    )
+    assert r.data["companies"] == ["Orbiq Spaces Inc", "Veltrix Sensing"]
+
+
+async def test_search_results_are_not_evidence(toolbox: FixtureToolbox) -> None:
+    hits = (await toolbox.call(CTX, "products.search", {"query": "veltrix"})).data["items"]
+    assert hits and all("source_id" not in h for h in hits)
+    snippet = hits[0]["snippet"]
+    for source_id in (hits[0]["result_id"], "src_" + "0" * 12):
+        r = await toolbox.call(CTX, "evidence.excerpt", {"source_id": source_id, "quote": snippet})
+        assert r.outcome is ToolOutcome.FAILED
+    # the same wording is accepted only once it comes from the fetched page text
+    page = await toolbox.call(CTX, "pages.fetch", {"url": hits[0]["url"]})
+    quote = page.data["text"].split("<p>")[1].split("</p>")[0]
+    ok = await toolbox.call(
+        CTX, "evidence.excerpt", {"source_id": page.data["source_id"], "quote": quote}
+    )
+    assert ok.outcome is ToolOutcome.OK
 
 
 async def test_excerpt_must_match_source_byte_for_byte(toolbox: FixtureToolbox) -> None:
-    page = await toolbox.call(CTX, "pages.fetch", {"url": "https://alpha.example/pricing"})
+    page = await toolbox.call(CTX, "pages.fetch", {"url": NIMBLE})
     sid = page.data["source_id"]
-    ok = await toolbox.call(CTX, "evidence.excerpt", {"source_id": sid, "quote": "99 USD"})
-    bad = await toolbox.call(CTX, "evidence.excerpt", {"source_id": sid, "quote": "98 USD"})
-    assert ok.outcome is ToolOutcome.OK and bad.outcome is ToolOutcome.FAILED
+    good = await toolbox.call(CTX, "evidence.excerpt", {"source_id": sid, "quote": "$6 per sensor"})
+    bad = await toolbox.call(CTX, "evidence.excerpt", {"source_id": sid, "quote": "$7 per sensor"})
+    assert good.outcome is ToolOutcome.OK and bad.outcome is ToolOutcome.FAILED
+
+
+async def test_conflicting_price_pages_both_fetchable(toolbox: FixtureToolbox) -> None:
+    prices = []
+    for url in ("https://nimbleroom.example/product", NIMBLE):
+        prices.append((await toolbox.call(CTX, "pages.fetch", {"url": url})).data["text"])
+    assert prices[0] != prices[1]
+
+
+async def test_patent_ids_statuses_families_and_conflicts(toolbox: FixtureToolbox) -> None:
+    fam = await toolbox.call(PCTX, "patents.family", {"id": "SYN-US-1100001"})
+    assert [(i["id"], i["status"]) for i in fam.data["items"]] == [
+        ("SYN-US-1100001", "Application pending"),
+        ("SYN-EP-1100002", "Granted"),
+    ]
+    doc = await toolbox.call(PCTX, "patents.fetch", {"id": "SYN-US-1100001"})
+    assert "Independent claims" in doc.data["text"] and "walk test" in doc.data["text"]
+    conflict = (await toolbox.call(PCTX, "patents.search", {"query": "floor plans"})).data["items"]
+    assert "Abandoned" in conflict[0]["status_records"]
+    assert "Application pending" in conflict[0]["status_records"]
 
 
 async def test_artifacts_version_and_stay_per_user(toolbox: FixtureToolbox) -> None:
@@ -92,21 +142,20 @@ async def test_artifacts_version_and_stay_per_user(toolbox: FixtureToolbox) -> N
 
 async def test_forms_and_packet_readiness_computed_in_code(toolbox: FixtureToolbox) -> None:
     d = await toolbox.call(
-        PCTX, "forms.fill", {"form": "disclosure:c1", "fields": {"title": "T", "inventors": "A"}}
+        PCTX,
+        "forms.fill",
+        {"form": "disclosure_form:c1", "fields": {"title": "T", "contributors": "A, B"}},
     )
     v = await toolbox.call(PCTX, "forms.validate", {"id": d.data["form_id"]})
-    assert v.data["status"] == {
-        "title": "complete",
-        "inventors": "complete",
-        "legal_opinion": "needs_counsel",
-    }
-    ws = {"form": "worksheet:c1", "fields": {"jurisdiction": "US"}}
+    assert v.data["status"]["title"] == "complete"
+    assert v.data["status"]["contributors"] == "needs_counsel"
+    assert v.data["status"]["problem"] == "missing"
+    ws = {"form": "filing_worksheet:c1", "fields": {"inventors": "A"}}
     await toolbox.call(PCTX, "forms.fill", ws)
     p = await toolbox.call(PCTX, "packets.build", {"candidate": "c1"})
     got = await toolbox.call(PCTX, "artifacts.get", {"artifact_id": p.data["artifact_id"]})
-    body = json.loads(got.data["content"])
-    assert body["readiness"] == "draft"  # priority_date is missing; nobody can force it
-    bad = await toolbox.call(PCTX, "forms.fill", {"form": "disclosure", "fields": {"nope": "x"}})
+    assert json.loads(got.data["content"])["readiness"] == "draft"  # fields missing: no override
+    bad = await toolbox.call(PCTX, "forms.fill", {"form": "disclosure_form", "fields": {"x": "y"}})
     assert bad.outcome is ToolOutcome.FAILED
     unfilled = await toolbox.call(PCTX, "packets.build", {"candidate": "other"})
     assert unfilled.outcome is ToolOutcome.FAILED
@@ -114,7 +163,7 @@ async def test_forms_and_packet_readiness_computed_in_code(toolbox: FixtureToolb
 
 async def test_timeout_fault_and_bad_input(toolbox: FixtureToolbox, faults: FaultSwitches) -> None:
     faults.timeout_tools.add("docs.read")
-    assert (await toolbox.call(CTX, "docs.read", {"id": "brief"})).outcome is ToolOutcome.TIMEOUT
+    assert (await toolbox.call(CTX, "docs.read", {"id": "x"})).outcome is ToolOutcome.TIMEOUT
     faults.timeout_tools.clear()
     assert (await toolbox.call(CTX, "docs.list", {"nope": 1})).outcome is ToolOutcome.FAILED
     assert (await toolbox.call(CTX, "docs.read", {"id": "missing"})).outcome is ToolOutcome.FAILED

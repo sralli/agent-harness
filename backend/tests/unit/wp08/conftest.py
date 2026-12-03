@@ -8,14 +8,14 @@ import pytest
 from harness.adapters.memory import MemoryArtifactStore, SystemClock
 from harness.adapters.tools import FaultSwitches, FixtureToolbox, build_toolbox
 
-WORLD = Path(__file__).parent / "world"
+FIXTURES = Path(__file__).resolve().parents[3] / "fixtures"
 
 
 @pytest.fixture
 def world_dir(tmp_path: Path) -> Path:
-    """A private copy, so a test can replace a fixture file."""
-    dest = tmp_path / "world"
-    shutil.copytree(WORLD, dest)
+    """A private copy of backend/fixtures, so a test can replace a file."""
+    dest = tmp_path / "fixtures"
+    shutil.copytree(FIXTURES, dest)
     return dest
 
 

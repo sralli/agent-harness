@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import asyncio
 
-from harness.domain.errors import ToolTimeout
+from harness.domain.errors import ToolFailure, ToolTimeout
 from harness.domain.results import DeliveryReceipt, DeliveryRequest
 from harness.ports import Clock, IdFactory
 
@@ -21,7 +21,18 @@ class FirmFaults:
         self.late_commit = late_commit
 
 
+def check_send_key(request: DeliveryRequest) -> None:
+    """The send key is `packet_id@version` (architecture 7). Anything else is refused, so a key
+    can never return the receipt of a different packet version."""
+    expected = f"{request.packet.id}@{request.packet.version}"
+    if request.key != expected:
+        raise ToolFailure(f"send key {request.key!r} does not match the packet {expected!r}")
+
+
 class MockCounselFirm:
+    """In-memory firm for fast tests. It forgets everything on restart: use PostgresCounselFirm
+    where a restart matters."""
+
     def __init__(self, clock: Clock, ids: IdFactory, faults: FirmFaults | None = None) -> None:
         self._clock = clock
         self._ids = ids
@@ -29,8 +40,10 @@ class MockCounselFirm:
         self._lock = asyncio.Lock()
         self._receipts: dict[str, DeliveryReceipt] = {}
         self._requests: dict[str, DeliveryRequest] = {}
+        self._attempts: list[str] = []
 
     async def send(self, request: DeliveryRequest) -> DeliveryReceipt:
+        check_send_key(request)
         receipt = await self._accept(request)
         if self.faults.duplicate_delivery:
             await self._accept(request)
@@ -43,14 +56,19 @@ class MockCounselFirm:
             return self._receipts.get(key)
 
     def delivery_count(self) -> int:
-        """How many deliveries the firm holds (tests assert one per key)."""
+        """Deliveries held. One per send key."""
         return len(self._receipts)
+
+    def attempt_count(self, key: str) -> int:
+        """Requests received for this key, including repeats (append-only)."""
+        return self._attempts.count(key)
 
     def request_for(self, key: str) -> DeliveryRequest | None:
         return self._requests.get(key)
 
     async def _accept(self, request: DeliveryRequest) -> DeliveryReceipt:
         async with self._lock:
+            self._attempts.append(request.key)
             earlier = self._receipts.get(request.key)
             if earlier is not None:
                 return earlier

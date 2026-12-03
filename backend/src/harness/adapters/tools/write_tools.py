@@ -66,8 +66,8 @@ class EvidenceExcerpt(ToolHandler[ExcerptIn, ExcerptOut]):
     async def handle(self, ctx: StepContext, args: ExcerptIn) -> ExcerptOut:
         try:
             text = self._world.source_text(args.source_id)
-        except NotFound as exc:
-            raise ToolFailure(f"unknown source {args.source_id}") from exc
+        except NotFound as exc:  # includes search-result ids and pages that failed to fetch
+            raise ToolFailure(f"not a source: {exc}. Fetch the page first.") from exc
         if not args.quote or args.quote not in text:
             raise ToolFailure("quote is not in the source text, byte for byte")
         digest = stable_hash(

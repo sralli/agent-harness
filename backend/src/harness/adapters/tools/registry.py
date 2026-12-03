@@ -19,6 +19,7 @@ from harness.adapters.tools.read_tools import (
     PatentsFamily,
     PatentsFetch,
     PatentsSearch,
+    ProductsSearch,
     RowSearch,
 )
 from harness.adapters.tools.world import FixtureWorld
@@ -33,11 +34,11 @@ def build_toolbox(
     handlers: list[ToolHandler[Any, Any]] = [  # Any: handlers differ in input and output model
         DocsList(world),
         DocsRead(world),
-        RowSearch(world, "products.search", "products"),
+        ProductsSearch(world),
         PagesFetch(world),
-        CompaniesResolve(world),
-        RowSearch(world, "reviews.query", "reviews"),
-        RowSearch(world, "keywords.query", "keywords"),
+        CompaniesResolve(),
+        RowSearch(world, "reviews.query", "reviews", "reviews"),
+        RowSearch(world, "keywords.query", "keywords", "keywords"),
         PatentsSearch(world),
         PatentsFetch(world),
         PatentsFamily(world),

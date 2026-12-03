@@ -30,6 +30,8 @@ class ToolHandler[I: BaseModel, O: BaseModel](ABC):
     """One tool. Subclasses set `name` (a CATALOG key) and implement `handle`."""
 
     name: str
+    # Set only when a tool returns richer values than the catalog model allows (typed Unknown).
+    output_model: type[BaseModel] | None = None
 
     @abstractmethod
     async def handle(self, ctx: StepContext, args: I) -> O: ...
@@ -38,7 +40,8 @@ class ToolHandler[I: BaseModel, O: BaseModel](ABC):
         spec = CATALOG[self.name]
         parsed: I = spec.input_model.model_validate(raw)  # pyright: ignore[reportAssignmentType]
         out = await self.handle(ctx, parsed)
-        return spec.output_model.model_validate(out.model_dump()).model_dump(mode="json")
+        model = self.output_model or spec.output_model
+        return model.model_validate(out.model_dump()).model_dump(mode="json")
 
 
 class FixtureToolbox:

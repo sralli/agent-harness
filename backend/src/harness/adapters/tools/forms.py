@@ -76,10 +76,9 @@ def field_statuses(world: FixtureWorld, form: str, fields: dict[str, str]) -> di
     template, _ = split_form(form)
     out: dict[str, str] = {}
     for f in world.form_fields(template):
-        if f.needs_counsel:
-            out[f.name] = FieldStatus.NEEDS_COUNSEL.value
-        elif f.name in fields:
-            out[f.name] = FieldStatus.COMPLETE.value
+        if f.name in fields:  # filled; counsel must still confirm some fields
+            confirm = f.counsel_confirm
+            out[f.name] = (FieldStatus.NEEDS_COUNSEL if confirm else FieldStatus.COMPLETE).value
         elif f.required:
             out[f.name] = FieldStatus.MISSING.value
     return out

@@ -72,13 +72,13 @@ asks:
     ask: "Fetch pages; snippets are not evidence"
     packages: [WP16, WP08]
     tests:
-      - test: backend/tests/unit/wp08/test_tools.py::test_excerpt_must_match_source_byte_for_byte
+      - test: backend/tests/unit/wp08/test_tools.py::test_search_results_are_not_evidence
         partial: true  # fetch tool and excerpt check only; the skill comes later
   - id: R18
     ask: "Keep source ids, dates, geography, units"
     packages: [WP17, WP10]
     tests:
-      - test: backend/tests/unit/wp08/test_tools.py::test_same_inputs_give_same_outputs
+      - test: backend/tests/unit/wp08/test_tools.py::test_reviews_and_keywords_keep_ids_dates_geography_units
         partial: true  # reviews carry ids, dates and regions; saving findings is WP10
   - id: R19
     ask: "Facts, vendor claims, inferences, unknowns; conflicts visible"
@@ -192,7 +192,7 @@ asks:
     ask: "No duplicate records or sends"
     packages: [WP14, WP21, WP08]
     tests:
-      - test: backend/tests/unit/wp08/test_firm.py::test_concurrent_sends_record_one_delivery_per_key
+      - test: backend/tests/unit/wp08/wp08/test_firm.py::test_concurrent_sends_record_one_delivery_per_key
         partial: true  # mock firm side only; ledger and recovery come later
   - id: R46
     ask: "No secrets in code or logs"

@@ -18,7 +18,7 @@ from harness.domain.types import FieldStatus, Readiness, VersionRef
 from harness.ports import ArtifactStore, Clock
 
 PACKET_KIND = "counsel_packet"
-FORM_TEMPLATES = ("disclosure", "worksheet")
+FORM_TEMPLATES = ("disclosure_form", "filing_worksheet")
 
 
 def readiness_of(statuses: list[str]) -> Readiness:
