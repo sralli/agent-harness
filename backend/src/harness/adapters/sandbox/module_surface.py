@@ -12,7 +12,8 @@ from __future__ import annotations
 import ast
 import importlib
 import sys
-from types import ModuleType
+from collections.abc import Mapping
+from types import MappingProxyType, ModuleType
 
 from harness.domain.errors import SandboxViolation
 
@@ -35,13 +36,45 @@ def _surface(name: str) -> frozenset[str]:
     )
 
 
-SURFACE: dict[str, frozenset[str]] = {name: _surface(name) for name in ALLOWED_STDLIB}
+SURFACE: Mapping[str, frozenset[str]] = MappingProxyType(
+    {name: _surface(name) for name in ALLOWED_STDLIB}
+)
 _ALL_SURFACE: frozenset[str] = frozenset[str]().union(*SURFACE.values())
 _MODULE_NAMES = frozenset(sys.stdlib_module_names)
 
 
+def _check_from_import(node: ast.ImportFrom, bound: dict[str, str]) -> None:
+    for alias in node.names:
+        if node.module is not None and node.module in SURFACE:
+            if alias.name not in SURFACE[node.module]:
+                raise SandboxViolation(f"not allowed from {node.module}: {alias.name}")
+        elif alias.name in ALLOWED_STDLIB:  # a module re-exported by the SDK or a script
+            bound[alias.asname or alias.name] = alias.name
+        elif alias.name in _MODULE_NAMES:
+            raise SandboxViolation(f"module re-export not allowed: {alias.name}")
+
+
+def check_annotations(tree: ast.AST) -> None:
+    """Reject string annotations: typing and pydantic evaluate them (`singledispatch.register`,
+    `BaseModel` fields), so a string there is code that runs outside this check."""
+    for node in ast.walk(tree):
+        notes: list[ast.expr | None] = []
+        if isinstance(node, ast.arg):
+            notes = [node.annotation]
+        elif isinstance(node, ast.FunctionDef):
+            notes = [node.returns]
+        elif isinstance(node, ast.AnnAssign):
+            notes = [node.annotation]
+        for note in notes:
+            if note is not None and any(
+                isinstance(n, ast.Constant) and isinstance(n.value, str) for n in ast.walk(note)
+            ):
+                raise SandboxViolation("string annotations are not allowed")
+
+
 def check_surface(tree: ast.AST) -> None:
     """Raise SandboxViolation for any use of a standard library module beyond its surface."""
+    check_annotations(tree)
     bound: dict[str, str] = {}  # name in the code -> allow-listed module
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
@@ -50,10 +83,8 @@ def check_surface(tree: ast.AST) -> None:
                     bound[alias.asname or alias.name] = alias.name
                 elif alias.name.split(".")[0] in ALLOWED_STDLIB:
                     raise SandboxViolation(f"submodule import not allowed: {alias.name}")
-        elif isinstance(node, ast.ImportFrom) and node.module in SURFACE:
-            for alias in node.names:
-                if alias.name not in SURFACE[node.module]:
-                    raise SandboxViolation(f"not allowed from {node.module}: {alias.name}")
+        elif isinstance(node, ast.ImportFrom):
+            _check_from_import(node, bound)
     based = {id(n.value) for n in ast.walk(tree) if isinstance(n, ast.Attribute)}
     for node in ast.walk(tree):
         if isinstance(node, ast.Name) and node.id in bound and id(node) not in based:

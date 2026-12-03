@@ -101,12 +101,25 @@ def _receiver_attributes(tree: ast.AST) -> set[int]:
             receiver = method.args.args[0].arg
             found.update(
                 id(n)
-                for n in ast.walk(method)
+                for n in _own_scope(method)
                 if isinstance(n, ast.Attribute)
                 and isinstance(n.value, ast.Name)
                 and n.value.id == receiver
             )
     return found
+
+
+def _own_scope(method: ast.FunctionDef) -> list[ast.AST]:
+    """Nodes of the method itself, not of functions, lambdas or classes nested inside it."""
+    nested = ast.FunctionDef | ast.AsyncFunctionDef | ast.Lambda | ast.ClassDef
+    out: list[ast.AST] = []
+    todo: list[ast.AST] = list(method.body)
+    while todo:
+        node = todo.pop()
+        out.append(node)
+        if not isinstance(node, nested):
+            todo.extend(ast.iter_child_nodes(node))
+    return out
 
 
 def _dunder(name: str) -> bool:

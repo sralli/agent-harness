@@ -116,6 +116,15 @@ async def rig(request: pytest.FixtureRequest) -> AsyncIterator[Rig]:
         "import collections.abc",
         "from collections import abc",
         "from json import *",
+        "import functools\n@functools.singledispatch\ndef f(x):\n    pass\n"
+        "@f.register\ndef g(x: \"__import__('gc')\"):\n    pass",
+        'from harness_sdk.gates import BaseModel\nclass M(BaseModel):\n    x: "int"',
+        "def f() -> 'int':\n    pass",
+        "x: list['int'] = []",
+        "from harness_sdk.client import json as j\nm = j\nj.decoder",
+        "from harness_sdk.client import sys as s",
+        "class A:\n    def f(self):\n        def g(self):\n            return self._sys\n"
+        "        return g",
         "import dataclasses\ndataclasses.make_dataclass('X', [])",
         "class A:\n    pass\nA.x.get_objects()",
     ],
@@ -366,3 +375,17 @@ def test_a_class_may_use_its_own_private_attributes() -> None:
         "    def f(self):\n        return self._x",
         SDK,
     )
+
+
+def test_script_that_re_exports_a_module_cannot_smuggle_it() -> None:
+    import pytest as _pytest
+
+    from harness.adapters.sandbox.checker import check_code
+    from harness.domain.errors import SandboxViolation
+
+    code = (
+        "from helper import collections as c\nclass A:\n    def f(self):\n"
+        "        return self._sys\ns = A.f(c)"
+    )
+    with _pytest.raises(SandboxViolation):
+        check_code(code, SDK, frozenset({"helper"}))
