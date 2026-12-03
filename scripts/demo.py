@@ -79,6 +79,7 @@ from harness.core.loop import (
     ModuleGates,
     ParentLoop,
 )
+from harness.core.loop.input_summary import input_artifacts
 from harness.core.loop.tool_turns import ToolTurnRunner
 from harness.core.models import FakeEngine, ModelSwitch, RuleRegistry
 from harness.core.recovery import BootRecovery
@@ -342,8 +343,21 @@ class Process:
         ):  # same skill, one tool call per model turn
             turns = ToolTurnRunner(self.model, self.door)
             skill = self.skills.load(name)
+            rows = await self.world.artifacts.list_for_user(USER)
+            refs = [
+                f"{r.artifact_id}@{r.version}"
+                for r in rows
+                if r.status.value == "current"
+            ]
+            request = {
+                "input_artifacts": await input_artifacts(
+                    self.world.artifacts, USER, refs
+                )
+            }
+            # tool mode makes one model call per tool call: the agent's tool-mode budget
+            budget = self.registry.get("patent").limits_for(True)
             out = await turns.run(
-                ctx, code, SDK, SKILL_LIMITS, SKILL_TOOLS, skill, params
+                ctx, code, SDK, budget, SKILL_TOOLS, skill, params, request
             )
         else:
             out = await self.sandbox.run(
