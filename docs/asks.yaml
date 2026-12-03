@@ -203,7 +203,9 @@ asks:
   - id: R33
     ask: "No legal opinions"
     packages: [WP20]
-    tests: []
+    tests:
+      - test: backend/tests/unit/test_wp20_skills.py::test_legal_boundary_check_blocks_opinion_phrase
+        partial: true  # WP20 skill only; the patent agent's gate and prepare phase come later
   - id: R34
     ask: "README states, dependencies, checks, approvals"
     packages: [WP25, WP00]
@@ -229,7 +231,9 @@ asks:
   - id: R38
     ask: "Partial results when evidence is thin"
     packages: [WP12, WP20]
-    tests: []
+    tests:
+      - test: backend/tests/unit/test_wp20_skills.py::test_partial_result_report_says_what_is_missing_and_why
+        partial: true  # WP20 skill only; the loop and gates are WP12
   - id: R39
     ask: "Fixture/replay mode and fake-model mode"
     packages: [WP09, WP22]
@@ -285,7 +289,9 @@ asks:
   - id: R48
     ask: "Change and recovery demo"
     packages: [WP21, WP25, WP20]
-    tests: []
+    tests:
+      - test: backend/tests/unit/test_wp20_skills.py::test_explain_change_names_every_changed_field_and_its_input
+        partial: true  # WP20 skill only; the demo is WP21 and WP25
   - id: R49
     ask: "Every run inspectable"
     packages: [WP23]
