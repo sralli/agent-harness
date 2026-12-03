@@ -30,6 +30,7 @@ Edited only by the integrator, from PR state. Last checked 2026-12-03 15:47 UTC.
 3. ~~`docs/asks.yaml` conflicts halting merges~~: resolved by owner decision D29 (keep both sides of append-only conflicts; verdicts carry over). Merges resumed 12:19.
 5. **`make check` frontend step** fails in fresh cloud sessions only because frontend deps are not installed. Run `cd frontend && npm ci` once; then `make check` passes in full on main.
 4. **WP01 (#10) edits WP00's `backend/tests/unit/test_migration.py`** (drops the "no `users` table" assertion that migration 0101 contradicts). Acceptable as part of WP01; noted for the code reviewer.
+7. **No FastAPI app exists yet.** `docs/architecture.md` puts the FastAPI app in `api/`, but no package file owns assembling it, and nothing calls `FastAPI(...)`. WP01's auth routes and WP02's `/agui` and history routes are built but not served. The `/agui` service needs WP12's root graph. Integrator plan: build `api/app.py` (auth + history routes, `HARNESS_JWT_SECRET`) as an INT PR now, and mount `/agui` once WP12 lands, unless the owner assigns it elsewhere.
 6. **Another session is editing `STATUS.md`** (commits `bf57f91` 14:43 and `b139042` 15:06, both by the session that merged INT #22 and #28, with "Last checked" times 20-35 minutes in the future). AGENTS.md makes `STATUS.md` integrator-only; the integrator rebuilds on top of these edits.
 
 ## Shared-file requests (integrator queue)
