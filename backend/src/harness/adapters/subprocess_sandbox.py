@@ -55,6 +55,8 @@ def check_code(code: str, sdk_modules: list[str]) -> None:
 
 def _limit_resources(limits: Limits) -> None:
     resource.setrlimit(resource.RLIMIT_CPU, (limits.cpu_seconds, limits.cpu_seconds))
+    if sys.platform == "darwin":
+        return  # macOS rejects RLIMIT_AS; CPU and wall-clock limits still apply
     mem = limits.memory_mb * 1024 * 1024
     resource.setrlimit(resource.RLIMIT_AS, (mem, mem))
 
