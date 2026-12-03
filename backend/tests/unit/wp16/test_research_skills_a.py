@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import shutil
 from pathlib import Path
 from typing import Any
 
@@ -71,8 +72,6 @@ async def test_duplicate_company_becomes_one_row() -> None:
 
 async def test_same_name_on_different_domains_merges_by_name(tmp_path: Path) -> None:
     world = tmp_path / "fixtures"
-    import shutil
-
     shutil.copytree(FIXTURES, world)
     path = world / "search" / "results.json"
     data = json.loads(path.read_text())
@@ -87,7 +86,9 @@ async def test_same_name_on_different_domains_merges_by_name(tmp_path: Path) -> 
 # --- acceptance: failing page is unverified, never a fact -----------------------------------
 async def test_failing_page_is_unverified_never_a_fact() -> None:
     result = await run_skill("check-pages")
-    assert result["unverified"] == ["Quillon Presence"]
+    assert result["unverified"] == [
+        {"name": "Quillon Presence", "failed_urls": ["https://quillonpresence.example/product"]}
+    ]
     checks = {c["name"]: c for c in await saved(result, "page-check")}
     quillon = checks["Quillon Presence"]
     assert quillon["status"] == "unverified"
@@ -99,6 +100,27 @@ async def test_failing_page_is_unverified_never_a_fact() -> None:
     assert all(p["source_id"] and p["content_hash"] for p in nimble["pages"])
     orbiq = checks["Orbiq Spaces Inc"]
     assert len(orbiq["pages"]) == 1  # the same page under www and a tracking query is fetched once
+
+
+async def test_one_failed_page_makes_the_whole_company_unverified(tmp_path: Path) -> None:
+    world = tmp_path / "fixtures"
+    shutil.copytree(FIXTURES, world)
+    (world / "competitors" / "nimbleroom_pricing.json").write_text(
+        json.dumps(
+            {
+                "url": "https://nimbleroom.example/pricing",
+                "fetch": {"status": 503, "error": "service unavailable", "body": None},
+            }
+        )
+    )
+    result = await run_skill("check-pages", world)
+    pricing = "https://nimbleroom.example/pricing"
+    assert {"name": "NimbleRoom Analytics", "failed_urls": [pricing]} in result["unverified"]
+    nimble = {c["name"]: c for c in await saved(result, "page-check")}["NimbleRoom Analytics"]
+    assert nimble["status"] == "unverified"
+    by_url = {p["url"]: p for p in nimble["pages"]}
+    assert by_url[pricing]["status"] == "unverified" and "source_id" not in by_url[pricing]
+    assert by_url["https://nimbleroom.example/product"]["source_id"]  # the good page stays citable
 
 
 # --- acceptance: snippets never become findings ---------------------------------------------
@@ -126,8 +148,6 @@ async def test_scope_is_known_from_the_overview_and_asks_nothing() -> None:
 
 
 async def test_scope_asks_only_about_what_is_missing(tmp_path: Path) -> None:
-    import shutil
-
     world = tmp_path / "fixtures"
     shutil.copytree(FIXTURES, world)
     overview = world / "venture" / "overview.md"

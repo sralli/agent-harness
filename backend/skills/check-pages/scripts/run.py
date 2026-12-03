@@ -101,8 +101,13 @@ def check_company(row: Company, fetch: Callable[[str], PagesFetchResult]) -> dic
                     "content_hash": page["content_hash"],
                 }
             )
-    ok = any(p["status"] == "verified" for p in checked)
-    return {"name": row["name"], "status": "verified" if ok else "unverified", "pages": checked}
+    failed = [p["url"] for p in checked if p["status"] == "unverified"]
+    return {
+        "name": row["name"],
+        "status": "unverified" if failed else "verified",
+        "failed_urls": failed,
+        "pages": checked,
+    }
 
 
 def main() -> None:
@@ -110,7 +115,11 @@ def main() -> None:
     rows = merge_by_name(group_by_domain(hits), lambda n: companies.resolve(n)["companies"])
     results = [check_company(r, lambda u: pages.fetch(u)) for r in rows]
     ref = artifacts.save(kind="page-check", content=json.dumps(results, sort_keys=True))
-    unverified = [r["name"] for r in results if r["status"] == "unverified"]
+    unverified = [
+        {"name": r["name"], "failed_urls": r["failed_urls"]}
+        for r in results
+        if r["status"] == "unverified"
+    ]
     finish(
         json.dumps({"artifact": f"{ref['artifact_id']}@{ref['version']}", "unverified": unverified})
     )
