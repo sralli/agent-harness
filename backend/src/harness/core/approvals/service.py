@@ -66,6 +66,9 @@ class ApprovalService:
             approval_id=record.approval_id, fingerprint=record.fingerprint, action=record.action
         )
 
+    async def get(self, user_id: UUID, approval_id: str) -> ApprovalRecord | None:
+        return await self._store.get(user_id, approval_id)
+
     async def decide(
         self, user_id: UUID, approval_id: str, fingerprint: str, decision: Decision
     ) -> ApprovalRecord:

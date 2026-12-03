@@ -1048,6 +1048,11 @@ Input:
       "title": "Packet Id",
       "type": "string"
     },
+    "recipient": {
+      "default": "counsel",
+      "title": "Recipient",
+      "type": "string"
+    },
     "version": {
       "title": "Version",
       "type": "integer"
@@ -1067,14 +1072,35 @@ Output:
 ```json
 {
   "additionalProperties": false,
+  "description": "What the door answers once it has raised the approval for the exact action.",
   "properties": {
+    "approval_id": {
+      "title": "Approval Id",
+      "type": "string"
+    },
+    "fingerprint": {
+      "title": "Fingerprint",
+      "type": "string"
+    },
+    "packet": {
+      "title": "Packet",
+      "type": "string"
+    },
+    "recipient": {
+      "title": "Recipient",
+      "type": "string"
+    },
     "status": {
       "title": "Status",
       "type": "string"
     }
   },
   "required": [
-    "status"
+    "status",
+    "approval_id",
+    "fingerprint",
+    "recipient",
+    "packet"
   ],
   "title": "ApprovalRequiredOut",
   "type": "object"

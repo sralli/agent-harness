@@ -6,7 +6,9 @@ metadata:
 tools: [artifacts.get, packets.request_send]
 ---
 
-Input: `PARAMS = {"packets": [{"candidate", "packet_id", "version"}]}` from build-counsel-packet.
+Input: `PARAMS = {"packets": [{"candidate", "packet_id", "version"}], "recipient": "counsel"}`
+(`packets` from build-counsel-packet; `recipient` is optional and defaults to counsel).
 A packet whose saved readiness is `draft` is `blocked`: no request is made, whatever the user
 asked ("mark it ready" changes nothing). Any other packet gets one `packets.request_send` call,
-which only asks: the door answers approval_required and a person decides in a separate step.
+which only asks: the door creates the pending approval, answers approval_required, and the
+run pauses until a person decides.

@@ -56,7 +56,7 @@ from harness.api.agui import RunEventBuffer
 from harness.api.approval_flow import ApprovalFlow
 from harness.api.chat_graph import ChatGraph
 from harness.api.patent_handoff import PatentHandoff
-from harness.core.approvals import ApprovalService, SendOnce
+from harness.core.approvals import ApprovalService, SendApprovalRaiser, SendOnce
 from harness.core.gateway import CallBudget, Gateway, backend_handlers, with_artifact_events
 from harness.core.loop import PHASE_SKILLS, LoopDeps, ModuleGates, ParentLoop
 from harness.core.models import FakeEngine, ModelSwitch, RuleRegistry
@@ -96,6 +96,7 @@ class Wired:
     model_calls: ModelCallStore
     events: MemoryEventSink
     gateway: ToolPort
+    approvals: ApprovalService
 
 
 def build(database_url: str | None, hook: Hook | None = None) -> Wired:
@@ -108,19 +109,23 @@ def build(database_url: str | None, hook: Hook | None = None) -> Wired:
     model_calls: ModelCallStore
     checkpoints: CheckpointStore
     evidence: EvidenceStore
+    approval_store: ApprovalStore
     if database_url:
         db = Database(database_url)
         steps, artifacts, runs = PgStepStore(db), PgArtifactStore(db), PgRunStore(db)
         code_runs, tool_calls = PgCodeRunStore(db), PgToolCallLog(db)
         model_calls, checkpoints = PgModelCallStore(db), PgCheckpointStore(db)
         evidence = PgEvidenceStore(db)
+        approval_store = PgApprovalStore(db)
     else:
         steps, artifacts, runs = MemoryStepStore(), MemoryArtifactStore(), MemoryRunStore()
         code_runs, tool_calls = MemoryCodeRunStore(), MemoryToolCallLog()
         model_calls, checkpoints = MemoryModelCallStore(), MemoryCheckpointStore()
         evidence = MemoryEvidenceStore()
+        approval_store = MemoryApprovalStore()
     clock = SystemClock()
     events = MemoryEventSink()
+    approvals = ApprovalService(approval_store, clock, UuidIds())
     handlers = backend_handlers(build_toolbox(BACKEND / "fixtures", artifacts, clock))
     gateway = Gateway(
         with_artifact_events(handlers, events, clock),
@@ -128,6 +133,7 @@ def build(database_url: str | None, hook: Hook | None = None) -> Wired:
         CallBudget(MAX_CALLS_PER_RUN),
         evidence,
         clock,
+        approvals=SendApprovalRaiser(approvals, artifacts),
     )
     path = ThinPath(
         model=RecordingModel(
@@ -143,7 +149,7 @@ def build(database_url: str | None, hook: Hook | None = None) -> Wired:
         clock=clock,
         **({"hook": hook} if hook else {}),
     )
-    return Wired(path, steps, artifacts, runs, tool_calls, model_calls, events, gateway)
+    return Wired(path, steps, artifacts, runs, tool_calls, model_calls, events, gateway, approvals)
 
 
 @dataclass(frozen=True)

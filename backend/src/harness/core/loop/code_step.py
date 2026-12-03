@@ -14,7 +14,7 @@ from harness.domain.errors import HarnessError
 from harness.domain.loop import AgentManifest
 from harness.domain.records import CodeRunRecord, StepRecord
 from harness.domain.results import CodeRunResult, Limits
-from harness.domain.types import CodeRunStatus, EventKind, StepStatus
+from harness.domain.types import CodeRunStatus, EventKind, StepStatus, ToolOutcome
 
 
 def _refs(result: CodeRunResult) -> list[str]:
@@ -24,6 +24,23 @@ def _refs(result: CodeRunResult) -> list[str]:
         if "artifact_id" in data and "version" in data:
             out.append(f"{data['artifact_id']}@{int(data['version'])}")
     return out
+
+
+def _approvals(result: CodeRunResult) -> list[dict[str, Any]]:  # Any: JSON
+    """Approvals the tool door raised during this run, once each, oldest first."""
+    seen: dict[str, dict[str, Any]] = {}  # Any: JSON
+    for call in result.calls:
+        data = call.result.data
+        if call.result.outcome is ToolOutcome.APPROVAL_REQUIRED and "approval_id" in data:
+            seen.setdefault(str(data["approval_id"]), data)
+    return [
+        {
+            "question": f"Approve sending {d['packet']} to {d['recipient']}?",
+            "options": ["approve", "reject"],
+            "approval": {k: str(d[k]) for k in ("approval_id", "fingerprint", "packet")},
+        }
+        for d in seen.values()
+    ]
 
 
 class _Ask(BaseModel):
@@ -110,8 +127,11 @@ class CodeStep:
             if skill_name is not None:
                 update["done_skills"] = [*state.get("done_skills", []), skill_name]
             update["retries"] = 0
+            raised = _approvals(out)
             question = _question(out.result)
-            if question:
+            if raised:  # the run pauses on the first; the rest wait their turn
+                update["pending"], update["approval_queue"] = raised[0], raised[1:]
+            elif question:
                 update["pending"] = question
             done = {**common, "status": StepStatus.DONE, "next_action": "decide"}
             return base.model_copy(update=done), update

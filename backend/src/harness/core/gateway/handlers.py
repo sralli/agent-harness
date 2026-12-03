@@ -6,7 +6,7 @@ from typing import Any, Protocol
 
 from harness.domain.context import StepContext
 from harness.domain.errors import ToolFailure, ToolTimeout
-from harness.domain.types import ToolOutcome
+from harness.domain.types import ToolOutcome, VersionRef
 from harness.ports import ToolBackend
 
 
@@ -16,6 +16,17 @@ class ToolHandler(Protocol):
     async def __call__(
         self, ctx: StepContext, args: dict[str, Any]
     ) -> dict[str, Any]:  # Any: JSON payload
+        ...
+
+
+class ApprovalRaiser(Protocol):
+    """Creates the approval for a send request that passed the door's checks.
+
+    Raises ToolFailure when the packet cannot be approved (missing or stale)."""
+
+    async def raise_send(
+        self, ctx: StepContext, recipient: str, packet: VersionRef
+    ) -> dict[str, Any]:  # Any: JSON payload of the tool result
         ...
 
 

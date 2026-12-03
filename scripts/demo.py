@@ -54,7 +54,13 @@ from harness.adapters.plugins.agents import YamlAgentRegistry
 from harness.adapters.plugins.skills import PluginSkills
 from harness.adapters.subprocess_sandbox import SubprocessSandbox
 from harness.adapters.tools.registry import build_toolbox
-from harness.core.approvals import ApprovalService, Decision, SendOnce, SendState
+from harness.core.approvals import (
+    ApprovalService,
+    Decision,
+    SendApprovalRaiser,
+    SendOnce,
+    SendState,
+)
 from harness.core.approvals.fingerprint import send_key
 from harness.core.changes import ChangeTracker, ImpactedInput, MemberImpacts
 from harness.core.evidence.collection_versions import CollectionVersioner
@@ -78,6 +84,7 @@ from harness.core.skills import SkillResolver
 from harness.domain.context import StepContext
 from harness.domain.errors import UnsafeRecording
 from harness.domain.records import (
+    ApprovalRecord,
     ArtifactRecord,
     CollectionMember,
     RunRecord,
@@ -88,6 +95,7 @@ from harness.domain.types import (
     ArtifactStatus,
     CodeRunStatus,
     StepStatus,
+    ToolOutcome,
     VersionRef,
 )
 from harness.ports import ModelPort
@@ -111,6 +119,7 @@ SKILL_TOOLS = (
     "forms.fill",
     "forms.validate",
     "packets.build",
+    "packets.request_send",
 )
 SKILL_LIMITS = Limits(max_sdk_calls=80, wall_seconds=30, cpu_seconds=20)
 LOOP_SDK_CALLS = (
@@ -237,7 +246,9 @@ class Process:
     def __init__(self, world: World, model: ModelPort) -> None:
         w = world
         self.world = w
-        door = Gateway(
+        self.approvals = ApprovalService(w.approvals, w.clock, w.ids)
+        self.sender = SendOnce(w.approvals, w.artifacts, w.ledger, w.firm, w.clock)
+        door = self.door = Gateway(
             with_artifact_events(
                 backend_handlers(build_toolbox(w.fixtures, w.artifacts, w.clock)),
                 w.events,
@@ -247,6 +258,7 @@ class Process:
             CallBudget(1000),
             MemoryEvidenceStore(),
             w.clock,
+            approvals=SendApprovalRaiser(self.approvals, w.artifacts),
         )
         self.sandbox = SubprocessSandbox(door)
         self.registry = YamlAgentRegistry(w.agents_dir, BACKEND / "skills")
@@ -271,8 +283,21 @@ class Process:
             InMemorySaver(),
             w.clock,
         )
-        self.approvals = ApprovalService(w.approvals, w.clock, w.ids)
-        self.sender = SendOnce(w.approvals, w.artifacts, w.ledger, w.firm, w.clock)
+
+    async def request_handoff(
+        self, built: Json, recipient: str, run_id: str, candidate: str = "INV-1"
+    ) -> ApprovalRecord:
+        """Run request-handoff: the tool door creates the approval; return the pending one."""
+        await self.skill(
+            "request-handoff",
+            {"packets": built["packets"], "recipient": recipient},
+            run_id,
+        )
+        ref = self.world.packets[candidate]
+        for row in await self.world.approvals.list_pending(USER, "t-patent"):
+            if row.recipient == recipient and row.packet_id == ref.id:
+                return row
+        raise RuntimeError(f"the door raised no approval for {recipient}")
 
     async def skill(
         self, name: str, params: Json | None = None, run_id: str = "prep"
@@ -343,6 +368,7 @@ def describe(result: LoopResult) -> str:
 async def run_agents(p: Process) -> dict[str, str]:
     w = p.world
     statuses: dict[str, str] = {}
+    stopped: dict[str, str] = {}
     w.say("== 1. Two agents, one runtime")
     for agent, thread, run, ask in (
         ("research", "t-research", "research-run", RESEARCH_ASK),
@@ -354,12 +380,13 @@ async def run_agents(p: Process) -> dict[str, str]:
         w.say(f"[{agent}] routed to '{result.agent}': {describe(result)}")
         last = {s.phase: s.status.value for s in await w.steps.list_for_run(USER, run)}
         w.say("    phases: " + ", ".join(f"{k}={v}" for k, v in last.items()))
+        stopped[agent] = next(reversed(last), "none")
     w.say(
         "Research runs every phase, voice of customer included, and saves its outputs."
     )
-    w.say(
-        "The Patent agent stops at 'select': only a person may choose the candidates."
-    )
+    where = stopped.get("patent", "none")
+    note = ": only a person may choose the candidates" if where == "select" else ""
+    w.say(f"The Patent agent stopped at '{where}'{note}.")
     return statuses
 
 
@@ -371,26 +398,24 @@ async def approve_and_send(p: Process) -> None:
         w.say(
             f"selected {pk['candidate']}: packet {pk['packet_id']} v{pk['version']} ({pk['readiness']})"
         )
-    ctx = StepContext(
-        user_id=USER, run_id="patent-run", thread_id="t-patent", step_id="handoff",
-        agent="patent", phase="handoff",
-    )  # fmt: skip
     packet = w.packets["INV-1"]
-    first = await p.approvals.request_send(ctx, "counsel", packet, [])
+    first = await p.request_handoff(built, "counsel", "ask1")
     w.approval_ids.append(first.approval_id)
-    w.say(f"asked to send {packet} to counsel: {first.action}")
+    w.say(
+        f"the tool door raised approval {first.approval_id} for {packet}: {first.action}"
+    )
     await p.approvals.decide(
         USER, first.approval_id, first.fingerprint, Decision.REJECT
     )
     w.say(f"person REJECTED it -> sent: {await w.firm.query(str(packet)) is not None}")
-    again = await p.approvals.request_send(ctx, "counsel", packet, [])
+    again = await p.request_handoff(built, "counsel", "ask2")
     w.approval_ids.append(again.approval_id)
     await p.approvals.decide(
         USER, again.approval_id, again.fingerprint, Decision.APPROVE
     )
     w.say(f"person APPROVED v{packet.version} ({again.approval_id})")
     # a second recipient is asked for and left unanswered: the change below must cancel it
-    pending = await p.approvals.request_send(ctx, "second-counsel", packet, [])
+    pending = await p.request_handoff(built, "second-counsel", "ask3")
     w.approval_ids.append(pending.approval_id)
     w.say(f"also pending, unanswered: {pending.approval_id} -> second-counsel")
     one = await p.sender.send(USER, again.approval_id)
@@ -553,18 +578,23 @@ async def story(model_for: Callable[[World], ModelPort], out: TextIO) -> StoryRe
             agent="patent",
             phase="handoff",
         )
-        late = await p2.approvals.request_send(ctx, "third-counsel", old["INV-1"], [])
-        await p2.approvals.decide(
-            USER, late.approval_id, late.fingerprint, Decision.APPROVE
+        late = await p2.door.call(
+            ctx,
+            "packets.request_send",
+            {"packet_id": old["INV-1"].id, "version": old["INV-1"].version},
         )
-        blocked = await p2.sender.send(USER, late.approval_id)
+        blocked = (
+            SendState.BLOCKED
+            if late.outcome is ToolOutcome.FAILED
+            else SendState.SENT  # the door should have refused a superseded packet
+        )
         w.say(
-            f"a late request to send the superseded v1 again -> {blocked.state.value}: {blocked.reason}"
+            f"a late request to send the superseded v1 again -> {blocked.value}: {late.error}"
         )
         w.say(
             "\nDone. Every number above comes from stored records, not from model prose."
         )
-        return await collect(w, old, statuses, blocked.state)
+        return await collect(w, old, statuses, blocked)
     finally:
         shutil.rmtree(workdir, ignore_errors=True)
 

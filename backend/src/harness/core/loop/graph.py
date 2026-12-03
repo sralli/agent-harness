@@ -15,7 +15,7 @@ from langgraph.graph.state import CompiledStateGraph
 from langgraph.types import Command, interrupt
 
 from harness.core.loop.deps import LoopDeps
-from harness.core.loop.state import LoopResult, LoopState, LoopUpdate, Outcome
+from harness.core.loop.state import LoopResult, LoopState, LoopUpdate, Outcome, PendingApproval
 from harness.core.loop.turns import TurnRunner
 from harness.core.router import Clarify, Router
 from harness.domain.context import StepContext
@@ -34,6 +34,11 @@ def _ask(state: LoopState) -> LoopUpdate:
     assert pending is not None
     answer = interrupt(pending)
     return {"answers": [*state.get("answers", []), str(answer)], "pending": None}
+
+
+def _approval_of(value: dict[str, Any]) -> PendingApproval | None:  # Any: pending question JSON
+    raw = value.get("approval")
+    return PendingApproval.model_validate(raw) if raw else None
 
 
 class ParentLoop:
@@ -76,7 +81,11 @@ class ParentLoop:
             return "ask" if state.get("pending") else "turn"
 
         sub.add_conditional_edges("turn", after_turn)
-        sub.add_edge("ask", "turn")
+
+        def after_ask(state: LoopState) -> Literal["ask", "turn"]:
+            return "ask" if state.get("pending") else "turn"  # a non-decision asks again
+
+        sub.add_conditional_edges("ask", after_ask)
         return sub.compile()
 
     async def _route(self, state: LoopState) -> LoopUpdate:
@@ -98,6 +107,13 @@ class ParentLoop:
     def _after_route(state: LoopState) -> str:
         agent = state.get("agent")
         return f"agent_{agent}" if agent else "clarify"
+
+    async def _saved_refs(self, user_id: UUID, run_id: str) -> list[str]:
+        """Everything the run saved so far. A paused run's output holds only the root state, which
+        does not carry the agent subgraph's refs, so they are read back from the step records."""
+        rows = await self._deps.steps.list_for_run(user_id, run_id)
+        latest = [(await self._deps.steps.history(user_id, r.step_id))[-1] for r in rows]
+        return list(dict.fromkeys(str(ref) for step in latest for ref in step.outputs))
 
     async def start(self, user_id: UUID, thread_id: str, run_id: str, message: str) -> LoopResult:
         now = self._clock.now()
@@ -149,8 +165,9 @@ class ParentLoop:
                 status="paused",
                 question=str(value["question"]),
                 options=[str(o) for o in value.get("options", [])],
+                approval=_approval_of(value),
                 agent=out.get("agent"),
-                refs=list(out.get("refs", [])),
+                refs=await self._saved_refs(user_id, run_id),
             )
         await self._runs.set_status(user_id, run_id, RunStatus.DONE, self._clock.now())
         return LoopResult(

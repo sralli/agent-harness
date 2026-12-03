@@ -9,14 +9,14 @@ from typing import Any
 from pydantic import ValidationError
 
 from harness.core.gateway.budget import CallBudget
-from harness.core.gateway.handlers import ToolHandler
+from harness.core.gateway.handlers import ApprovalRaiser, ToolHandler
 from harness.domain.context import StepContext
 from harness.domain.errors import ToolFailure, ToolTimeout
 from harness.domain.keys import stable_hash, tool_call_key
 from harness.domain.records import SourceRecord, ToolCallRecord
 from harness.domain.results import ToolResult
 from harness.domain.tools import CATALOG, PageOut, ToolSpec
-from harness.domain.types import FetchStatus, Known, ToolKind, ToolOutcome
+from harness.domain.types import FetchStatus, Known, ToolKind, ToolOutcome, VersionRef
 from harness.ports import Clock, SourceStore, ToolCallLog
 
 _READ_ONLY_KINDS = (ToolKind.READ, ToolKind.PURE_HELPER)
@@ -39,6 +39,7 @@ class Gateway:
         sources: SourceStore,
         clock: Clock,
         policy: RetryPolicy | None = None,
+        approvals: ApprovalRaiser | None = None,
     ) -> None:
         self._handlers = handlers
         self._log = log
@@ -46,6 +47,7 @@ class Gateway:
         self._sources = sources
         self._clock = clock
         self._policy = policy or RetryPolicy()
+        self._approvals = approvals
         self._seeded: set[str] = set()
 
     async def call(self, ctx: StepContext, tool: str, args: dict[str, Any]) -> ToolResult:
@@ -86,11 +88,8 @@ class Gateway:
         except ValidationError as exc:
             msg = f"bad input: {exc.error_count()} errors"
             return await self._finish(ctx, key, tool, args, 0, ToolOutcome.FAILED, {}, msg)
-        if spec.kind is ToolKind.REQUEST:  # sends are requests only; approvals live in WP14
-            msg = "approval required before this can run"
-            return await self._finish(
-                ctx, key, tool, args, 0, ToolOutcome.APPROVAL_REQUIRED, {}, msg
-            )
+        if spec.kind is ToolKind.REQUEST:  # sends are requests only; a person decides
+            return await self._request(ctx, key, tool, args, valid)
         handler = self._handlers.get(tool)
         if handler is None:
             msg = f"no handler registered for {tool}"
@@ -119,6 +118,23 @@ class Gateway:
             else:  # it may have happened: never retried, never assumed
                 outcome, error = ToolOutcome.UNKNOWN, "timed out; it may or may not have happened"
         return await self._finish(ctx, key, tool, args, attempt, outcome, data, error)
+
+    async def _request(
+        self, ctx: StepContext, key: str, tool: str, args: dict[str, Any], valid: dict[str, Any]
+    ) -> ToolResult:
+        """The request passed the door: raise the approval for this exact action, send nothing."""
+        if self._approvals is None:
+            msg = "approval required before this can run"
+            return await self._finish(
+                ctx, key, tool, args, 0, ToolOutcome.APPROVAL_REQUIRED, {}, msg
+            )
+        packet = VersionRef(id=str(valid["packet_id"]), version=int(valid["version"]))
+        try:
+            data = await self._approvals.raise_send(ctx, str(valid["recipient"]), packet)
+        except ToolFailure as exc:
+            return await self._finish(ctx, key, tool, args, 0, ToolOutcome.FAILED, {}, str(exc))
+        msg = "approval required before this can run"
+        return await self._finish(ctx, key, tool, args, 0, ToolOutcome.APPROVAL_REQUIRED, data, msg)
 
     async def _seed_budget(self, ctx: StepContext) -> None:
         """After a restart the budget starts from the attempts already logged for the run."""
