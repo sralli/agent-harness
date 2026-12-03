@@ -157,5 +157,6 @@ class ParentLoop:
             status=str(out.get("outcome", Outcome.DONE.value)),
             reason=str(out.get("reason", "")),
             agent=out.get("agent"),
+            gate=out.get("gate"),
             refs=list(dict.fromkeys(out.get("refs", []))),
         )

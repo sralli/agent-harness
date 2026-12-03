@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from typing import Any
 
 from pydantic import BaseModel
@@ -53,6 +54,7 @@ class CodeStep:
         base: StepRecord,
         skill_name: str | None,
         glue: tuple[str, list[str]] | None,
+        params: dict[str, Any] | None = None,  # Any: JSON handed to the script as PARAMS
     ) -> tuple[StepRecord, LoopUpdate]:
         """Run one skill (by name) or one piece of glue code. Never raises for a bad run."""
         limits = Limits(
@@ -75,6 +77,8 @@ class CodeStep:
                 update={"status": StepStatus.FAILED, "blocker": str(err), "next_action": "retry"}
             )
             return failed, {}
+        if params is not None:  # data, not code: one JSON string literal, escaped by repr
+            code = f"import json as _json\nPARAMS = _json.loads({json.dumps(params)!r})\n{code}"
         await emit(self._d, ctx, EventKind.CODE_STARTED, {"skill": ref})
         out = await self._d.sandbox.run(ctx, code, modules, limits, tools)
         await self._d.code_runs.save(

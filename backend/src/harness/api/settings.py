@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, SecretStr
 
@@ -18,7 +19,7 @@ class Settings(BaseModel):
 
     jwt_secret: SecretStr
     database_url: str
-    model_mode: str = "fake"  # fake, replay or live
+    model_mode: Literal["fake", "replay", "live"] = "fake"
 
     @classmethod
     def from_env(cls, environ: Mapping[str, str]) -> Settings:
@@ -30,4 +31,4 @@ class Settings(BaseModel):
         if not url:
             raise MissingSetting(f"{DATABASE_URL_VAR} is not set")
         mode = environ.get(MODEL_MODE_VAR, "").strip() or "fake"
-        return cls(jwt_secret=SecretStr(secret), database_url=url, model_mode=mode)
+        return cls.model_validate({"jwt_secret": secret, "database_url": url, "model_mode": mode})

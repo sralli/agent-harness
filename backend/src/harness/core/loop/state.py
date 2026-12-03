@@ -33,6 +33,7 @@ class LoopUpdate(TypedDict, total=False):
     refs: list[str]  # every "artifact_id@version" this run produced
     outcome: str  # an Outcome value
     reason: str
+    gate: str  # the gate function that ended the run, when a gate did
     stop: str  # a reason to end the run partial; the turn closes the run with it
     qa: list[dict[str, str]]  # question and answer pairs, oldest first
     waiting_step: str  # step_id of the WAITING step for the pending question
@@ -59,4 +60,5 @@ class LoopResult(Frozen):
     question: str | None = None
     options: list[str] = []  # noqa: RUF012  # frozen pydantic copies defaults
     agent: str | None = None
+    gate: str | None = None  # the gate that blocked or parted the run, else None
     refs: list[str] = []  # noqa: RUF012

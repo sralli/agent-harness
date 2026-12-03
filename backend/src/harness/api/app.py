@@ -41,7 +41,9 @@ def create_app(
         yield
         await sessions.dispose()
 
-    chat = chat or build_chat(settings.model_mode, os.environ if env is None else env)
+    chat = chat or build_chat(
+        settings.model_mode, os.environ if env is None else env, settings.database_url
+    )
     auth = Auth(
         sessions,
         PgThreadOwners(Database(settings.database_url)),

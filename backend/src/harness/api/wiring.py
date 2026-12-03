@@ -32,12 +32,14 @@ from harness.adapters.plugins.agents import YamlAgentRegistry
 from harness.adapters.plugins.skills import PluginSkills
 from harness.adapters.postgres import (
     Database,
+    PgApprovalStore,
     PgArtifactStore,
     PgCheckpointStore,
     PgCodeRunStore,
     PgEvidenceStore,
     PgModelCallStore,
     PgRunStore,
+    PgSendLedger,
     PgStepStore,
     PgToolCallLog,
 )
@@ -46,7 +48,9 @@ from harness.adapters.skills_dir import FilesystemSkills
 from harness.adapters.subprocess_sandbox import SubprocessSandbox
 from harness.adapters.tools.registry import build_toolbox
 from harness.api.agui import RunEventBuffer
+from harness.api.approval_flow import ApprovalFlow
 from harness.api.chat_graph import ChatGraph
+from harness.api.patent_handoff import PatentHandoff
 from harness.core.approvals import ApprovalService, SendOnce
 from harness.core.gateway import CallBudget, Gateway, backend_handlers, with_artifact_events
 from harness.core.loop import PHASE_SKILLS, LoopDeps, ModuleGates, ParentLoop
@@ -67,6 +71,7 @@ from harness.ports import (
     ModelCallStore,
     ModelPort,
     RunStore,
+    SendLedger,
     StepStore,
     ToolCallLog,
     ToolPort,
@@ -147,6 +152,9 @@ class ChatStack:
     artifacts: ArtifactStore
     tool_calls: ToolCallLog
     approvals: ApprovalStore
+    ledger: SendLedger
+    firm: MemoryDelivery
+    sender: SendOnce
     ids: IdFactory
     clock: Clock
     model_mode: str
@@ -180,12 +188,39 @@ def build_model(
     return ModelSwitch(port, model_calls, clock, mode, model_for)
 
 
-def build_chat(model_mode: str, env: Mapping[str, str], fixtures: Path | None = None) -> ChatStack:
-    """The real parent loop, router, agents, skills, tool door, approvals and tracker events."""
+def build_chat(
+    model_mode: str,
+    env: Mapping[str, str],
+    database_url: str | None = None,
+    fixtures: Path | None = None,
+) -> ChatStack:
+    """The real parent loop, router, agents, skills, tool door, approvals and tracker events.
+
+    Postgres-backed when a URL is given, in-memory otherwise (as `build` does). The LangGraph
+    checkpoint and the mock counsel firm are in memory in both cases.
+    """
     clock, ids = SystemClock(), UuidIds()
-    steps, runs, artifacts = MemoryStepStore(), MemoryRunStore(), MemoryArtifactStore()
-    tool_calls, model_calls = MemoryToolCallLog(), MemoryModelCallStore()
-    approvals, buffer = MemoryApprovalStore(), RunEventBuffer()
+    steps: StepStore
+    runs: RunStore
+    artifacts: ArtifactStore
+    tool_calls: ToolCallLog
+    model_calls: ModelCallStore
+    code_runs: CodeRunStore
+    evidence: EvidenceStore
+    approvals: ApprovalStore
+    ledger: SendLedger
+    if database_url:
+        db = Database(database_url)
+        steps, runs, artifacts = PgStepStore(db), PgRunStore(db), PgArtifactStore(db)
+        tool_calls, model_calls = PgToolCallLog(db), PgModelCallStore(db)
+        code_runs, evidence = PgCodeRunStore(db), PgEvidenceStore(db)
+        approvals, ledger = PgApprovalStore(db), PgSendLedger(db)
+    else:
+        steps, runs, artifacts = MemoryStepStore(), MemoryRunStore(), MemoryArtifactStore()
+        tool_calls, model_calls = MemoryToolCallLog(), MemoryModelCallStore()
+        code_runs, evidence = MemoryCodeRunStore(), MemoryEvidenceStore()
+        approvals, ledger = MemoryApprovalStore(), MemorySendLedger()
+    buffer, firm = RunEventBuffer(), MemoryDelivery()
     model = build_model(model_mode, env, model_calls, clock)
     door = Gateway(
         with_artifact_events(
@@ -195,7 +230,7 @@ def build_chat(model_mode: str, env: Mapping[str, str], fixtures: Path | None = 
         ),
         tool_calls,
         CallBudget(MAX_CALLS_PER_RUN),
-        MemoryEvidenceStore(),
+        evidence,
         clock,
     )
     sandbox = SubprocessSandbox(door)
@@ -206,7 +241,7 @@ def build_chat(model_mode: str, env: Mapping[str, str], fixtures: Path | None = 
         sandbox=sandbox,
         resolver=resolver,
         steps=steps,
-        code_runs=MemoryCodeRunStore(),
+        code_runs=code_runs,
         artifacts=artifacts,
         events=buffer,
         clock=clock,
@@ -214,18 +249,23 @@ def build_chat(model_mode: str, env: Mapping[str, str], fixtures: Path | None = 
         phase_skills=PHASE_SKILLS,
     )
     loop = ParentLoop(deps, registry, Router(model, registry), runs, InMemorySaver(), clock)
-    graph = ChatGraph(
-        loop,
-        resolver,
-        sandbox,
-        steps,
-        artifacts,
-        ApprovalService(approvals, clock, ids),
-        approvals,
-        SendOnce(approvals, artifacts, MemorySendLedger(), MemoryDelivery(), clock),
-        clock,
-        ids,
-    )
+    service = ApprovalService(approvals, clock, ids)
+    handoff = PatentHandoff(deps, registry.get("patent"), service, artifacts, steps, runs)
+    sender = SendOnce(approvals, artifacts, ledger, firm, clock)
+    flow = ApprovalFlow(service, approvals, sender, ids)
+    graph = ChatGraph(loop, handoff, flow, artifacts, runs, ids)
     return ChatStack(
-        graph, buffer, steps, runs, artifacts, tool_calls, approvals, ids, clock, model_mode
+        graph,
+        buffer,
+        steps,
+        runs,
+        artifacts,
+        tool_calls,
+        approvals,
+        ledger,
+        firm,
+        sender,
+        ids,
+        clock,
+        model_mode,
     )

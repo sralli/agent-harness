@@ -11,7 +11,7 @@ const shot = (page, name) => page.screenshot({ path: `${out}/${name}.png`, fullP
 const browser = await chromium.launch();
 const ctx = await browser.newContext({
   viewport: { width: 1280, height: 900 },
-  deviceScaleFactor: 2,
+  deviceScaleFactor: 1,
   ...(phase === "change" ? { storageState: stateFile } : {}),
 });
 const page = await ctx.newPage();

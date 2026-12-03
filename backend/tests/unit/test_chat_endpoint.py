@@ -17,14 +17,15 @@ from tests.support import ALICE
 from harness.api.agui import AguiService, build_router
 from harness.api.owners import MemoryThreadOwners
 from harness.api.wiring import ChatStack, build_chat
-from harness.domain.types import ApprovalStatus, ArtifactStatus, StepStatus
+from harness.core.approvals.fingerprint import send_key
+from harness.domain.types import ApprovalStatus, ArtifactStatus, StepStatus, VersionRef
 
 type Events = list[dict[str, Any]]  # Any: AG-UI event JSON
 
 
 class Chat:
-    def __init__(self) -> None:
-        self.stack: ChatStack = build_chat("fake", {})
+    def __init__(self, database_url: str | None = None) -> None:
+        self.stack: ChatStack = build_chat("fake", {}, database_url)
         service = AguiService(
             self.stack.graph, self.stack.steps, MemoryThreadOwners(), self.stack.buffer,
             self.stack.ids,
@@ -80,7 +81,29 @@ async def test_research_run_streams_steps_and_a_competitor_table() -> None:
 
 @pytest.mark.asyncio
 async def test_patent_run_select_then_approve_sends_once() -> None:
-    chat = Chat()
+    await patent_story(Chat())
+
+
+@pytest.mark.db
+@pytest.mark.asyncio
+async def test_patent_run_on_postgres_survives_a_new_process(database_url: str) -> None:
+    """Approvals and the open selection are read from Postgres, so a rebuilt stack sees them."""
+    first = Chat(database_url)
+    events = await first.say("t-pg", "Review our patent disclosures: which deserve counsel review?")
+    card = interrupt_of(events)
+    reborn = Chat(database_url)  # a restart: new stores objects over the same database
+    assert await reborn.stack.graph.pending_interrupt(ALICE, "t-pg") is not None
+    chosen = {"kind": "answer", "interruptId": card["id"], "answer": {"first": "INV-1"}}
+    approval = interrupt_of(await reborn.resume("t-pg", card, chosen))
+    again = Chat(database_url)
+    waiting = await again.stack.graph.pending_interrupt(ALICE, "t-pg")
+    assert (
+        waiting is not None
+        and waiting.payload["approval_id"] == approval["metadata"]["approval_id"]
+    )
+
+
+async def patent_story(chat: Chat) -> None:
     first = await chat.say("t-p", "Review our patent disclosures: which deserve counsel review?")
     run_id = first[0]["runId"]
     card = interrupt_of(first)
@@ -113,6 +136,12 @@ async def test_patent_run_select_then_approve_sends_once() -> None:
     assert third[-1]["outcome"]["type"] == "success"
     done = await chat.stack.approvals.get(ALICE, meta["approval_id"])
     assert done is not None and done.status is ApprovalStatus.APPROVED
+    packet = VersionRef(id=done.packet_id, version=done.packet_version)
+    receipt = await chat.stack.firm.query(send_key(packet))
+    assert receipt is not None  # delivered
+    again = await chat.stack.sender.send(ALICE, meta["approval_id"])
+    assert again.delivery_id == receipt.delivery_id  # a second send is the same delivery
+    assert done.input_versions  # the approval binds to the packet's inputs
     steps = await chat.stack.steps.list_for_run(ALICE, run_id)
     assert {"select", "prepare", "packet"} <= {s.phase for s in steps}
     assert all(s.status is not StepStatus.FAILED for s in steps if s.phase in {"prepare", "packet"})
