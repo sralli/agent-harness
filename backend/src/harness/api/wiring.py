@@ -11,9 +11,9 @@ from harness.adapters.memory import (
     MemoryCheckpointStore,
     MemoryCodeRunStore,
     MemoryEventSink,
+    MemoryEvidenceStore,
     MemoryModelCallStore,
     MemoryRunStore,
-    MemorySourceSink,
     MemoryStepStore,
     MemoryToolCallLog,
     SystemClock,
@@ -23,6 +23,7 @@ from harness.adapters.postgres import (
     PgArtifactStore,
     PgCheckpointStore,
     PgCodeRunStore,
+    PgEvidenceStore,
     PgModelCallStore,
     PgRunStore,
     PgStepStore,
@@ -38,6 +39,7 @@ from harness.ports import (
     ArtifactStore,
     CheckpointStore,
     CodeRunStore,
+    EvidenceStore,
     ModelCallStore,
     RunStore,
     StepStore,
@@ -70,15 +72,18 @@ def build(database_url: str | None, hook: Hook | None = None) -> Wired:
     tool_calls: ToolCallLog
     model_calls: ModelCallStore
     checkpoints: CheckpointStore
+    evidence: EvidenceStore
     if database_url:
         db = Database(database_url)
         steps, artifacts, runs = PgStepStore(db), PgArtifactStore(db), PgRunStore(db)
         code_runs, tool_calls = PgCodeRunStore(db), PgToolCallLog(db)
         model_calls, checkpoints = PgModelCallStore(db), PgCheckpointStore(db)
+        evidence = PgEvidenceStore(db)
     else:
         steps, artifacts, runs = MemoryStepStore(), MemoryArtifactStore(), MemoryRunStore()
         code_runs, tool_calls = MemoryCodeRunStore(), MemoryToolCallLog()
         model_calls, checkpoints = MemoryModelCallStore(), MemoryCheckpointStore()
+        evidence = MemoryEvidenceStore()
     clock = SystemClock()
     events = MemoryEventSink()
     handlers = backend_handlers(build_toolbox(BACKEND / "fixtures", artifacts, clock))
@@ -86,7 +91,7 @@ def build(database_url: str | None, hook: Hook | None = None) -> Wired:
         with_artifact_events(handlers, events, clock),
         tool_calls,
         CallBudget(MAX_CALLS_PER_RUN),
-        MemorySourceSink(),  # WP10's evidence store replaces this
+        evidence,
         clock,
     )
     path = ThinPath(

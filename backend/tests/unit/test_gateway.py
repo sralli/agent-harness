@@ -17,7 +17,7 @@ class Sources:
     def __init__(self) -> None:
         self.rows: list[SourceRecord] = []
 
-    async def save(self, record: SourceRecord) -> None:
+    async def put_source(self, record: SourceRecord) -> None:
         self.rows.append(record)
 
 

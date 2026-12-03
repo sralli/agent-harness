@@ -20,9 +20,12 @@ from harness.domain.records import (
     CheckpointRecord,
     CodeRunRecord,
     CollectionVersionRecord,
+    ExcerptRecord,
+    FindingRecord,
     ModelCallRecord,
     RunRecord,
     SendRecord,
+    SourceRecord,
     StepRecord,
     SubtaskRecord,
     ToolCallRecord,
@@ -425,3 +428,56 @@ class PgCheckpointStore:
     async def load(self, user_id: UUID, run_id: str) -> CheckpointRecord | None:
         rows = await self._t.rows("user_id=%(u)s AND run_id=%(r)s", {"u": user_id, "r": run_id})
         return CheckpointRecord.model_validate(rows[0]) if rows else None
+
+
+class PgEvidenceStore:
+    """Sources, excerpts and findings. Every read filters by user_id."""
+
+    def __init__(self, db: Database) -> None:
+        self._sources = _Table(db, "sources", ["source_id"])
+        self._excerpts = _Table(db, "excerpts", ["excerpt_id"])
+        self._findings = _Table(db, "findings", ["finding_id"])
+
+    async def put_source(self, record: SourceRecord) -> None:
+        await self._sources.put(record, "nothing")
+
+    async def get_source(self, user_id: UUID, source_id: str) -> SourceRecord | None:
+        rows = await self._sources.rows(
+            "user_id=%(u)s AND source_id=%(s)s", {"u": user_id, "s": source_id}
+        )
+        return SourceRecord.model_validate(rows[0]) if rows else None
+
+    async def list_sources(self, user_id: UUID) -> list[SourceRecord]:
+        rows = await self._sources.rows("user_id=%(u)s", {"u": user_id}, "source_id")
+        return [SourceRecord.model_validate(r) for r in rows]
+
+    async def put_excerpt(self, record: ExcerptRecord) -> None:
+        await self._excerpts.put(record, "nothing")
+
+    async def get_excerpt(self, user_id: UUID, excerpt_id: str) -> ExcerptRecord | None:
+        rows = await self._excerpts.rows(
+            "user_id=%(u)s AND excerpt_id=%(e)s", {"u": user_id, "e": excerpt_id}
+        )
+        return ExcerptRecord.model_validate(rows[0]) if rows else None
+
+    async def list_excerpts(self, user_id: UUID, source_id: str) -> list[ExcerptRecord]:
+        rows = await self._excerpts.rows(
+            "user_id=%(u)s AND source_id=%(s)s", {"u": user_id, "s": source_id}, "excerpt_id"
+        )
+        return [ExcerptRecord.model_validate(r) for r in rows]
+
+    async def put_finding(self, record: FindingRecord) -> None:
+        await self._findings.put(record, "nothing")
+
+    async def get_finding(self, user_id: UUID, finding_id: str) -> FindingRecord | None:
+        rows = await self._findings.rows(
+            "user_id=%(u)s AND finding_id=%(f)s", {"u": user_id, "f": finding_id}
+        )
+        return FindingRecord.model_validate(rows[0]) if rows else None
+
+    async def list_findings(self, user_id: UUID) -> list[FindingRecord]:
+        rows = await self._findings.rows("user_id=%(u)s", {"u": user_id}, "finding_id")
+        return [FindingRecord.model_validate(r) for r in rows]
+
+    async def replace_finding(self, record: FindingRecord) -> None:
+        await self._findings.put(record, "replace")

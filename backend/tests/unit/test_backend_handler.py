@@ -5,7 +5,7 @@ from typing import Any
 import pytest
 from tests.support import ALICE, make_ctx
 
-from harness.adapters.memory import MemorySourceSink, MemoryToolCallLog, SystemClock
+from harness.adapters.memory import MemoryEvidenceStore, MemoryToolCallLog, SystemClock
 from harness.core.gateway import CallBudget, Gateway, RetryPolicy, backend_handlers
 from harness.domain.context import StepContext
 from harness.domain.results import ToolResult
@@ -40,7 +40,7 @@ async def run(
         backend_handlers(backend),
         log,
         CallBudget(50),
-        MemorySourceSink(),
+        MemoryEvidenceStore(),
         SystemClock(),
         RetryPolicy(max_retries=2, timeout_seconds=1.0),
     )
