@@ -49,6 +49,10 @@ asks:
     ask: "Errors, timeouts, execution limits"
     packages: [WP04, WP05, WP12]
     tests:
+      - test: backend/tests/unit/test_sandbox_contract.py::test_wall_clock_limit_gives_a_partial_result
+        partial: true  # sandbox limits only; tool timeouts are WP04, loop handling WP12
+      - test: backend/tests/unit/test_sandbox_contract.py::test_sdk_call_limit_gives_a_partial_result
+        partial: true  # sandbox limits only
       - test: backend/tests/unit/test_gateway.py::test_safe_tool_timeout_retries_twice_then_partial
         partial: true  # tool timeouts and budget; sandbox and loop limits come later
   - id: R9
@@ -273,7 +277,11 @@ asks:
   - id: R43
     ask: "Documents are data"
     packages: [WP05, WP24]
-    tests: []
+    tests:
+      - test: backend/tests/unit/test_sandbox_contract.py::test_tool_outside_the_runs_tool_view_is_denied
+        partial: true  # run code cannot widen its tool view; fetched-text handling is WP24
+      - test: backend/tests/unit/test_sandbox_contract.py::test_read_only_step_cannot_write
+        partial: true  # run code cannot write from a read-only step
   - id: R44
     ask: "Exact action; reject does nothing; edits re-approved"
     packages: [WP14, WP11]
@@ -363,6 +371,8 @@ asks:
     ask: "Code mode by default (ours)"
     packages: [WP05, WP06]
     tests:
+      - test: backend/tests/unit/test_sandbox_contract.py::test_sdk_call_runs_through_the_door_with_the_step_id
+        partial: true  # sandbox and bridge only; SDK generation is WP06
       - test: backend/tests/unit/test_sdk_generator.py::test_request_send_returns_approval_required_not_a_delivery
         partial: true  # approval-only sends; sandbox execution is WP05
       - test: backend/tests/unit/test_sdk_generator.py::test_pyright_strict_passes_on_generated_sdk
