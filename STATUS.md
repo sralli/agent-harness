@@ -1,9 +1,9 @@
 # Status
 
-Edited only by the integrator, from PR state. Last checked 2026-12-03 15:40 UTC.
+Edited only by the integrator, from PR state. Last checked 2026-12-03 15:06 UTC.
 
-- **Merged:** wave 1: WP00-WP04, WP06-WP11 (11 of 12). Wave 2: WP13, WP14 (14:45), WP16, WP17, WP18, WP22, WP23. INT #14, #15, #16, #22, #28, #23, #25.
-- **In review:** WP19 (#29, opened). WP20 (#17, out of draft; spec + code changes requested 14:54). INT #28: code changes requested (sources keyed by `source_id` only, so a second user cannot store a page another user fetched); fixed in e37d6b3 (migration `1002_int_sources_per_user.sql`), awaiting code re-review.
+- **Merged:** wave 1: WP00-WP04, WP06-WP11 (11 of 12). Wave 2: WP13, WP14 (14:45), WP16, WP17, WP18, WP22, WP23. INT #14, #15, #16, #22, #23, #25, #28 (15:03; `make check` on main after: 333 passed).
+- **In review:** WP19 (#29, opened). WP20 (#17, out of draft; spec + code changes requested 14:54).
 - **Blocked:** WP05 (#8) paused for the owner's sandbox-scope ruling and Docker run (D28); gates WP12, WP15, WP21 (the only wave-2 packages not yet open).
 
 **Wave 2 ready to start (all dependencies merged, not yet opened):** none. WP19 is open (#29). WP12, WP15, WP21 all wait on WP05.
@@ -41,7 +41,7 @@ Edited only by the integrator, from PR state. Last checked 2026-12-03 15:40 UTC.
 | WP04 #4, WP08 #9 | `ToolBackend` port; real `Gateway` over WP08 fixture tools in `api/wiring.py` (+ `EventingToolPort` for `artifact.saved`) | [INT PR #16](https://github.com/sralli/agent-harness/pull/16), merged 14:38. The real `Gateway` is now wired; `StubGateway` remains only for older tests. Open points for the reviewer: 200-call budget placeholder; `artifact.saved` is also emitted when a repeated call key is answered from the log. |
 | WP04 #4 | `SourceStore` port in `ports/` | WP04 merged. Will promote `core/gateway/handlers.SourceSink` together with WP10's `EvidenceStore` (which also stores sources) once WP10 merges, so there is one port, not two. |
 | WP04 #4 | `ToolOutcome.partial` value? | Not made. The enum is fixed in `docs/architecture.md` §58 and WP04's `timeout` + `partial:` error fits it. Owner decides if a distinct value is wanted (would need an architecture PR with `needs-owner`). |
-| WP10 #7 | Promote `EvidenceStore` to `ports/`; Postgres adapter; `adapters/postgres.py` vs `adapters/postgres/` package clash | [INT PR #28](https://github.com/sralli/agent-harness/pull/28) (with WP04's `SourceStore`; `MemorySourceSink` removed; `PgEvidenceStore` in `adapters/postgres.py`): fixed in e37d6b3 with migration `1002_int_sources_per_user.sql` (sources keyed `(user_id, source_id)`; `make check` 333 passed, 34 DB tests ran); awaiting code re-review. Note: `docs/architecture.md` says one migration file per package; this is an integrator schema fix numbered to run right after WP10. |
+| WP10 #7 | Promote `EvidenceStore` to `ports/`; Postgres adapter; `adapters/postgres.py` vs `adapters/postgres/` package clash | [INT PR #28](https://github.com/sralli/agent-harness/pull/28) (with WP04's `SourceStore`; `MemorySourceSink` removed; `PgEvidenceStore` in `adapters/postgres.py`): merged 15:03, with integrator migration `1002_int_sources_per_user.sql` (sources keyed `(user_id, source_id)`). `docs/architecture.md` says one migration file per package; this one is an integrator schema fix. |
 | WP05 #8 | Replace spine `adapters/subprocess_sandbox.py` with re-export; sandbox image build in `docker-compose.yml` | after WP05 merges |
 | WP11 #12 | `/` redirects to `/chat` | WP11 merged: INT PR next |
 | Orchestrator, for WP20 #17 | `FakeModel(preferred_skill=...)`; wiring passes `demo-echo` | [INT PR #22](https://github.com/sralli/agent-harness/pull/22) (opened by the orchestrator): merged 14:43 after code re-review of 963ad46. Touches `api/wiring.py`, as does #16: whichever merges second rebases. |
