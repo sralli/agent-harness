@@ -1,26 +1,26 @@
 # Status
 
-Edited only by the integrator, from PR state. Last checked 2026-12-03 13:10 UTC.
+Edited only by the integrator, from PR state. Last checked 2026-12-03 13:30 UTC.
 
-- **Merged:** wave 1: WP00-WP04, WP06-WP09, WP11 (10 of 12). Wave 2: WP16 (12:48), WP23 (12:52), WP18 (12:54), WP13 (13:07).
-- **In review:** WP22 (#24, changes requested), WP10 (#7, changes requested, no builder push since 11:12). INT #14, #15, #16, #22, #23, #25 await code review; none has a verdict yet (oldest opened 11:27). The code reviewer may only be watching `WPnn` PRs.
-- **Blocked:** WP05 (#8) paused by the orchestrator until the owner rules on sandbox scope (Docker as the only boundary?); also needs the owner's Docker run (D28). WP20 (#17) waits on INT #22. WP10 gates WP12, WP14, WP17, WP19, WP21.
+- **Merged:** wave 1: WP00-WP04, WP06-WP11 (11 of 12; WP10 landed 13:17). Wave 2: WP13, WP16, WP18, WP22 (13:13), WP23.
+- **In review:** INT #14, #15, #25 code approved, merging next under the lock. INT #16, #23 (integrator) fixing code review items; INT #22 (orchestrator's) has code changes requested.
+- **Blocked:** WP05 (#8) paused until the owner rules on sandbox scope; also needs the owner's Docker run (D28). WP05 now gates WP12 and WP21. WP20 (#17) waits on INT #22.
 
-**Wave 2 ready to start (all dependencies merged, not yet opened):** none. WP13, WP16, WP18, WP23 merged; WP20 and WP22 are open. WP17 next once WP10 merges.
+**Wave 2 ready to start (all dependencies merged, not yet opened): WP14, WP17.** WP19 follows WP14; WP12 waits only on WP05; WP15 and WP21 follow WP12.
 
 | Wave-2 package | Depends on | Still waiting on |
 |---|---|---|
-| WP12 | WP03, WP04, WP05, WP09, WP10 | WP05, WP10 |
+| WP12 | WP03, WP04, WP05, WP09, WP10 | WP05 |
 | WP13 | WP03, WP09 | merged |
-| WP14 | WP04, WP10 | WP10 |
+| WP14 | WP04, WP10 | **ready** |
 | WP15 | WP12 | WP12 |
 | WP16 | WP03, WP06, WP08 | merged |
-| WP17 | WP16, WP10 | WP10 |
+| WP17 | WP16, WP10 | **ready** |
 | WP18 | WP03, WP06, WP08 | merged |
-| WP19 | WP18, WP10, WP14 | WP10, WP14 |
+| WP19 | WP18, WP10, WP14 | WP14 |
 | WP20 | WP03, WP06 | **ready** |
-| WP21 | WP10, WP12, WP14, WP05 | WP05, WP10, WP12, WP14 |
-| WP22 | WP09, WP16, WP18 | **ready** (PR #24 open) |
+| WP21 | WP10, WP12, WP14, WP05 | WP05, WP12, WP14 |
+| WP22 | WP09, WP16, WP18 | merged |
 | WP23 | WP02, WP11 | merged |
 
 ## Cross-package issues (integrator watching)
@@ -35,19 +35,19 @@ Edited only by the integrator, from PR state. Last checked 2026-12-03 13:10 UTC.
 
 | From | Request | Plan |
 |---|---|---|
-| WP09 #5 | `MissingApiKey`, `UnsafeRecording` in `domain/errors.py` | [INT PR #14](https://github.com/sralli/agent-harness/pull/14), awaiting code review |
-| WP01 #10, WP02 #11 | `httpx` as a pinned dev dependency (tests import it); `sqlalchemy` is already pulled in by `fastapi-users[sqlalchemy]` | [INT PR #15](https://github.com/sralli/agent-harness/pull/15), awaiting code review |
-| WP04 #4, WP08 #9 | `ToolBackend` port; real `Gateway` over WP08 fixture tools in `api/wiring.py` (+ `EventingToolPort` for `artifact.saved`) | [INT PR #16](https://github.com/sralli/agent-harness/pull/16), awaiting code review. Open points for the reviewer: 200-call budget placeholder; `artifact.saved` is also emitted when a repeated call key is answered from the log. |
+| WP09 #5 | `MissingApiKey`, `UnsafeRecording` in `domain/errors.py` | [INT PR #14](https://github.com/sralli/agent-harness/pull/14), code approved; merging |
+| WP01 #10, WP02 #11 | `httpx` as a pinned dev dependency (tests import it); `sqlalchemy` is already pulled in by `fastapi-users[sqlalchemy]` | [INT PR #15](https://github.com/sralli/agent-harness/pull/15), code approved; merging |
+| WP04 #4, WP08 #9 | `ToolBackend` port; real `Gateway` over WP08 fixture tools in `api/wiring.py` (+ `EventingToolPort` for `artifact.saved`) | [INT PR #16](https://github.com/sralli/agent-harness/pull/16), code changes requested 13:15 (replayed saves emit duplicate events; tests for outcome mapping); integrator fixing. Open points for the reviewer: 200-call budget placeholder; `artifact.saved` is also emitted when a repeated call key is answered from the log. |
 | WP04 #4 | `SourceStore` port in `ports/` | WP04 merged. Will promote `core/gateway/handlers.SourceSink` together with WP10's `EvidenceStore` (which also stores sources) once WP10 merges, so there is one port, not two. |
 | WP04 #4 | `ToolOutcome.partial` value? | Not made. The enum is fixed in `docs/architecture.md` §58 and WP04's `timeout` + `partial:` error fits it. Owner decides if a distinct value is wanted (would need an architecture PR with `needs-owner`). |
-| WP10 #7 | Promote `EvidenceStore` to `ports/`; Postgres adapter; `adapters/postgres.py` vs `adapters/postgres/` package clash | after WP10 merges |
+| WP10 #7 | Promote `EvidenceStore` to `ports/`; Postgres adapter; `adapters/postgres.py` vs `adapters/postgres/` package clash | WP10 merged: next INT PR (with WP04's `SourceStore`; replaces `MemorySourceSink` from #16) |
 | WP05 #8 | Replace spine `adapters/subprocess_sandbox.py` with re-export; sandbox image build in `docker-compose.yml` | after WP05 merges |
 | WP11 #12 | `/` redirects to `/chat` | WP11 merged: INT PR next |
-| Orchestrator, for WP20 #17 | `FakeModel(preferred_skill=...)`; wiring passes `demo-echo` | [INT PR #22](https://github.com/sralli/agent-harness/pull/22) (opened by the orchestrator), awaiting code review; integrator merges. Touches `api/wiring.py`, as does #16: whichever merges second rebases. |
+| Orchestrator, for WP20 #17 | `FakeModel(preferred_skill=...)`; wiring passes `demo-echo` | [INT PR #22](https://github.com/sralli/agent-harness/pull/22) (opened by the orchestrator), code changes requested 13:11; orchestrator to fix, integrator merges. Touches `api/wiring.py`, as does #16: whichever merges second rebases. |
 | WP20 #17 | `partial: true` entries in `docs/asks.yaml` for R33, R38, R48 | Builder adds them (AGENTS.md: builders edit asks.yaml for their own tests). |
-| WP13 #20 | `Makefile` target `eval-routing` | [INT PR #25](https://github.com/sralli/agent-harness/pull/25), awaiting code review |
+| WP13 #20 | `Makefile` target `eval-routing` | [INT PR #25](https://github.com/sralli/agent-harness/pull/25), code approved; merging |
 | WP13 #20 | Optional `question` field on `RouteDecision` (replaces `"clarify"` sentinel) | after WP13 merges; domain change, small INT PR |
-| WP11 #12, WP23 #18 | `frontend/package.json` `test` script run by `make frontend-check` | [INT PR #23](https://github.com/sralli/agent-harness/pull/23), awaiting code review |
+| WP11 #12, WP23 #18 | `frontend/package.json` `test` script run by `make frontend-check` | [INT PR #23](https://github.com/sralli/agent-harness/pull/23), fixed in 02ececa (36/36 tests incl. tracker); code re-review |
 | WP23 #18 | Mount `<Tracker>` beside the chat page; `TrackerSource` adapter on `ChatController` events | after WP23 merges |
 | WP23 #18 | `GET /runs/{id}/history` also returns `tool_calls`, `artifacts`, `mode`, `recovery` | after WP23 merges; check against `docs/architecture.md` (history shape) — if it changes the contract, `needs-owner` |
 | WP16 #19, WP18 #21 | Skills take no arguments, so each re-runs its searches instead of taking the previous skill's artifact | Design question on the skill invocation contract (architecture): owner decides. Not started. |
@@ -65,19 +65,19 @@ Edited only by the integrator, from PR state. Last checked 2026-12-03 13:10 UTC.
 | WP07 The synthetic world | 1 | SR4 | merged | | wp/07-synthetic-world / [PR #6](https://github.com/sralli/agent-harness/pull/6) | | Done |
 | WP08 Fixture tools and mock firm | 1 | SR4 | merged | | wp/08-fixture-tools / [PR #9](https://github.com/sralli/agent-harness/pull/9) | | Done. Integrator: ToolBackend port, wire handlers into Gateway |
 | WP09 Model switch | 1 | SR4 | merged | | wp/09-model-switch / [PR #5](https://github.com/sralli/agent-harness/pull/5) | | Done. Integrator: wiring for model modes |
-| WP10 Artifacts and evidence store | 1 | SR5 | changes requested | | wp/10-artifacts-evidence / [PR #7](https://github.com/sralli/agent-harness/pull/7) | No push since 11:12 | Builder fixes spec and code items |
+| WP10 Artifacts and evidence store | 1 | SR5 | merged | | wp/10-artifacts-evidence / [PR #7](https://github.com/sralli/agent-harness/pull/7) | | Done. Integrator: EvidenceStore + SourceStore ports, Pg adapter |
 | WP11 Chat UI | 1 | SR1 | merged | | wp/11-chat-ui / [PR #12](https://github.com/sralli/agent-harness/pull/12) | | Done. Integrator: frontend test script, `/` redirect |
 | WP12 Parent loop and phases | 2 | SR5 | todo | | | | |
 | WP13 Router and routing eval | 2 | SR5 | merged | | wp/13-router-eval / [PR #20](https://github.com/sralli/agent-harness/pull/20) | | Done. Integrator: `eval-routing` Makefile target |
-| WP14 Approvals and send-once | 2 | SR3 | todo | | | | |
+| WP14 Approvals and send-once | 2 | SR3 | todo | | | | Ready to start |
 | WP15 Sub-agent checks | 2 | SR5 | todo | | | | |
 | WP16 Research skills A | 2 | SR6 | merged | | wp/16-research-skills-a / [PR #19](https://github.com/sralli/agent-harness/pull/19) | | Done |
-| WP17 Research skills B and agent | 2 | SR6 | todo | | | | |
+| WP17 Research skills B and agent | 2 | SR6 | todo | | | | Ready to start |
 | WP18 Patent skills A | 2 | SR6 | merged | | wp/18-patent-skills-a / [PR #21](https://github.com/sralli/agent-harness/pull/21) | | Done |
 | WP19 Patent skills B and agent | 2 | SR6 | todo | | | | |
 | WP20 Shared skills | 2 | SR6 | needs-owner | | wp/20-shared-skills / [PR #17](https://github.com/sralli/agent-harness/pull/17) | Thin path picks `skills[0]`; fix is INT #22 | Merge INT #22, then builder rebases and marks ready |
 | WP21 Change tracker and restart recovery | 2 | SR3 | todo | | | | |
-| WP22 Fake model rules | 2 | SR4 | changes requested | | wp/22-fake-model-rules / [PR #24](https://github.com/sralli/agent-harness/pull/24) | | Spec + code changes requested 13:05; builder fixes |
+| WP22 Fake model rules | 2 | SR4 | merged | | wp/22-fake-model-rules / [PR #24](https://github.com/sralli/agent-harness/pull/24) | | Done |
 | WP23 Live tracker | 2 | SR1 | merged | | wp/23-live-tracker / [PR #18](https://github.com/sralli/agent-harness/pull/18) | | Done. Integrator: mount Tracker; history fields (check architecture) |
 | WP24 Adversarial and end-to-end tests | 3 | SR5 | todo | | | | |
 | WP25 Demo, README and recording | 3 | SR6 | todo | | | | |
