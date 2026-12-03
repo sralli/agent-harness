@@ -1,8 +1,10 @@
 """R15: Segment, geography, boundary  (packages: WP16)"""
 
-import pytest
+from tests.unit.wp16.test_research_skills_a import run_skill, saved
 
 
-@pytest.mark.xfail(reason="Segment, geography, boundary", strict=True)
-def test_r15() -> None:
-    pytest.fail("not implemented: R15")
+async def test_r15() -> None:
+    scope = await saved(await run_skill("scope-research"), "research-scope")
+    for field in ("segment", "geography", "boundary"):
+        assert scope[field]["state"] == "known"
+    assert scope["questions"] == []  # nothing material is missing, so nothing is asked
