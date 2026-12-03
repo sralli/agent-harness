@@ -25,7 +25,8 @@ class SendApprovalRaiser:
             raise ToolFailure(f"packet {packet} does not exist")
         if row.status is ArtifactStatus.STALE:
             raise ToolFailure(f"packet {packet} is stale; request the current version")
-        record = await self._service.request_send(ctx, recipient, packet, row.inputs)
+        versioned = [i for i in row.inputs if isinstance(i, VersionRef)]  # entities have no version
+        record = await self._service.request_send(ctx, recipient, packet, versioned)
         out = ApprovalRequiredOut(
             status="approval_required",
             approval_id=record.approval_id,
