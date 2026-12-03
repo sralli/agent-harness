@@ -192,3 +192,63 @@ async def patent_story(chat: Chat) -> None:
     kinds = {a.kind: a.status for a in await chat.stack.artifacts.list_for_user(ALICE)}
     assert kinds["selection"] is ArtifactStatus.CURRENT
     assert "counsel_packet" in kinds
+
+
+@pytest.mark.asyncio
+async def test_research_in_the_app_completes_every_phase() -> None:
+    """REF5: the profile's call limit lets Research reach voice of customer and publish."""
+    chat = Chat()
+    events = await chat.say("t-full", "Research who already solves room occupancy sensing.")
+    run = await chat.stack.runs.get(ALICE, events[0]["runId"])
+    assert run is not None and run.status == "done"
+    kinds = {a.kind for a in await chat.stack.artifacts.list_for_user(ALICE)}
+    assert "competitor-matrix" in kinds
+
+
+@pytest.mark.asyncio
+async def test_change_command_marks_stale_cancels_approval_and_blocks() -> None:
+    """REF5: the app applies CH-1 and CH-2 and reacts as `make demo` prints."""
+    chat = Chat()
+    events = await chat.say("t-ch", "Review our patent disclosures: which deserve counsel review?")
+    card = interrupt_of(events)
+    chosen = {"kind": "answer", "interruptId": card["id"], "answer": {"first": "INV-1"}}
+    approval = interrupt_of(await chat.resume("t-ch", card, chosen))
+    approval_id = approval["metadata"]["approval_id"]
+    before = await chat.stack.artifacts.list_for_user(ALICE)
+    assert all(a.status is ArtifactStatus.CURRENT for a in before)
+
+    changed = await chat.say("t-ch", "apply the change files")
+    stale = [e for e in changed if e.get("name") == "artifact.stale"]
+    assert stale and all(e["value"]["mode"] == "fake" for e in stale)
+    assert {"artifact_id", "version", "reason"} <= stale[0]["value"].keys()
+    rows = await chat.stack.artifacts.list_for_user(ALICE)
+    assert {a.kind for a in rows if a.status is ArtifactStatus.STALE} >= {"counsel_packet"}
+    cancelled = await chat.stack.approvals.get(ALICE, approval_id)
+    assert cancelled is not None and cancelled.status is ApprovalStatus.CANCELLED
+    assert any(a.kind == "counsel-questions" for a in rows)
+    run_ids = {r.run_id for r in await chat.stack.runs.list_for_thread(ALICE, "t-ch")}
+    blocked = [
+        s for rid in run_ids for s in await chat.stack.steps.list_for_run(ALICE, rid)
+        if s.status is StepStatus.BLOCKED
+    ]  # fmt: skip
+    assert blocked
+    again = await chat.say("t-ch", "apply the change files")
+    assert not [e for e in again if e.get("name") == "artifact.stale"]
+
+
+@pytest.mark.asyncio
+async def test_run_history_reports_the_model_mode() -> None:
+    chat = Chat()
+    app = FastAPI()
+    app.include_router(
+        build_router(
+            AguiService(chat.stack.graph, chat.stack.steps, MemoryThreadOwners(),
+                        chat.stack.buffer, chat.stack.ids),
+            chat.stack.steps, chat.stack.runs, chat.stack.tool_calls, chat.stack.artifacts,
+            lambda: ALICE, chat.stack.model_mode,
+        )
+    )  # fmt: skip
+    events = await chat.say("t-m", "Research who already solves room occupancy sensing.")
+    http = httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t")
+    body = (await http.get(f"/runs/{events[0]['runId']}/history")).json()
+    assert body["mode"] == "fake"

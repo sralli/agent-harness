@@ -62,6 +62,7 @@ def create_app(
             stack.tool_calls,
             stack.artifacts,
             auth.current_user_id,
+            stack.model_mode,
         )
     )
     return app

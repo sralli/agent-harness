@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import shutil
+import tempfile
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
@@ -54,7 +56,9 @@ from harness.adapters.subprocess_sandbox import SubprocessSandbox
 from harness.adapters.tools.registry import build_toolbox
 from harness.api.agui import RunEventBuffer
 from harness.api.approval_flow import ApprovalFlow
+from harness.api.change_command import ChangeCommand
 from harness.api.chat_graph import ChatGraph
+from harness.api.mode_events import ModeStamped
 from harness.api.patent_handoff import PatentHandoff
 from harness.core.approvals import ApprovalService, SendApprovalRaiser, SendOnce
 from harness.core.gateway import CallBudget, Gateway, backend_handlers, with_artifact_events
@@ -254,11 +258,15 @@ def build_chat(
         code_runs, evidence = MemoryCodeRunStore(), MemoryEvidenceStore()
         approvals, ledger = MemoryApprovalStore(), MemorySendLedger()
     buffer, firm = RunEventBuffer(), MemoryDelivery()
+    events = ModeStamped(buffer, model_mode)  # every tracker event says which model mode ran
     model = build_model(model_mode, env, model_calls, clock)
+    source = fixtures or BACKEND / "fixtures"
+    working = Path(tempfile.mkdtemp(prefix="harness-fixtures-")) / "fixtures"
+    shutil.copytree(source, working, ignore=shutil.ignore_patterns("changes"))
     door = Gateway(
         with_artifact_events(
-            backend_handlers(build_toolbox(fixtures or BACKEND / "fixtures", artifacts, clock)),
-            buffer,
+            backend_handlers(build_toolbox(working, artifacts, clock)),
+            events,
             clock,
         ),
         tool_calls,
@@ -276,7 +284,7 @@ def build_chat(
         steps=steps,
         code_runs=code_runs,
         artifacts=artifacts,
-        events=buffer,
+        events=events,
         clock=clock,
         gates=ModuleGates(BACKEND / "agents"),
         phase_skills=PHASE_SKILLS,
@@ -297,7 +305,8 @@ def build_chat(
     handoff = PatentHandoff(deps, registry.get("patent"), service, artifacts, steps, runs)
     sender = SendOnce(approvals, artifacts, ledger, firm, clock)
     flow = ApprovalFlow(service, approvals, sender, ids)
-    graph = ChatGraph(loop, handoff, flow, artifacts, runs, ids)
+    change = ChangeCommand(source, working, runs, artifacts, steps, approvals, events, clock)
+    graph = ChatGraph(loop, handoff, flow, artifacts, runs, ids, change)
     return ChatStack(
         graph,
         buffer,

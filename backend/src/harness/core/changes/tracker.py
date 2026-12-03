@@ -128,7 +128,7 @@ class ChangeTracker:
                     continue
                 reason, blocked = marked[touched[0]]
                 await self._append_event(step, reason, blocked)
-                await self._emit(run, touched)
+                await self._emit(run, touched, marked)
                 threads.setdefault(run.thread_id, []).extend(touched)
                 reasons.setdefault(run.thread_id, reason)
         started: dict[str, str] = {}
@@ -157,17 +157,26 @@ class ChangeTracker:
             )
         )
 
-    async def _emit(self, run: RunRecord, refs: list[VersionRef]) -> None:
-        await self._events.emit(
-            HarnessEvent(
-                kind=EventKind.ARTIFACT_STALE,
-                user_id=run.user_id,
-                run_id=run.run_id,
-                thread_id=run.thread_id,
-                at=self._clock.now(),
-                payload={"artifacts": [str(r) for r in refs]},
+    async def _emit(
+        self, run: RunRecord, refs: list[VersionRef], marked: dict[VersionRef, tuple[str, bool]]
+    ) -> None:
+        """One event per stale artifact, so the tracker can show each one's reason."""
+        for ref in refs:
+            await self._events.emit(
+                HarnessEvent(
+                    kind=EventKind.ARTIFACT_STALE,
+                    user_id=run.user_id,
+                    run_id=run.run_id,
+                    thread_id=run.thread_id,
+                    at=self._clock.now(),
+                    payload={
+                        "artifact_id": ref.id,
+                        "version": ref.version,
+                        "reason": marked[ref][0],
+                        "artifacts": [str(r) for r in refs],
+                    },
+                )
             )
-        )
 
 
 def _reason(hits: list[ImpactedInput]) -> str:

@@ -39,7 +39,14 @@ class RunHistory(BaseModel):
 class RunHistoryReader:
     """Reads one run's history from ports. Every read takes `user_id`."""
 
-    def __init__(self, steps: StepStore, tool_calls: ToolCallLog, artifacts: ArtifactStore) -> None:
+    def __init__(
+        self,
+        steps: StepStore,
+        tool_calls: ToolCallLog,
+        artifacts: ArtifactStore,
+        mode: str | Unknown = MODE_UNKNOWN,
+    ) -> None:
+        self._mode = mode
         self._steps = steps
         self._tool_calls = tool_calls
         self._artifacts = artifacts
@@ -72,5 +79,5 @@ class RunHistoryReader:
             steps={s.step_id: step_view(s) for s in rows},
             tool_calls=[ToolCallView(call_key=c.call_key, tool=c.tool) for c in calls],
             artifacts=artifacts,
-            mode=MODE_UNKNOWN,
+            mode=self._mode,
         )

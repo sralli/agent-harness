@@ -9,9 +9,10 @@ from ag_ui.encoder import EventEncoder
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import StreamingResponse
 
-from harness.api.agui.history import RunHistory, RunHistoryReader
+from harness.api.agui.history import MODE_UNKNOWN, RunHistory, RunHistoryReader
 from harness.api.agui.service import AguiService
 from harness.domain.errors import NotFound
+from harness.domain.types import Unknown
 from harness.ports import ArtifactStore, RunStore, StepStore, ToolCallLog
 
 
@@ -21,9 +22,10 @@ def build_history_router(
     tool_calls: ToolCallLog,
     artifacts: ArtifactStore,
     current_user: Callable[..., UUID | Awaitable[UUID]],
+    mode: str | Unknown = MODE_UNKNOWN,
 ) -> APIRouter:
     """GET /runs/{run_id}/history on its own, for an app that has no root graph yet."""
-    reader = RunHistoryReader(steps, tool_calls, artifacts)
+    reader = RunHistoryReader(steps, tool_calls, artifacts, mode)
     router = APIRouter()
     user_dep = Depends(current_user)
 
@@ -45,6 +47,7 @@ def build_router(
     tool_calls: ToolCallLog,
     artifacts: ArtifactStore,
     current_user: Callable[..., UUID | Awaitable[UUID]],
+    mode: str | Unknown = MODE_UNKNOWN,
 ) -> APIRouter:
     router = APIRouter()
     user_dep = Depends(current_user)
@@ -65,6 +68,8 @@ def build_router(
 
         return StreamingResponse(body_stream(), media_type=encoder.get_content_type())
 
-    router.include_router(build_history_router(steps, runs, tool_calls, artifacts, current_user))
+    router.include_router(
+        build_history_router(steps, runs, tool_calls, artifacts, current_user, mode)
+    )
 
     return router

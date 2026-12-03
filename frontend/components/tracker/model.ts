@@ -100,8 +100,9 @@ function content(v: unknown): Record<string, string> | null {
   return entries.length > 0 && entries.every(([, x]) => typeof x === "string") ? (o as Record<string, string>) : null;
 }
 
-function custom(s: TrackerState, name: string, value: unknown): TrackerState {
+function custom(state: TrackerState, name: string, value: unknown): TrackerState {
   const p = obj(value);
+  const s = typeof p.mode === "string" ? { ...state, mode: p.mode } : state; // every event names the model mode
   switch (name) {
     case "artifact.saved": {
       const id = str(p.artifact_id), version = p.version;
