@@ -38,7 +38,10 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
 
 def sqlalchemy_url(database_url: str) -> str:
     """HARNESS_DATABASE_URL is a plain postgresql:// URL; SQLAlchemy needs the asyncpg driver."""
-    return database_url.replace("postgresql://", "postgresql+asyncpg://", 1)
+    for prefix in ("postgresql://", "postgres://"):
+        if database_url.startswith(prefix):
+            return "postgresql+asyncpg://" + database_url.removeprefix(prefix)
+    return database_url
 
 
 class UserSessions:

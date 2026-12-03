@@ -33,9 +33,9 @@ async def seed(sessions: UserSessions, env: Mapping[str, str]) -> dict[str, str 
     async for session in sessions.session():
         manager = _manager(session)
         for email, var in DEMO_USERS.items():
-            password = env.get(var)
-            made = password is None
-            password = password or secrets.token_urlsafe(12)
+            from_env = env.get(var) or None  # an empty variable counts as unset
+            made = from_env is None
+            password = from_env or secrets.token_urlsafe(12)
             if await manager.user_db.get_by_email(email) is not None:
                 generated[email] = None
                 continue

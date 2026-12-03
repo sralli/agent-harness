@@ -12,7 +12,7 @@ from httpx import ASGITransport, AsyncClient
 from tests.support import T0
 
 from harness.adapters.auth.ownership import PgThreadOwners
-from harness.adapters.auth.seed import seed
+from harness.adapters.auth.seed import DEMO_USERS, seed
 from harness.adapters.auth.users import UserSessions
 from harness.adapters.memory import (
     MemoryApprovalStore,
@@ -210,7 +210,30 @@ async def test_missing_or_tampered_token_gets_401(
         assert (await world.client.get(path, headers=headers)).status_code == 401, path
 
 
+def _clear_demo_users(url: str) -> None:
+    with psycopg.connect(url, autocommit=True) as conn:
+        conn.execute("DELETE FROM users WHERE email = ANY(%s)", (list(DEMO_USERS),))
+
+
+async def test_seed_treats_empty_password_variable_as_unset(world: World) -> None:
+    sessions = UserSessions(world.url)
+    try:
+        _clear_demo_users(world.url)
+        made = await seed(
+            sessions, {"HARNESS_FOUNDER_PASSWORD": "", "HARNESS_COLLEAGUE_PASSWORD": ""}
+        )
+    finally:
+        await sessions.dispose()
+    assert all(pw for pw in made.values())  # both generated, so both are printed
+    r = await world.client.post(
+        "/auth/login",
+        data={"username": "founder@demo.local", "password": made["founder@demo.local"]},
+    )
+    assert r.status_code == 200
+
+
 async def test_seed_creates_two_demo_users_once(world: World, database_url: str) -> None:
+    _clear_demo_users(database_url)
     sessions = UserSessions(database_url)
     try:
         first = await seed(sessions, {"HARNESS_FOUNDER_PASSWORD": "from-env-pass"})

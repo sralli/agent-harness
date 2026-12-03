@@ -65,7 +65,7 @@ class Auth:
     def current_user_id(self) -> Callable[..., Awaitable[uuid.UUID]]:
         current = self._current_user
 
-        async def dependency(user: User = Depends(current)) -> uuid.UUID:  # noqa: B008  # noqa: B008
+        async def dependency(user: User = Depends(current)) -> uuid.UUID:  # noqa: B008
             return user.id
 
         return dependency
