@@ -13,6 +13,7 @@ from harness.adapters.memory import (
     MemoryEventSink,
     MemoryModelCallStore,
     MemoryRunStore,
+    MemorySourceSink,
     MemoryStepStore,
     MemoryToolCallLog,
     SystemClock,
@@ -29,8 +30,9 @@ from harness.adapters.postgres import (
 )
 from harness.adapters.recording_model import RecordingModel
 from harness.adapters.skills_dir import FilesystemSkills
-from harness.adapters.stub_gateway import StubGateway
 from harness.adapters.subprocess_sandbox import SubprocessSandbox
+from harness.adapters.tools.registry import build_toolbox
+from harness.core.gateway import CallBudget, Gateway, backend_handlers, with_artifact_events
 from harness.core.thin_path import Hook, ThinPath
 from harness.ports import (
     ArtifactStore,
@@ -40,9 +42,11 @@ from harness.ports import (
     RunStore,
     StepStore,
     ToolCallLog,
+    ToolPort,
 )
 
 BACKEND = Path(__file__).resolve().parents[3]
+MAX_CALLS_PER_RUN = 200
 
 
 @dataclass(frozen=True)
@@ -54,6 +58,7 @@ class Wired:
     tool_calls: ToolCallLog
     model_calls: ModelCallStore
     events: MemoryEventSink
+    gateway: ToolPort
 
 
 def build(database_url: str | None, hook: Hook | None = None) -> Wired:
@@ -76,9 +81,17 @@ def build(database_url: str | None, hook: Hook | None = None) -> Wired:
         model_calls, checkpoints = MemoryModelCallStore(), MemoryCheckpointStore()
     clock = SystemClock()
     events = MemoryEventSink()
+    handlers = backend_handlers(build_toolbox(BACKEND / "fixtures", artifacts, clock))
+    gateway = Gateway(
+        with_artifact_events(handlers, events, clock),
+        tool_calls,
+        CallBudget(MAX_CALLS_PER_RUN),
+        MemorySourceSink(),  # WP10's evidence store replaces this
+        clock,
+    )
     path = ThinPath(
         model=RecordingModel(FakeModel(), model_calls, clock, mode="fake"),
-        sandbox=SubprocessSandbox(StubGateway(artifacts, tool_calls, clock, events)),
+        sandbox=SubprocessSandbox(gateway),
         skills=FilesystemSkills(BACKEND / "skills"),
         steps=steps,
         runs=runs,
@@ -88,4 +101,4 @@ def build(database_url: str | None, hook: Hook | None = None) -> Wired:
         clock=clock,
         **({"hook": hook} if hook else {}),
     )
-    return Wired(path, steps, artifacts, runs, tool_calls, model_calls, events)
+    return Wired(path, steps, artifacts, runs, tool_calls, model_calls, events, gateway)
