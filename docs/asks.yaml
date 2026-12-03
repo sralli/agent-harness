@@ -188,7 +188,9 @@ asks:
   - id: R35
     ask: "Tool results drive the next step"
     packages: [WP12, WP22]
-    tests: []
+    tests:
+      - test: backend/tests/unit/test_fake_rules.py::test_one_item_does_not_spawn_and_skills_run_in_order
+        partial: true  # fake next_action rule reads facts; the loop that feeds it is WP12
   - id: R36
     ask: "Pause and resume"
     packages: [WP12, WP02]
@@ -211,6 +213,8 @@ asks:
     tests:
       - test: backend/tests/unit/test_model_switch.py::test_replay_with_changed_input_fails_loudly
         partial: true  # replay and framework; fake rules in WP22
+      - test: backend/tests/unit/test_fake_rules.py::test_thin_path_runs_offline_on_the_fake_rules
+        partial: true  # the thin path runs on these rules offline; the full demo is WP12 and WP24
   - id: R40
     ask: "Call limits, timeouts, bounded retries"
     packages: [WP04]
