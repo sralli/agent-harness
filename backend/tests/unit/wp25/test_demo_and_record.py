@@ -20,6 +20,7 @@ from harness.domain.context import StepContext
 from harness.domain.decisions import OUTPUT_SCHEMAS
 from harness.domain.errors import UnsafeRecording
 from harness.domain.results import ModelInputs
+from harness.domain.types import ExecutionMode
 
 ROOT = Path(__file__).resolve().parents[4]
 BACKEND_RULES: dict[type[BaseModel], str] = {
@@ -77,9 +78,10 @@ def mock_factory(seen: list[str], leak: str | None = None):  # noqa: ANN201
 
 
 # --- the demo story ----------------------------------------------------------------------------
-async def test_the_story_runs_offline_on_the_fake_model() -> None:
+@pytest.mark.parametrize("mode", list(ExecutionMode))
+async def test_the_story_runs_offline_on_the_fake_model(mode: ExecutionMode) -> None:
     out = io.StringIO()
-    got = await demo.story(demo.build_model, out)
+    got = await demo.story(demo.build_model, out, mode)  # the same story in both modes (REF6)
     # both agents ran through the same parent loop
     assert got.research_status == "done" and got.patent_status == "blocked"
     # the approved v1 was not sent; INV-4 was sent exactly once (two send calls, one delivery)

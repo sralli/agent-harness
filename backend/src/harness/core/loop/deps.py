@@ -12,7 +12,7 @@ from harness.core.skills import SkillResolver
 from harness.domain.context import StepContext
 from harness.domain.loop import SubagentBrief
 from harness.domain.results import HarnessEvent
-from harness.domain.types import EventKind, VersionRef
+from harness.domain.types import EventKind, ExecutionMode, VersionRef
 from harness.ports import (
     ArtifactStore,
     Clock,
@@ -21,6 +21,7 @@ from harness.ports import (
     ModelPort,
     SandboxPort,
     StepStore,
+    ToolPort,
 )
 
 
@@ -44,6 +45,8 @@ class LoopDeps:
     phase_skills: Mapping[str, Mapping[str, tuple[str, ...]]]
     subagents: SubagentRunner | None = None
     approvals: ApprovalService | None = None  # decides the approvals a paused run waits on
+    mode: ExecutionMode = ExecutionMode.CODE  # how steps do their work
+    tools: ToolPort | None = None  # the tool door; tool mode calls it directly
 
 
 def ref_of(text: str) -> VersionRef:

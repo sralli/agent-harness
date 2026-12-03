@@ -109,6 +109,11 @@ test("v1 against v2 lists changed fields; missing content is Unknown, not guesse
   assert.equal(compareVersions(s, "m", 1, 3), null);
 });
 
+test("the tracker shows which execution mode a run used, Unknown when the API does not say", () => {
+  assert.equal(activity(fromHistory({ steps: {}, execution_mode: "tools" })).executionMode, "tools");
+  assert.equal(activity(fromHistory({ steps: {} })).executionMode, null);
+});
+
 test("activity shows running skill and code, SDK calls, sub-agent lanes and the model mode", () => {
   let s = fromHistory({ steps: { a: step("a", 1, "running", { skill: "check-pages@1", code_hash: "h1" }) } });
   s = reduceTracker(s, { type: "CUSTOM", name: "code.started", value: { code_hash: "h1", mode: "fake" } });

@@ -17,6 +17,7 @@ from harness.domain.types import (
     ArtifactStatus,
     CodeRunStatus,
     EntityRef,
+    ExecutionMode,
     FetchStatus,
     FieldStatus,
     FindingKind,
@@ -51,6 +52,7 @@ class RunRecord(Record):
     agent: str
     status: RunStatus
     created_at: datetime
+    mode: ExecutionMode = ExecutionMode.CODE
     updated_at: datetime
 
 
@@ -77,6 +79,7 @@ class StepRecord(Record):
     parent_step_id: str | None = None
     subtask_id: str | None = None
     seq: int | None = None  # order of writing; the store assigns it on append
+    mode: ExecutionMode = ExecutionMode.CODE  # how the step did its work
 
 
 class CodeRunRecord(Record):

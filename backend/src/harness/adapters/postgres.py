@@ -177,11 +177,11 @@ class PgStepStore:
         rows = await self._t.exec(
             "INSERT INTO {t} (step_id, run_id, thread_id, user_id, agent, phase, skill, status,"
             " blocker, input_versions, outputs, next_action, attempt, started_at, finished_at,"
-            " code_hash, parent_step_id, subtask_id) VALUES (%(step_id)s, %(run_id)s,"
+            " code_hash, parent_step_id, subtask_id, mode) VALUES (%(step_id)s, %(run_id)s,"
             " %(thread_id)s, %(user_id)s, %(agent)s, %(phase)s, %(skill)s, %(status)s,"
             " %(blocker)s, %(input_versions)s, %(outputs)s, %(next_action)s, %(attempt)s,"
             " %(started_at)s, %(finished_at)s, %(code_hash)s, %(parent_step_id)s,"
-            " %(subtask_id)s) RETURNING seq",
+            " %(subtask_id)s, %(mode)s) RETURNING seq",
             _params(record, ["seq"]),
         )
         return record.model_copy(update={"seq": rows[0]["seq"]})

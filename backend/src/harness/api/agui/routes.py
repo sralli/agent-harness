@@ -23,7 +23,7 @@ def build_history_router(
     current_user: Callable[..., UUID | Awaitable[UUID]],
 ) -> APIRouter:
     """GET /runs/{run_id}/history on its own, for an app that has no root graph yet."""
-    reader = RunHistoryReader(steps, tool_calls, artifacts)
+    reader = RunHistoryReader(steps, tool_calls, artifacts, runs)
     router = APIRouter()
     user_dep = Depends(current_user)
 
