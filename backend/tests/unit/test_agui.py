@@ -236,8 +236,8 @@ async def test_history_adds_this_runs_tool_calls_artifacts_and_unknown_mode(rig:
     assert body["tool_calls"] == [{"call_key": "k1", "tool": "web.fetch"}]
     assert body["artifacts"] == [
         {
-            "artifact_id": "a1", "version": 1, "kind": "brief", "title": None,
-            "content": "text", "claims": None, "status": ArtifactStatus.STALE.value,
+            "artifact_id": "a1", "version": 1, "kind": "brief", 
+            "content": "text", "status": ArtifactStatus.STALE.value,
             "stale_reason": "source changed",
         }
     ]  # fmt: skip

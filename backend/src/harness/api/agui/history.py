@@ -22,9 +22,7 @@ class ArtifactView(BaseModel):
     artifact_id: str
     version: int
     kind: str
-    title: str | None  # None: no title is stored, the tracker shows Unknown
     content: str
-    claims: list[JsonValue] | None  # None: artifacts do not store claims, shown as Unknown
     status: ArtifactStatus
     stale_reason: str | None
 
@@ -64,9 +62,7 @@ class RunHistoryReader:
                         artifact_id=record.artifact_id,
                         version=record.version,
                         kind=record.kind,
-                        title=None,
                         content=record.content,
-                        claims=None,
                         status=record.status,
                         stale_reason=record.stale_reason,
                     )
