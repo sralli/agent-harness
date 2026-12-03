@@ -79,8 +79,10 @@ asks:
     tests:
       - test: backend/tests/workflow/test_thin_path.py::test_killed_mid_run_then_restarted_finishes_with_one_artifact
         partial: true  # artifacts and checkpoint only; conversations and approvals come later
-      - test: backend/tests/unit/wp21/test_change_tracker.py::test_kill_during_send_and_form_write_then_restart_gives_one_effect_each
+      - test: backend/tests/unit/wp21/test_change_tracker.py::test_kill_during_send_then_restart_gives_one_delivery
         partial: true  # approvals and send records settle on restart; conversations still come later
+      - test: backend/tests/unit/wp21/test_change_tracker.py::test_kill_during_form_write_then_restart_gives_one_form_and_one_done_step
+        partial: true  # a form write killed mid-step replays to one record
   - id: R12
     ask: "Agents define purpose, instructions, tools"
     packages: [WP03, WP17, WP19]
@@ -312,8 +314,10 @@ asks:
         partial: true  # mock firm side only; ledger and recovery come later
       - test: backend/tests/unit/wp14/test_approvals.py::test_kill_before_acknowledgement_delivers_exactly_once
         partial: true  # send-once under kills; boot recovery is WP21
-      - test: backend/tests/unit/wp21/test_change_tracker.py::test_kill_during_send_and_form_write_then_restart_gives_one_effect_each
-        partial: true  # boot recovery of sends and form writes
+      - test: backend/tests/unit/wp21/test_change_tracker.py::test_kill_during_send_then_restart_gives_one_delivery
+        partial: true  # boot recovery of sends
+      - test: backend/tests/unit/wp21/test_change_tracker.py::test_kill_during_form_write_then_restart_gives_one_form_and_one_done_step
+        partial: true  # boot recovery of form writes
   - id: R46
     ask: "No secrets in code or logs"
     packages: [WP24]

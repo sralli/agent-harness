@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from datetime import datetime
+from pathlib import Path
 from uuid import UUID
 
 from tests.support import ALICE, BOB, T0, make_ctx
@@ -19,7 +20,10 @@ from harness.adapters.memory import (
     MemorySendLedger,
     MemoryStepStore,
 )
-from harness.core.approvals import ApprovalService, SendOnce, SendState
+from harness.adapters.tools.forms import FORM_KIND, FormsFill
+from harness.adapters.tools.world import FixtureWorld
+from harness.adapters.tools.write_tools import artifact_id_for
+from harness.core.approvals import ApprovalService, Decision, SendOnce, SendState
 from harness.core.changes import (
     ChangeTracker,
     ImpactedInput,
@@ -27,14 +31,16 @@ from harness.core.changes import (
 )
 from harness.core.evidence.collection_versions import CollectionVersioner
 from harness.core.evidence.versioning import ArtifactVersioner
-from harness.core.recovery import BootRecovery
+from harness.core.recovery import BootRecovery, RunResumer
 from harness.domain.records import (
+    ArtifactRecord,
     CollectionMember,
     RunRecord,
     SendRecord,
     StepRecord,
 )
 from harness.domain.results import DeliveryReceipt, DeliveryRequest
+from harness.domain.tools import FormIn
 from harness.domain.types import (
     ArtifactStatus,
     RunStatus,
@@ -251,6 +257,12 @@ async def test_outside_contributor_raises_counsel_question_and_blocks_readiness(
     )
     before = await w.artifacts.get(ALICE, "pkt-INV-1")
     assert before is not None
+    svc = ApprovalService(w.approvals, Clock(), Ids())
+    ctx = make_ctx(agent="patent", run_id="r1", thread_id="t1")
+    req = await svc.request_send(ctx, "counsel", refs["pkt-INV-1"], [])
+    await svc.decide(ALICE, req.approval_id, req.fingerprint, Decision.APPROVE)
+    firm = MemoryDelivery()
+    sender = SendOnce(w.approvals, w.artifacts, MemorySendLedger(), firm, Clock())
 
     out = await w.tracker.apply(diff_versions(old, new))
 
@@ -265,6 +277,10 @@ async def test_outside_contributor_raises_counsel_question_and_blocks_readiness(
     assert packet is not None and packet.status is ArtifactStatus.STALE
     # content is unchanged: the provenance change alone made it stale
     assert packet.content_hash == before.content_hash
+    # the packet approved before the change cannot be sent as ready
+    outcome = await sender.send(ALICE, req.approval_id)
+    assert outcome.state is SendState.BLOCKED
+    assert await firm.query(str(refs["pkt-INV-1"])) is None
 
 
 class Crash(Exception):
@@ -291,7 +307,7 @@ def boot(
     ledger: MemorySendLedger,
     firm: KillableFirm,
     runs: MemoryRunStore,
-    resumer: Resumer,
+    resumer: RunResumer,
     sandbox: Sandbox,
     fixtures: Fixtures,
 ) -> tuple[BootRecovery, MemoryCollectionVersionStore]:
@@ -313,7 +329,7 @@ def boot(
     return rec, versions
 
 
-async def test_kill_during_send_and_form_write_then_restart_gives_one_effect_each() -> None:
+async def test_kill_during_send_then_restart_gives_one_delivery() -> None:
     w = World()
     refs = await w.build()
     pkt = refs["pkt-INV-1"]
@@ -321,8 +337,6 @@ async def test_kill_during_send_and_form_write_then_restart_gives_one_effect_eac
     ctx = make_ctx(agent="patent", run_id="r1", thread_id="t1")
     svc = ApprovalService(w.approvals, Clock(), Ids())
     req = await svc.request_send(ctx, "counsel", pkt, [])
-    from harness.core.approvals import Decision
-
     await svc.decide(ALICE, req.approval_id, req.fingerprint, Decision.APPROVE)
     sender = SendOnce(w.approvals, w.artifacts, ledger, firm, Clock())
 
@@ -332,9 +346,6 @@ async def test_kill_during_send_and_form_write_then_restart_gives_one_effect_eac
         raise AssertionError("expected the kill")
     except Crash:
         pass
-    # a form write killed before its step was recorded: the rerun writes the same content
-    form_before = await w.artifacts.get(ALICE, "form-INV-1")
-    assert form_before is not None
 
     runs = MemoryRunStore()
     await runs.put(run_row("r1", "t1", RunStatus.RUNNING))
@@ -346,10 +357,6 @@ async def test_kill_during_send_and_form_write_then_restart_gives_one_effect_eac
     row = await ledger.get(ALICE, str(pkt))
     assert row is not None and row.status is SendStatus.SENT and row.delivery_id is not None
     assert resumer.resumed == ["r1"]
-    again = await w.versioner.save(
-        ALICE, "form-INV-1", "k", form_before.content, form_before.inputs
-    )
-    assert again.version == form_before.version  # no duplicate record
     firm.die_after_commit = False
     outcome = await sender.send(ALICE, req.approval_id)
     assert outcome.state is SendState.SENT and outcome.delivery_id == row.delivery_id
@@ -423,3 +430,82 @@ async def test_a_run_that_cannot_resume_is_marked_failed_and_reported() -> None:
     assert "r9" in report.runs_failed
     row = await runs.get(ALICE, "r9")
     assert row is not None and row.status is RunStatus.FAILED
+
+
+class KillAfterFormSave(MemoryArtifactStore):
+    """Saves a form version, then the process dies before the step can be recorded as done."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.die = True
+
+    async def save(self, record: ArtifactRecord) -> None:
+        await super().save(record)
+        if self.die and record.kind == "form":
+            self.die = False
+            raise Crash("killed after the form was saved")
+
+
+class RerunFormStep:
+    """What the loop does for a crashed run: run the interrupted step again."""
+
+    def __init__(self, fill: FormsFill, steps: MemoryStepStore, started: StepRecord) -> None:
+        self._fill = fill
+        self._steps = steps
+        self._started = started
+
+    async def resume(self, run: RunRecord) -> None:
+        ctx = make_ctx(agent="patent", run_id=run.run_id, thread_id=run.thread_id, step_id="s-form")
+        await self._fill.handle(ctx, FORM_ARGS)
+        done = self._started.model_copy(
+            update={"status": StepStatus.DONE, "attempt": 2, "finished_at": T0, "seq": None}
+        )
+        await self._steps.append(done)
+
+
+FORM_ARGS = FormIn(form="disclosure_form:INV-1", fields={"title": "Self-calibration"})
+
+
+async def test_kill_during_form_write_then_restart_gives_one_form_and_one_done_step() -> None:
+    w = World()
+    store, steps = KillAfterFormSave(), MemoryStepStore()
+    fill = FormsFill(FixtureWorld(Path(__file__).parents[3] / "fixtures"), store, Clock())
+    ctx = make_ctx(agent="patent", run_id="rf", thread_id="tf", step_id="s-form")
+    started = StepRecord(
+        step_id="s-form",
+        run_id="rf",
+        thread_id="tf",
+        user_id=ALICE,
+        agent="patent",
+        phase="forms",
+        status=StepStatus.RUNNING,
+        started_at=T0,
+    )
+    await steps.append(started)
+    try:
+        await fill.handle(ctx, FORM_ARGS)
+        raise AssertionError("expected the kill")
+    except Crash:
+        pass
+    form_id = artifact_id_for(ctx, FORM_KIND, FORM_ARGS.form)
+    assert (await store.get(ALICE, form_id)) is not None  # the write landed before the kill
+
+    runs = MemoryRunStore()
+    await runs.put(run_row("rf", "tf", RunStatus.RUNNING))
+    rec, _ = boot(
+        w,
+        MemorySendLedger(),
+        KillableFirm(),
+        runs,
+        RerunFormStep(fill, steps, started),
+        Sandbox(),
+        Fixtures({}),
+    )
+    report = await rec.run()
+
+    assert report.runs_resumed == ["rf"]
+    versions = [r for r in await store.list_for_user(ALICE) if r.artifact_id == form_id]
+    assert [r.version for r in versions] == [1]  # one form record, not two
+    history = await steps.history(ALICE, "s-form")
+    assert [h.status for h in history].count(StepStatus.DONE) == 1
+    assert history[-1].status is StepStatus.DONE
