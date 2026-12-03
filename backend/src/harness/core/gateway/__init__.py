@@ -5,7 +5,6 @@ from harness.core.gateway.eventing import EventingToolHandler, with_artifact_eve
 from harness.core.gateway.gateway import Gateway, RetryPolicy
 from harness.core.gateway.handlers import (
     BackendToolHandler,
-    SourceSink,
     ToolHandler,
     backend_handlers,
 )
@@ -16,7 +15,6 @@ __all__ = [
     "EventingToolHandler",
     "Gateway",
     "RetryPolicy",
-    "SourceSink",
     "ToolHandler",
     "backend_handlers",
     "with_artifact_events",

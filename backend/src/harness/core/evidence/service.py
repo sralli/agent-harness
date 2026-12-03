@@ -5,11 +5,10 @@ from __future__ import annotations
 import hashlib
 from uuid import UUID
 
-from harness.core.evidence.store import EvidenceStore
 from harness.domain.errors import HarnessError, NotFound
 from harness.domain.records import ExcerptRecord, FindingRecord, SourceRecord
 from harness.domain.types import FetchStatus, FindingKind, Known, Unknown, Unverified
-from harness.ports import Clock, IdFactory
+from harness.ports import Clock, EvidenceStore, IdFactory
 
 
 class ExcerptMismatch(HarnessError):

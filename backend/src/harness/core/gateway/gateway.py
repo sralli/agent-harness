@@ -9,7 +9,7 @@ from typing import Any
 from pydantic import ValidationError
 
 from harness.core.gateway.budget import CallBudget
-from harness.core.gateway.handlers import SourceSink, ToolHandler
+from harness.core.gateway.handlers import ToolHandler
 from harness.domain.context import StepContext
 from harness.domain.errors import ToolFailure, ToolTimeout
 from harness.domain.keys import stable_hash, tool_call_key
@@ -17,7 +17,7 @@ from harness.domain.records import SourceRecord, ToolCallRecord
 from harness.domain.results import ToolResult
 from harness.domain.tools import CATALOG, PageOut, ToolSpec
 from harness.domain.types import FetchStatus, Known, ToolKind, ToolOutcome
-from harness.ports import Clock, ToolCallLog
+from harness.ports import Clock, SourceStore, ToolCallLog
 
 _READ_ONLY_KINDS = (ToolKind.READ, ToolKind.PURE_HELPER)
 
@@ -36,7 +36,7 @@ class Gateway:
         handlers: dict[str, ToolHandler],
         log: ToolCallLog,
         budget: CallBudget,
-        sources: SourceSink,
+        sources: SourceStore,
         clock: Clock,
         policy: RetryPolicy | None = None,
     ) -> None:
@@ -149,7 +149,7 @@ class Gateway:
             return
         page = PageOut.model_validate(data)
         now = self._clock.now()
-        await self._sources.save(
+        await self._sources.put_source(
             SourceRecord(
                 source_id=page.source_id,
                 user_id=ctx.user_id,

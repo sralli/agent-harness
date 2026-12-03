@@ -1,4 +1,4 @@
-"""What the door needs from the outside: tool handlers and a place to save fetched sources."""
+"""What the door needs from the outside: tool handlers."""
 
 from __future__ import annotations
 
@@ -6,7 +6,6 @@ from typing import Any, Protocol
 
 from harness.domain.context import StepContext
 from harness.domain.errors import ToolFailure, ToolTimeout
-from harness.domain.records import SourceRecord
 from harness.domain.types import ToolOutcome
 from harness.ports import ToolBackend
 
@@ -18,12 +17,6 @@ class ToolHandler(Protocol):
         self, ctx: StepContext, args: dict[str, Any]
     ) -> dict[str, Any]:  # Any: JSON payload
         ...
-
-
-class SourceSink(Protocol):
-    """Saves a fetched page as a source. Same source_id twice is a no-op."""
-
-    async def save(self, record: SourceRecord) -> None: ...
 
 
 class BackendToolHandler:

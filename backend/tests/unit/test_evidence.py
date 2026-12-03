@@ -2,9 +2,12 @@
 
 import pytest
 from tests.support import ALICE, BOB, T0
-from tests.support_evidence import MemoryEvidenceStore
 
-from harness.adapters.memory import MemoryArtifactStore, MemoryCollectionVersionStore
+from harness.adapters.memory import (
+    MemoryArtifactStore,
+    MemoryCollectionVersionStore,
+    MemoryEvidenceStore,
+)
 from harness.core.evidence import (
     ArtifactVersioner,
     CollectionVersioner,
