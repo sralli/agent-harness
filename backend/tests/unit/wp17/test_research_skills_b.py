@@ -348,14 +348,14 @@ async def test_a_failed_page_makes_unstated_cells_unverified_not_unknown(tmp_pat
     data["queries"]["camera-free occupancy sensor office"].append(
         {
             "result_id": "S-8",
-            "title": "Veltrix Sensing: pricing",
-            "url": "https://veltrixsensing.example/missing",
+            "title": "Harrowgate Occupancy Ltd: pricing",
+            "url": "https://harrowgate-occupancy.example/missing",
             "snippet": "Pricing.",
             "file": "competitors/missing.html",
         }
     )
     path.write_text(json.dumps(data))
     matrix = await run_skill("build-competitor-matrix", fixtures=world)
-    veltrix = next(r for r in matrix["rows"] if r["company"].startswith("Veltrix"))
-    assert veltrix["claim"]["state"] == "excerpt"  # stated by the fetched page
-    assert veltrix["sensing"]["state"] == "excerpt"
+    harrowgate = next(r for r in matrix["rows"] if r["company"].startswith("Harrowgate"))
+    assert harrowgate["claim"]["state"] == "excerpt"  # stated by the fetched page
+    assert harrowgate["sensing"]["state"] == "unverified"  # not stated, and a page failed
