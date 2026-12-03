@@ -3,7 +3,9 @@ asks:
   - id: R1
     ask: "Simple web chat, CLI or messaging bot"
     packages: [WP02, WP11]
-    tests: []
+    tests:
+      - test: 'frontend/app/(chat)/__tests__/chat.test.ts::a reload mid-run reconnects and shows history and the pending card'
+        partial: true  # WP11 frontend side only, against a typed mock of the WP02 endpoint
   - id: R2
     ask: "Pick an agent or route the request"
     packages: [WP13]
@@ -11,7 +13,9 @@ asks:
   - id: R3
     ask: "Show which agent handles it"
     packages: [WP11, WP23]
-    tests: []
+    tests:
+      - test: 'frontend/app/(chat)/__tests__/chat.test.ts::answering a question card resumes the paused run'
+        partial: true  # WP11 frontend side only, against a typed mock of the WP02 endpoint
   - id: R4
     ask: "Clarify when unclear"
     packages: [WP13]
@@ -39,7 +43,9 @@ asks:
   - id: R10
     ask: "Approval before mock sends"
     packages: [WP14, WP11]
-    tests: []
+    tests:
+      - test: 'frontend/app/(chat)/__tests__/chat.test.ts::approve sends the right resume payload'
+        partial: true  # WP11 frontend side only, against a typed mock of the WP02 endpoint
   - id: R11
     ask: "Survive restart: conversations, checkpoints, artifacts, approvals"
     packages: [WP00, WP21]
@@ -177,7 +183,9 @@ asks:
   - id: R44
     ask: "Exact action; reject does nothing; edits re-approved"
     packages: [WP14, WP11]
-    tests: []
+    tests:
+      - test: 'frontend/app/(chat)/__tests__/chat.test.ts::edit sends the right resume payload'
+        partial: true  # WP11 frontend side only, against a typed mock of the WP02 endpoint
   - id: R45
     ask: "No duplicate records or sends"
     packages: [WP14, WP21, WP08]
@@ -213,7 +221,9 @@ asks:
   - id: R53
     ask: "AG-UI chat with generative cards (ours)"
     packages: [WP02, WP11]
-    tests: []
+    tests:
+      - test: 'frontend/app/(chat)/__tests__/chat.test.ts::answering a question card resumes the paused run'
+        partial: true  # WP11 frontend side only, against a typed mock of the WP02 endpoint
   - id: R54
     ask: "Recorded real Claude run (ours)"
     packages: [WP09, WP25]

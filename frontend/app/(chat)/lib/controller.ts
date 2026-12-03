@@ -1,0 +1,89 @@
+import { AgUiClient } from "./client";
+import { initialState, reduce, type ChatState } from "./chatState";
+import type { AgUiEvent, ApprovalInterrupt, QuestionInterrupt, ResumePayload } from "./contract";
+import { answerPayload, approvePayload, editPayload, rejectPayload } from "./resume";
+
+export interface SessionStore {
+  load(): { threadId: string; runId: string } | null;
+  save(v: { threadId: string; runId: string }): void;
+}
+
+/** Owns the chat state; the React page subscribes to it. All server traffic goes through the client. */
+export class ChatController {
+  private state: ChatState = initialState;
+  private readonly listeners = new Set<(s: ChatState) => void>();
+
+  private readonly client: AgUiClient;
+  private readonly store: SessionStore;
+  private readonly newId: () => string;
+
+  constructor(client: AgUiClient, store: SessionStore, newId: () => string) {
+    this.client = client;
+    this.store = store;
+    this.newId = newId;
+  }
+
+  get snapshot(): ChatState {
+    return this.state;
+  }
+
+  subscribe(fn: (s: ChatState) => void): () => void {
+    this.listeners.add(fn);
+    return () => this.listeners.delete(fn);
+  }
+
+  private apply(event: AgUiEvent): void {
+    this.state = reduce(this.state, event);
+    if (event.type === "RUN_STARTED") this.store.save({ threadId: event.threadId, runId: event.runId });
+    this.listeners.forEach((l) => l(this.state));
+  }
+
+  private async consume(stream: Promise<AsyncGenerator<AgUiEvent>>): Promise<void> {
+    try {
+      for await (const e of await stream) this.apply(e);
+    } catch (err) {
+      this.apply({ type: "RUN_ERROR", message: err instanceof Error ? err.message : "Connection lost" });
+    }
+  }
+
+  async send(text: string): Promise<void> {
+    const threadId = this.state.threadId ?? this.newId();
+    const user = { id: this.newId(), role: "user" as const, content: text };
+    this.state = { ...this.state, threadId, messages: [...this.state.messages, user] };
+    await this.consume(this.client.send(threadId, this.newId(), [user]));
+  }
+
+  private async resume(payload: ResumePayload): Promise<void> {
+    const { threadId, runId } = this.state;
+    if (threadId === null || runId === null || this.state.pending === null) return;
+    await this.consume(this.client.resume(threadId, runId, payload));
+  }
+
+  answer(q: QuestionInterrupt, answer: Record<string, string | number | boolean>): Promise<void> {
+    return this.resume(answerPayload(q, answer));
+  }
+  approve(a: ApprovalInterrupt): Promise<void> {
+    return this.resume(approvePayload(a));
+  }
+  reject(a: ApprovalInterrupt): Promise<void> {
+    return this.resume(rejectPayload(a));
+  }
+  edit(a: ApprovalInterrupt, recipient: string, args: Record<string, string>): Promise<void> {
+    return this.resume(editPayload(a, recipient, args));
+  }
+
+  /** After a reload: load saved steps first, then reconnect the stream (architecture section 10). */
+  async restore(): Promise<void> {
+    const saved = this.store.load();
+    if (saved === null) return;
+    this.state = { ...this.state, threadId: saved.threadId, runId: saved.runId };
+    try {
+      const { steps } = await this.client.history(saved.runId);
+      this.state = { ...this.state, steps };
+      this.listeners.forEach((l) => l(this.state));
+    } catch (err) {
+      this.apply({ type: "RUN_ERROR", message: err instanceof Error ? err.message : "History unavailable" });
+    }
+    await this.consume(this.client.reconnect(saved.threadId, saved.runId));
+  }
+}
