@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from typing import Any
+from typing import Any, Protocol
 
 from pydantic import BaseModel
 
@@ -13,8 +13,9 @@ from harness.domain.context import StepContext
 from harness.domain.errors import HarnessError
 from harness.domain.loop import AgentManifest
 from harness.domain.records import CodeRunRecord, StepRecord
-from harness.domain.results import CodeRunResult, Limits
+from harness.domain.results import CodeRunResult, Limits, Skill
 from harness.domain.types import CodeRunStatus, EventKind, StepStatus, ToolOutcome
+from harness.ports import SandboxPort
 
 
 def _refs(result: CodeRunResult) -> list[str]:
@@ -59,10 +60,47 @@ def _question(result: str | None) -> dict[str, Any] | None:  # Any: JSON questio
     return {"question": ask.question, "options": ask.options}
 
 
+class ScriptRunner(Protocol):
+    """How one skill's work is done: in the sandbox (code mode) or as tool turns (tool mode)."""
+
+    async def run(
+        self,
+        ctx: StepContext,
+        code: str,
+        modules: list[str],
+        limits: Limits,
+        allowed_tools: tuple[str, ...],
+        skill: Skill | None = None,
+        params: dict[str, Any] | None = None,  # Any: JSON
+    ) -> CodeRunResult: ...
+
+
+class SandboxRunner:
+    """Code mode: run the script in the sandbox."""
+
+    def __init__(self, sandbox: SandboxPort) -> None:
+        self._sandbox = sandbox
+
+    async def run(
+        self,
+        ctx: StepContext,
+        code: str,
+        modules: list[str],
+        limits: Limits,
+        allowed_tools: tuple[str, ...],
+        skill: Skill | None = None,  # noqa: ARG002
+        params: dict[str, Any] | None = None,  # noqa: ARG002  # Any: JSON
+    ) -> CodeRunResult:
+        return await self._sandbox.run(ctx, code, modules, limits, allowed_tools)
+
+
 class CodeStep:
-    def __init__(self, deps: LoopDeps, manifest: AgentManifest) -> None:
+    def __init__(
+        self, deps: LoopDeps, manifest: AgentManifest, runner: ScriptRunner | None = None
+    ) -> None:
         self._d = deps
         self._m = manifest
+        self._runner = runner or SandboxRunner(deps.sandbox)
 
     async def run(
         self,
@@ -80,9 +118,11 @@ class CodeStep:
             wall_seconds=min(self._m.limits.wall_seconds, STEP_SECONDS),
             max_sdk_calls=self._m.limits.max_sdk_calls - state.get("tool_calls", 0),
         )
+        skill: Skill | None = None
         try:
             if skill_name is not None:
                 resolved = self._d.resolver.resolve(self._m.name, skill_name)
+                skill = resolved.skill
                 code, modules = resolved.skill.script, ["harness_sdk"]
                 tools, ref = resolved.allowed_tools, resolved.ref
             else:
@@ -97,7 +137,7 @@ class CodeStep:
         if params is not None:  # data, not code: one JSON string literal, escaped by repr
             code = f"import json as _json\nPARAMS = _json.loads({json.dumps(params)!r})\n{code}"
         await emit(self._d, ctx, EventKind.CODE_STARTED, {"skill": ref})
-        out = await self._d.sandbox.run(ctx, code, modules, limits, tools)
+        out = await self._runner.run(ctx, code, modules, limits, tools, skill, params)
         await self._d.code_runs.save(
             CodeRunRecord(
                 code_hash=out.code_hash,

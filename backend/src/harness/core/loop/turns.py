@@ -8,11 +8,11 @@ from uuid import UUID
 from langgraph.types import interrupt
 
 from harness.core.approvals import Decision
-from harness.core.loop.code_step import CodeStep
 from harness.core.loop.deps import LoopDeps, ref_of
 from harness.core.loop.phase_gate import PhaseGate
 from harness.core.loop.run_closer import RunCloser
 from harness.core.loop.state import MAX_MODEL_TURNS, MAX_RETRIES, LoopState, LoopUpdate, Outcome
+from harness.core.loop.steps import step_runner
 from harness.domain.context import StepContext
 from harness.domain.decisions import NextActionDecision
 from harness.domain.errors import ApprovalMismatch, MissingSetting
@@ -47,7 +47,7 @@ class TurnRunner:
     def __init__(self, deps: LoopDeps, manifest: AgentManifest) -> None:
         self._d = deps
         self._m = manifest
-        self._code = CodeStep(deps, manifest)
+        self._code = step_runner(deps, manifest)
         self._gate = PhaseGate(deps, manifest)
         self._closer = RunCloser(deps, manifest)
 
@@ -79,6 +79,7 @@ class TurnRunner:
             agent=ctx.agent,
             phase=phase.name,
             status=StepStatus.RUNNING,
+            mode=self._d.mode,
             input_versions=[ref_of(r) for r in state.get("refs", [])],
             attempt=attempt,
             started_at=history[0].started_at if history else self._d.clock.now(),

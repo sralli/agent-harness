@@ -8,9 +8,10 @@ from pydantic import BaseModel, JsonValue
 
 from harness.api.agui.mapping import step_view
 from harness.domain.types import ArtifactStatus, Unknown, VersionRef
-from harness.ports import ArtifactStore, StepStore, ToolCallLog
+from harness.ports import ArtifactStore, RunStore, StepStore, ToolCallLog
 
 MODE_UNKNOWN = Unknown(reason="the model mode is not recorded per run")
+EXECUTION_MODE_UNKNOWN = Unknown(reason="the run record has no execution mode")
 
 
 class ToolCallView(BaseModel):
@@ -33,6 +34,7 @@ class RunHistory(BaseModel):
     tool_calls: list[ToolCallView]
     artifacts: list[ArtifactView]
     mode: str | Unknown
+    execution_mode: str | Unknown  # code or tools: how this run did its work
     # `recovery` is left out until boot recovery (WP21) exists; the tracker shows Unknown.
 
 
@@ -44,10 +46,12 @@ class RunHistoryReader:
         steps: StepStore,
         tool_calls: ToolCallLog,
         artifacts: ArtifactStore,
+        runs: RunStore,
         mode: str | Unknown = MODE_UNKNOWN,
     ) -> None:
         self._mode = mode
         self._steps = steps
+        self._runs = runs
         self._tool_calls = tool_calls
         self._artifacts = artifacts
 
@@ -68,6 +72,7 @@ class RunHistoryReader:
             tool_calls=[c for p in parts for c in p.tool_calls],
             artifacts=artifacts,
             mode=self._mode,
+            execution_mode=parts[0].execution_mode if parts else EXECUTION_MODE_UNKNOWN,
         )
 
     async def read(self, user_id: UUID, run_id: str) -> RunHistory:
@@ -93,10 +98,12 @@ class RunHistoryReader:
                         stale_reason=record.stale_reason,
                     )
                 )
+        run = await self._runs.get(user_id, run_id)
         return RunHistory(
             run_id=run_id,
             steps={s.step_id: step_view(s) for s in rows},
             tool_calls=[ToolCallView(call_key=c.call_key, tool=c.tool) for c in calls],
             artifacts=artifacts,
             mode=self._mode,
+            execution_mode=run.mode.value if run is not None else EXECUTION_MODE_UNKNOWN,
         )

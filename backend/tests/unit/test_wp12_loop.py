@@ -1,6 +1,7 @@
-"""WP12 acceptance tests: the parent loop, phases and gates."""
+"""WP12 acceptance tests: the parent loop, phases and gates. Every test runs in both modes."""
 
 import asyncio
+import sys
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -22,6 +23,7 @@ from harness.adapters.memory import (
     MemoryToolCallLog,
     SystemClock,
 )
+from harness.adapters.models.fake_rules.tool_call import plan_next
 from harness.adapters.plugins import PluginSkills, YamlAgentRegistry
 from harness.adapters.stub_gateway import StubGateway
 from harness.adapters.subprocess_sandbox import SubprocessSandbox
@@ -32,7 +34,16 @@ from harness.domain.context import StepContext
 from harness.domain.decisions import NextActionDecision, RouteDecision
 from harness.domain.records import StepRecord
 from harness.domain.results import ModelInputs
-from harness.domain.types import Purpose, RunStatus, StepStatus
+from harness.domain.types import ExecutionMode, Purpose, RunStatus, StepStatus
+
+MODE = ExecutionMode.CODE  # set per test by the fixture below
+
+
+@pytest.fixture(params=list(ExecutionMode), autouse=True)
+def _execution_mode(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The same acceptance tests run once per execution mode."""
+    monkeypatch.setattr(sys.modules[__name__], "MODE", request.param)
+
 
 Policy = Callable[[dict[str, Any], int], dict[str, Any]]  # Any: JSON facts and action
 
@@ -65,8 +76,9 @@ ASKER = (
 class ScriptedModel:
     """A ModelPort test double: routes to `research`, and picks actions by a policy of the facts."""
 
-    def __init__(self, policy: Policy) -> None:
+    def __init__(self, policy: Policy, script: str = "") -> None:
         self._policy = policy
+        self._script = script
         self.turns = 0
 
     async def decide[T: BaseModel](
@@ -74,6 +86,10 @@ class ScriptedModel:
     ) -> T:
         if purpose is Purpose.ROUTE:
             return schema.model_validate(RouteDecision(agent="research", reason="r").model_dump())
+        if purpose is Purpose.TOOL_CALL:  # tool mode: the skill's script, one call per turn
+            facts = inputs.facts
+            answer = plan_next(self._script, "run.py", facts["params"], facts["history"])
+            return schema.model_validate(answer)
         self.turns += 1
         action = self._policy(inputs.facts, self.turns)
         return schema.model_validate(
@@ -130,8 +146,9 @@ class Rig:
             steps or MemoryStepStore(),
             runs or MemoryRunStore(),
         )
-        self.model = ScriptedModel(policy)
-        sandbox = SubprocessSandbox(StubGateway(self.artifacts, MemoryToolCallLog(), clock, events))
+        self.model = ScriptedModel(policy, script)
+        door = StubGateway(self.artifacts, MemoryToolCallLog(), clock, events)
+        sandbox = SubprocessSandbox(door)
         deps = LoopDeps(
             model=self.model,
             sandbox=sandbox,
@@ -143,6 +160,8 @@ class Rig:
             clock=clock,
             gates=ModuleGates(agents),
             phase_skills={**PHASE_SKILLS, "research": {"p1": (skill,), "p2": ()}},
+            mode=MODE,
+            tools=door,
         )
         self.loop = ParentLoop(
             deps, registry, Router(self.model, registry), self.runs, saver or InMemorySaver(), clock
@@ -248,10 +267,11 @@ async def test_a_paused_run_resumes_after_restart_from_the_postgres_saver(
             return run_skill("asker")
         return {"kind": "finish_phase", "phase": facts["phase"]}
 
+    run_id = f"run-pg-{MODE.value}"  # the database is shared, so each mode has its own run
     async with AsyncPostgresSaver.from_conn_string(database_url) as saver:
         await saver.setup()
         before = Rig(tmp_path, policy, "asker", ASKER, saver=saver)
-        assert (await before.loop.start(ALICE, "t1", "run-pg", "go")).status == "paused"
+        assert (await before.loop.start(ALICE, "t1", run_id, "go")).status == "paused"
     async with AsyncPostgresSaver.from_conn_string(database_url) as saver:  # a new process
         after = Rig(
             tmp_path / "again",
@@ -263,7 +283,7 @@ async def test_a_paused_run_resumes_after_restart_from_the_postgres_saver(
             steps=before.steps,
             artifacts=before.artifacts,
         )
-        result = await after.loop.resume(ALICE, "run-pg", "A")
+        result = await after.loop.resume(ALICE, run_id, "A")
     assert result.status == "done"
 
 

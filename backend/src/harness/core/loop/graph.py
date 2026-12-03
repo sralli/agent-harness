@@ -124,6 +124,7 @@ class ParentLoop:
                 user_id=user_id,
                 agent=ROUTER,
                 status=RunStatus.RUNNING,
+                mode=self._deps.mode,
                 created_at=now,
                 updated_at=now,
             )
