@@ -1,8 +1,12 @@
-"""R47: Automated tests for the named cases  (packages: WP24)"""
+"""R47: Automated tests for the named cases  (packages: WP24)
 
-import pytest
+tests/e2e/ holds one test per case the brief names (plugin, blocked tool, isolation,
+approvals, restart, duplicates, conflicts, unknowns, injection, limits, readiness).
+"""
 
+from tests.e2e.test_injected_page_changes_nothing import (
+    test_injected_page_changes_nothing as test_r47,
+)
+from tests.e2e.test_named_cases import test_restart_during_write_no_duplicate as test_r47_1
 
-@pytest.mark.xfail(reason="Automated tests for the named cases", strict=True)
-def test_r47() -> None:
-    pytest.fail("not implemented: R47")
+__all__ = ["test_r47", "test_r47_1"]

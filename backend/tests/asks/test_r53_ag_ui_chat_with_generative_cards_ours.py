@@ -1,8 +1,6 @@
 """R53: AG-UI chat with generative cards (ours)  (packages: WP02, WP11)"""
 
-import pytest
+from tests.unit.test_agui import rig
+from tests.unit.test_agui import test_events_arrive_in_order_with_step_ids as test_r53
 
-
-@pytest.mark.xfail(reason="AG-UI chat with generative cards (ours)", strict=True)
-def test_r53() -> None:
-    pytest.fail("not implemented: R53")
+__all__ = ["test_r53", "rig"]

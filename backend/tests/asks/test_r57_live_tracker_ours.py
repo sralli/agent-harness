@@ -1,8 +1,6 @@
 """R57: Live tracker (ours)  (packages: WP02, WP23)"""
 
-import pytest
+from tests.unit.test_agui import rig
+from tests.unit.test_agui import test_history_returns_same_steps_as_stream as test_r57
 
-
-@pytest.mark.xfail(reason="Live tracker (ours)", strict=True)
-def test_r57() -> None:
-    pytest.fail("not implemented: R57")
+__all__ = ["test_r57", "rig"]

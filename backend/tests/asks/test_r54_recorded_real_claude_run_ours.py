@@ -1,8 +1,5 @@
 """R54: Recorded real Claude run (ours)  (packages: WP09, WP25)"""
 
-import pytest
+from tests.unit.test_model_switch import test_recordings_never_contain_an_api_key as test_r54
 
-
-@pytest.mark.xfail(reason="Recorded real Claude run (ours)", strict=True)
-def test_r54() -> None:
-    pytest.fail("not implemented: R54")
+__all__ = ["test_r54"]

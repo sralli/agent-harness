@@ -1,8 +1,7 @@
 """R2: Pick an agent or route the request  (packages: WP13)"""
 
-import pytest
+from tests.unit.test_wp13_router import (
+    test_three_prompts_route_to_research_patent_and_a_question as test_r02,
+)
 
-
-@pytest.mark.xfail(reason="Pick an agent or route the request", strict=True)
-def test_r02() -> None:
-    pytest.fail("not implemented: R2")
+__all__ = ["test_r02"]

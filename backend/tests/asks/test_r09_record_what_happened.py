@@ -1,8 +1,7 @@
 """R9: Record what happened  (packages: WP04, WP23)"""
 
-import pytest
+from tests.unit.test_gateway import (
+    test_denied_tool_has_no_effect_is_logged_and_readable as test_r09,
+)
 
-
-@pytest.mark.xfail(reason="Record what happened", strict=True)
-def test_r09() -> None:
-    pytest.fail("not implemented: R9")
+__all__ = ["test_r09"]
