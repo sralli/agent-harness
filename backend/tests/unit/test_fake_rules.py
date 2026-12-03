@@ -162,15 +162,20 @@ async def test_missing_phase_fact_raises_instead_of_inventing_a_phase(engine: Fa
         await engine.decide(Purpose.NEXT_ACTION, _in(skills=["a"]), NextActionDecision, make_ctx())
 
 
-async def test_thin_path_runs_offline_on_the_fake_rules(registry: RuleRegistry) -> None:
+async def test_thin_path_runs_offline_on_the_fake_rules(
+    registry: RuleRegistry, tmp_path: Path
+) -> None:
     """The existing end-to-end path completes with these rules as its model."""
+    # The rules run the first offered skill, so offer only the demo skill.
+    skills_root = tmp_path / "skills"
+    shutil.copytree(BACKEND / "skills" / "demo-echo", skills_root / "demo-echo")
     clock = SystemClock()
     events, steps, runs = MemoryEventSink(), MemoryStepStore(), MemoryRunStore()
     artifacts = MemoryArtifactStore()
     path = ThinPath(
         model=RecordingModel(FakeEngine(registry), MemoryModelCallStore(), clock, mode="fake"),
         sandbox=SubprocessSandbox(StubGateway(artifacts, MemoryToolCallLog(), clock, events)),
-        skills=FilesystemSkills(BACKEND / "skills"),
+        skills=FilesystemSkills(skills_root),
         steps=steps,
         runs=runs,
         code_runs=MemoryCodeRunStore(),
