@@ -1,9 +1,9 @@
-# make setup | check | test | test-fast | coverage | demo | record | eval-routing | compare-modes
+# make setup | check | test | test-fast | coverage | demo | record | eval-routing | compare-modes | compare-modes-live
 SHELL := /bin/bash
 UV := uv --project backend
 ADMIN_URL = $(shell scripts/ensure_postgres.sh)
 
-.PHONY: compare-modes screenshots setup check test test-fast coverage demo record demo-crash lint types imports secrets frontend-check eval-routing
+.PHONY: compare-modes compare-modes-live screenshots setup check test test-fast coverage demo record demo-crash lint types imports secrets frontend-check eval-routing
 
 setup:
 	$(UV) sync
@@ -50,6 +50,9 @@ screenshots:  # real API + Next.js + Playwright; writes docs/screenshots/*.png (
 
 compare-modes:  # the demo story in code mode and tool mode on the fake model; writes docs/evals/mode-comparison.md
 	cd backend && PYTHONPATH=src:. uv run python ../scripts/compare_modes.py
+
+compare-modes-live:  # both modes on live Claude; needs ANTHROPIC_API_KEY in your shell; writes docs/evals/mode-comparison-live.md
+	cd backend && PYTHONPATH=src:. uv run python ../scripts/compare_modes_live.py
 
 demo-crash:  # the older thin-path crash demo; needs Postgres
 	@export HARNESS_DATABASE_URL="$$(echo '$(ADMIN_URL)' | sed 's#/postgres$$#/harness_demo#')"; \

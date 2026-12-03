@@ -8,6 +8,7 @@ from typing import Any, Protocol
 from pydantic import BaseModel
 
 from harness.core.loop.deps import LoopDeps, emit, ref_of
+from harness.core.loop.input_summary import input_artifacts
 from harness.core.loop.state import STEP_SECONDS, LoopState, LoopUpdate
 from harness.domain.context import StepContext
 from harness.domain.errors import HarnessError
@@ -149,6 +150,9 @@ class CodeStep:
                 "request": state["message"],
                 "answers": state.get("qa", []),
                 "saved_outputs": state.get("refs", []),
+                "input_artifacts": await input_artifacts(
+                    self._d.artifacts, ctx.user_id, state.get("refs", [])
+                ),
             }
             if tools_mode
             else None
