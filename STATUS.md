@@ -1,9 +1,9 @@
 # Status
 
-Edited only by the integrator, from PR state. Last checked 2026-12-03 12:00 UTC.
+Edited only by the integrator, from PR state. Last checked 2026-12-03 12:15 UTC.
 
 - **Merged:** WP00 spine (#2), WP04 tool door (#4, 11:41), WP07 synthetic world (#6, 11:43).
-- **In review:** spec + code approved and waiting to merge: WP01 (#10), WP02 (#11), WP03 (#13), WP06 (#3), WP09 (#5), WP11 (#12). Still in review: WP05 (#8), WP08 (#9), WP10 (#7). INT #14, #15 await code review.
+- **In review:** spec + code approved and waiting to merge: WP01 (#10), WP02 (#11), WP03 (#13), WP06 (#3), WP08 (#9), WP09 (#5), WP11 (#12). Still in review: WP05 (#8), WP10 (#7). INT #14, #15 await code review.
 - **Blocked:** ALL MERGES HALTED. WP09 (#5) holds `LOCK WP09` with `needs-owner`: its rebase conflicts in `docs/asks.yaml` (R5 entry also added by WP04). Owner to reply on #5. WP05 also needs the owner's Docker run.
 
 **Wave 2 ready to start (all dependencies merged):** none yet.
@@ -52,10 +52,10 @@ Edited only by the integrator, from PR state. Last checked 2026-12-03 12:00 UTC.
 | WP02 AG-UI endpoint and sessions | 1 | SR1 | in review | | wp/02-agui-endpoint / [PR #11](https://github.com/sralli/agent-harness/pull/11) | Waiting on merge lock (WP09 hold) | Spec + code approved on 99aa7ca; merge |
 | WP03 Agents and skills runtime | 1 | SR2 | in review | | wp/03-agents-skills-runtime / [PR #13](https://github.com/sralli/agent-harness/pull/13) | Waiting on merge lock (WP09 hold) | Spec + code approved on c02fe86; merge |
 | WP04 Tool door | 1 | SR3 | merged | | wp/04-tool-door / [PR #4](https://github.com/sralli/agent-harness/pull/4) | | Done. Integrator: wiring + SourceStore port |
-| WP05 Code sandbox | 1 | SR2 | changes requested | | wp/05-code-sandbox / [PR #8](https://github.com/sralli/agent-harness/pull/8) | Owner must run Docker suite; `needs-owner-look` (round 3) | Spec re-review of dba8832 (code approved earlier head) |
+| WP05 Code sandbox | 1 | SR2 | changes requested | | wp/05-code-sandbox / [PR #8](https://github.com/sralli/agent-harness/pull/8) | Owner must run Docker suite; `needs-owner-look` | Spec and code changes requested on 782e158; builder fixes |
 | WP06 SDK generator and tool schemas | 1 | SR2 | in review | | wp/06-sdk-generator / [PR #3](https://github.com/sralli/agent-harness/pull/3) | Waiting on merge lock (WP09 hold) | Spec + code approved on bf29b61; merge |
 | WP07 The synthetic world | 1 | SR4 | merged | | wp/07-synthetic-world / [PR #6](https://github.com/sralli/agent-harness/pull/6) | | Done |
-| WP08 Fixture tools and mock firm | 1 | SR4 | changes requested | | wp/08-fixture-tools / [PR #9](https://github.com/sralli/agent-harness/pull/9) | `needs-owner-look` (round 3+) | Spec approved; code changes requested 11:55 |
+| WP08 Fixture tools and mock firm | 1 | SR4 | in review | | wp/08-fixture-tools / [PR #9](https://github.com/sralli/agent-harness/pull/9) | Waiting on merge lock (WP09 hold); `needs-owner-look` | Spec + code approved on ce03b4b; merge |
 | WP09 Model switch | 1 | SR4 | needs-owner | | wp/09-model-switch / [PR #5](https://github.com/sralli/agent-harness/pull/5) | HOLD: `docs/asks.yaml` rebase conflict; holds LOCK WP09 | Owner replies on #5 |
 | WP10 Artifacts and evidence store | 1 | SR5 | changes requested | | wp/10-artifacts-evidence / [PR #7](https://github.com/sralli/agent-harness/pull/7) | | Builder has not pushed since 11:12; fixes for spec and code |
 | WP11 Chat UI | 1 | SR1 | in review | | wp/11-chat-ui / [PR #12](https://github.com/sralli/agent-harness/pull/12) | Waiting on merge lock (WP09 hold) | Spec + code approved on a402372; merge |
