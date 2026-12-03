@@ -158,9 +158,7 @@ class ParentLoop:
                 status="paused",
                 question=str(value["question"]),
                 options=[str(o) for o in value.get("options", [])],
-                approval=PendingApproval.model_validate(raw)
-                if (raw := value.get("approval"))
-                else None,
+                approval=_approval_of(value),
                 agent=out.get("agent"),
                 refs=list(out.get("refs", [])),
             )
