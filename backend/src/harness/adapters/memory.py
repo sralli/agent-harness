@@ -17,6 +17,7 @@ from harness.domain.records import (
     ModelCallRecord,
     RunRecord,
     SendRecord,
+    SourceRecord,
     StepRecord,
     SubtaskRecord,
     ToolCallRecord,
@@ -112,6 +113,16 @@ class MemoryToolCallLog:
 
     async def list_for_run(self, user_id: UUID, run_id: str) -> list[ToolCallRecord]:
         return [r for r in self._rows.values() if r.user_id == user_id and r.run_id == run_id]
+
+
+class MemorySourceSink:
+    """Saved pages by source_id. WP10's evidence store replaces it."""
+
+    def __init__(self) -> None:
+        self.rows: dict[str, SourceRecord] = {}
+
+    async def save(self, record: SourceRecord) -> None:
+        self.rows.setdefault(record.source_id, record)
 
 
 class MemoryModelCallStore:
