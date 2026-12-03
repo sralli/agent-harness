@@ -3,7 +3,7 @@
 Edited only by the integrator, from PR state. Last checked 2026-12-03 15:47 UTC.
 
 - **Merged:** wave 1: WP00-WP04, WP06-WP11 (11 of 12). Wave 2: WP13, WP14, WP16, WP17, WP18, WP19 (15:11), WP20 (15:10), WP22, WP23 (9 of 12). INT #14, #15, #16, #22, #23, #25, #28, #31 (15:44), #30 (15:46).
-- **In review:** none.
+- **In review:** INT #32 (test loader move).
 - **Blocked:** WP05 (#8) paused for the owner's sandbox-scope ruling and Docker run (D28). It is now the only thing between the project and the rest of wave 2: WP12 waits on it, WP15 and WP21 wait on WP12.
 
 **Wave 2 ready to start (all dependencies merged, not yet opened):** none. Remaining: WP12, WP15, WP21, all behind WP05. Wave 3 (WP24, WP25) starts when wave 2 is merged.
@@ -38,7 +38,7 @@ Edited only by the integrator, from PR state. Last checked 2026-12-03 15:47 UTC.
 |---|---|---|
 | WP09 #5 | `MissingApiKey`, `UnsafeRecording` in `domain/errors.py` | [INT PR #14](https://github.com/sralli/agent-harness/pull/14), merged 14:35 |
 | WP01 #10, WP02 #11 | `httpx` as a pinned dev dependency (tests import it); `sqlalchemy` is already pulled in by `fastapi-users[sqlalchemy]` | [INT PR #15](https://github.com/sralli/agent-harness/pull/15), merged 14:33 |
-| (integrator) | Move the frontend test loader (`register.mjs`, `resolve.mjs`) out of WP11's folder to `frontend/test/` (code reviewer suggestion on #23) | small INT PR, later |
+| (integrator) | Move the frontend test loader (`register.mjs`, `resolve.mjs`) out of WP11's folder to `frontend/test/` (code reviewer suggestion on #23) | [INT PR #32](https://github.com/sralli/agent-harness/pull/32), awaiting code review |
 | WP04 #4, WP08 #9 | `ToolBackend` port; real `Gateway` over WP08 fixture tools in `api/wiring.py` (+ `EventingToolPort` for `artifact.saved`) | [INT PR #16](https://github.com/sralli/agent-harness/pull/16), merged 14:38. The real `Gateway` is now wired; `StubGateway` remains only for older tests. Open points for the reviewer: 200-call budget placeholder; `artifact.saved` is also emitted when a repeated call key is answered from the log. |
 | WP04 #4 | `SourceStore` port in `ports/` | WP04 merged. Will promote `core/gateway/handlers.SourceSink` together with WP10's `EvidenceStore` (which also stores sources) once WP10 merges, so there is one port, not two. |
 | WP04 #4 | `ToolOutcome.partial` value? | Not made. The enum is fixed in `docs/architecture.md` §58 and WP04's `timeout` + `partial:` error fits it. Owner decides if a distinct value is wanted (would need an architecture PR with `needs-owner`). |
