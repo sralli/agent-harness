@@ -25,7 +25,9 @@ Rules for every agent (builder, reviewer, integrator) working in this repo. Read
 
 ## Tests
 * Write the acceptance tests in your package file first, then the code.
-* Each brief ask has a test file in `backend/tests/asks/`. If your package covers an ask, make its test real and remove the `xfail`.
+* Each brief ask has a test file in `backend/tests/asks/`. Remove its `xfail` only when the ask is fully covered, in the brief's own words. If your package covers part of an ask, add your test to that ask in `docs/asks.yaml` with `partial: true` and leave the xfail.
+* Package-local models live in your own folder. Shared records, enums and ports live in `domain/` and `ports/` and change only through the integrator.
+* Tests that need a real Docker daemon are marked `@pytest.mark.docker` and skip automatically when there is none. Cloud sessions have no Docker daemon.
 * Tests run offline. A test that opens a network connection fails.
 * Assert on records and tool-call paths, never on model prose.
 

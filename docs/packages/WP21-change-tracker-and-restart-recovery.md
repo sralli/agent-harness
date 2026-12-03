@@ -10,6 +10,7 @@ Reopen only affected work when inputs change; recover cleanly on boot.
 - `backend/src/harness/core/recovery/`
 
 ## Build
+- Do not build on the spine's CheckpointStore; use LangGraph's saver and the runs table.
 - Boot sequence from architecture section 9, run before the API accepts requests.
 - Collection version comparison including new members.
 - Mark dependent artifacts and steps stale; cancel approvals on affected packets; start a recheck run per affected thread.

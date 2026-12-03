@@ -17,6 +17,9 @@ Run agent and skill code in a locked container; forward SDK calls to the tool do
 - Locked subprocess fallback behind the same SandboxPort when Docker is unavailable.
 - Save every run to code_runs (code, hash, calls, result, error). `cleanup_orphans()` for boot.
 
+## Docker tests
+Cloud sessions have no Docker daemon. Write one SandboxPort contract suite run against both adapters. Mark Docker-only cases (network blocked at runtime, read-only root, orphan cleanup) `@pytest.mark.docker`. The PR must include a log of the Docker suite passing on a machine with a daemon; the owner runs it on his Mac before merge.
+
 ## Acceptance tests (write these first)
 - [ ] Code that imports socket or opens a URL is rejected before running.
 - [ ] Code cannot reach the network even if it tries at runtime.
