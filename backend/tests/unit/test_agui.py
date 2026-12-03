@@ -242,6 +242,7 @@ async def test_history_adds_this_runs_tool_calls_artifacts_and_unknown_mode(rig:
         }
     ]  # fmt: skip
     assert body["mode"]["kind"] == "unknown"
+    assert body["execution_mode"] == "code"  # the run record's mode, here the default
     assert "recovery" not in body
     assert list(body["steps"]) == list(before)  # same step ids, shape unchanged
     assert set(body["steps"][step.step_id]) == set(before[step.step_id])

@@ -36,13 +36,14 @@ export interface TrackerState {
   codeStatus: Record<string, string>; // code_hash -> started | finished status
   lanes: Record<string, Lane>;
   mode: string | null;
+  executionMode: string | null; // code or tools, from the run record
   recovery: { running: boolean; resumed: string[]; settled: string[] } | null;
   openClaim: string | null;
   error: string | null; // a failed history load; part of the state so the view re-renders
 }
 
 export const emptyTracker: TrackerState = {
-  steps: {}, saved: {}, staleRefs: {}, calls: [], codeStatus: {}, lanes: {}, mode: null, recovery: null, openClaim: null, error: null,
+  steps: {}, saved: {}, staleRefs: {}, calls: [], codeStatus: {}, lanes: {}, mode: null, executionMode: null, recovery: null, openClaim: null, error: null,
 };
 
 export type TrackerEvent =
@@ -177,6 +178,7 @@ export interface RunHistoryView {
   tool_calls?: unknown[]; // [{ call_key, tool }]
   artifacts?: unknown[]; // [{ artifact_id, version, kind, title, content, claims, status, stale_reason }]
   mode?: string | null;
+  execution_mode?: string | null;
   recovery?: { resumed?: unknown; settled?: unknown } | null;
 }
 
@@ -194,6 +196,7 @@ export function fromHistory(h: RunHistoryView): TrackerState {
     if (id !== null && tool !== null) s = { ...s, calls: [...s.calls, { callId: id, tool, done: true }] };
   }
   if (typeof h.mode === "string") s = { ...s, mode: h.mode };
+  if (typeof h.execution_mode === "string") s = { ...s, executionMode: h.execution_mode };
   if (h.recovery) s = custom(s, "recovery.finished", h.recovery);
   return s;
 }
@@ -246,6 +249,7 @@ export interface Activity {
   calls: ToolCallView[];
   lanes: Lane[];
   mode: string | null;
+  executionMode: string | null;
 }
 
 export function activity(s: TrackerState): Activity {
@@ -255,7 +259,7 @@ export function activity(s: TrackerState): Activity {
     if (st.subtask_id !== null) fromSteps.set(st.subtask_id, { subtaskId: st.subtask_id, label: st.skill ?? st.phase, status: st.status });
   }
   const lanes = { ...Object.fromEntries(fromSteps), ...s.lanes }; // live events add labels; step rows give the reload
-  return { currentSkill: running?.skill ?? null, currentCodeHash: running?.code_hash ?? null, calls: s.calls, lanes: Object.values(lanes), mode: s.mode };
+  return { currentSkill: running?.skill ?? null, currentCodeHash: running?.code_hash ?? null, calls: s.calls, lanes: Object.values(lanes), mode: s.mode, executionMode: s.executionMode };
 }
 
 /** Why?: the excerpt behind a claim, or Unverified when none was recorded. */

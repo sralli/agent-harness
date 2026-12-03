@@ -93,6 +93,7 @@ export function TrackerView({ state, onClaim }: { state: TrackerState; onClaim: 
       <section aria-label="Activity" className={PANEL}>
         <h2 className={H2}>Activity</h2>
         <p className="text-sm">Model mode: <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-xs">{act.mode ?? "Unknown"}</span>{act.mode === null && <span className="ml-2 text-xs text-slate-500">(the API does not report it yet)</span>}</p>
+        <p className="mt-1 text-sm">Execution mode: <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-xs">{act.executionMode ?? "Unknown"}</span></p>
         <p className="mt-1 text-xs text-slate-600">Skill: {act.currentSkill ?? "none"} · Code: {act.currentCodeHash ?? "none"}</p>
         <p className="mt-2 text-xs font-medium text-slate-700">
           {act.calls.length > CALL_LIMIT ? `Last ${CALL_LIMIT} of ${act.calls.length} calls` : `${act.calls.length} calls`}

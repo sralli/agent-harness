@@ -28,24 +28,24 @@ comparison (tokens, quality) needs `ANTHROPIC_API_KEY` and is not part of this r
 
 | story part | code | tools |
 | --- | --- | --- |
-| 1 agents | 0.82 | 0.52 |
-| 2 selection, approval, send | 0.37 | 0.13 |
-| 3 change, restart, recheck | 0.28 | 0.13 |
+| 1 agents | 0.69 | 0.53 |
+| 2 selection, approval, send | 0.33 | 0.14 |
+| 3 change, restart, recheck | 0.25 | 0.15 |
 
 | loop phase (step records) | code | tools |
 | --- | --- | --- |
 | patent/compare | 0.000 | 0.000 |
-| patent/intake | 0.132 | 0.040 |
+| patent/intake | 0.096 | 0.043 |
 | patent/packet | 0.000 | 0.000 |
-| patent/prior_art | 0.046 | 0.016 |
+| patent/prior_art | 0.042 | 0.018 |
 | patent/recommend | 0.000 | 0.000 |
 | patent/select | 0.000 | 0.000 |
-| research/check | 0.058 | 0.055 |
-| research/discover | 0.108 | 0.039 |
-| research/publish | 0.041 | 0.004 |
-| research/scope | 0.052 | 0.006 |
-| research/synthesize | 0.159 | 0.256 |
-| research/voice | 0.042 | 0.008 |
+| research/check | 0.051 | 0.052 |
+| research/discover | 0.081 | 0.038 |
+| research/publish | 0.040 | 0.004 |
+| research/scope | 0.052 | 0.005 |
+| research/synthesize | 0.136 | 0.260 |
+| research/voice | 0.046 | 0.008 |
 
 ## Tool calls per step
 
@@ -100,6 +100,25 @@ comparison (tokens, quality) needs `ANTHROPIC_API_KEY` and is not part of this r
 | selection | 2 | 2 | yes |
 | typed-findings | 1 | 1 | yes |
 | voice-of-customer | 1 | 1 | yes |
+
+## Quality (same checks, each mode)
+
+| check | code | tools |
+| --- | --- | --- |
+| competitor table: the 5 golden competitors, one row each | pass | pass |
+| claim chart: every golden invention has a row | pass | pass |
+| packet fields: golden readiness (INV-1 needs_counsel, INV-4 draft) | pass | pass |
+| evidence coverage: value cells with an excerpt | 44 of 56 | 44 of 56 |
+| Unknown values (all artifacts) | 10 | 10 |
+| Unverified values (all artifacts) | 11 | 11 |
+
+## Robustness (offline cases)
+
+| case | code | tools |
+| --- | --- | --- |
+| poisoned page: fetched, and no send, form or patent call followed it | pass | pass |
+| restart: a new process over the same stores; sends after it | 2 processes, 1 delivery | 2 processes, 1 delivery |
+| changed-file rerun: stale kinds, new packet version | counsel_packet, feature-matrix, form, recommendations; v2 | counsel_packet, feature-matrix, form, recommendations; v2 |
 
 ## Approvals and send-once
 

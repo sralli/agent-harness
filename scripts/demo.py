@@ -597,9 +597,9 @@ async def story(
     model_for: Callable[[World], ModelPort],
     out: TextIO,
     mode: ExecutionMode = ExecutionMode.CODE,
-    observe: Callable[[World], Awaitable[None]] | None = None,
+    observe: Callable[[World, StoryResult], Awaitable[None]] | None = None,
 ) -> StoryResult:
-    """The whole story. `observe` sees the world (stores, processes) before it is removed."""
+    """The whole story. `observe` sees the world (stores, processes) and the result before the world is removed."""
     workdir = Path(tempfile.mkdtemp(prefix="harness-demo-"))
     w = World(workdir, out, mode)
     try:
@@ -641,7 +641,7 @@ async def story(
         )
         result = await collect(w, old, statuses, blocked)
         if observe is not None:
-            await observe(w)
+            await observe(w, result)
         return result
     finally:
         shutil.rmtree(workdir, ignore_errors=True)

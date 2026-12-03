@@ -5,6 +5,7 @@ from __future__ import annotations
 import importlib.util
 import io
 import sys
+from datetime import UTC, datetime
 from pathlib import Path
 from types import ModuleType
 from typing import Any
@@ -27,7 +28,7 @@ from harness.domain.keys import tool_call_key
 from harness.domain.records import RunRecord, StepRecord
 from harness.domain.results import Limits, ModelInputs, ToolResult
 from harness.domain.tools import CATALOG
-from harness.domain.types import CodeRunStatus, ExecutionMode, Purpose, ToolOutcome
+from harness.domain.types import CodeRunStatus, ExecutionMode, Purpose, RunStatus, ToolOutcome
 
 ROOT = Path(__file__).resolve().parents[4]
 SCRIPT = (
@@ -224,3 +225,19 @@ async def test_the_comparison_runs_both_modes_with_identical_results() -> None:
     text = compare.report(code, tools)
     assert "## Tool calls per step" in text and "## Approvals and send-once" in text
     assert io.StringIO(text).readline().startswith("# Tool mode vs code mode")
+
+
+async def test_the_history_reports_the_run_mode_and_unknown_without_a_run() -> None:
+    from harness.adapters.memory import MemoryArtifactStore, MemoryRunStore, MemoryStepStore
+    from harness.api.agui.history import RunHistoryReader
+
+    runs = MemoryRunStore()
+    reader = RunHistoryReader(MemoryStepStore(), MemoryToolCallLog(), MemoryArtifactStore(), runs)
+    assert (await reader.read(ALICE, "nope")).execution_mode.kind == "unknown"  # type: ignore[union-attr]
+    now = datetime(2026, 1, 1, tzinfo=UTC)
+    run = RunRecord(
+        run_id="r", thread_id="t", user_id=ALICE, agent="research", status=RunStatus.RUNNING,
+        created_at=now, updated_at=now, mode=ExecutionMode.TOOLS,
+    )  # fmt: skip
+    await runs.put(run)
+    assert (await reader.read(ALICE, "r")).execution_mode == "tools"
