@@ -26,7 +26,7 @@ secrets:
 	python3 scripts/secret_scan.py
 
 frontend-check:
-	cd frontend && npm run lint && npm run typecheck
+	cd frontend && npm run lint && npm run typecheck && npm test
 
 test:
 	HARNESS_DB_ADMIN_URL="$(ADMIN_URL)" $(UV) run pytest backend/tests -q
