@@ -88,7 +88,7 @@ class Gateway:
                 error=earlier.error,
             )
         if spec.name in SAVES and ctx.auto_lineage:  # the handler saves with what the run read
-            ctx = ctx.model_copy(update={"lineage": await self._lineage.for_save(ctx)})
+            ctx = ctx.model_copy(update={"lineage": await self._lineage.for_save(ctx, args)})
         return await self._execute(ctx, spec, key, args)
 
     async def _earlier_read(

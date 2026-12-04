@@ -13,6 +13,7 @@ from tests.unit.test_chat_endpoint import Chat, Events, answer_gaps, interrupt_o
 
 from harness.adapters.models import fake_rules
 from harness.adapters.models.fake_rules.write_code import write_code_rule
+from harness.adapters.plugins.skills import PluginSkills
 from harness.domain.context import StepContext
 from harness.domain.results import ModelInputs
 from harness.domain.types import CodeSource, Purpose, StepStatus
@@ -42,6 +43,14 @@ def model_writes(monkeypatch: pytest.MonkeyPatch, how: Callable[[str], str]) -> 
 
     rules = {**fake_rules.RULES, Purpose.WRITE_CODE: rule}
     monkeypatch.setattr(fake_rules, "RULES", rules)
+    # D41 runs these skills' tested scripts; a skill without `code: script` (a plugin's) is
+    # written by the model, which is the path these tests cover
+    load = PluginSkills.load
+    monkeypatch.setattr(
+        PluginSkills,
+        "load",
+        lambda self, name: load(self, name).model_copy(update={"script_only": False}),
+    )
 
 
 def say_of(events: Events) -> str:

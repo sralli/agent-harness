@@ -3,6 +3,7 @@ name: request-handoff
 description: Request the send of each packet to counsel. A draft packet is never requested; the request pauses for a separate approval.
 metadata:
   version: "1"
+code: script  # D41: counsel forms are filled and sent by the tested script
 tools: [artifacts.get, artifacts.save, packets.request_send]
 outputs:
   - kind: handoff-request

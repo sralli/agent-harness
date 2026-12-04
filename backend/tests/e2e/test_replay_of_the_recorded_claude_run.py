@@ -25,7 +25,7 @@ from harness.domain.errors import ReplayMismatch
 
 ROOT = Path(__file__).resolve().parents[3]
 RECORDING = ROOT / "recordings" / "claude_run.json"
-SKILL_STEPS = 13  # eight research skills and five patent skills
+SKILL_STEPS = 17  # 8 research, 5 patent, 4 rerun by the recheck; D41 steps are scripts
 
 
 def load_demo() -> ModuleType:
@@ -54,7 +54,7 @@ async def test_recorded_claude_run_replays_offline(tmp_path: Path) -> None:
     try:
         got = await demo.story(replay, out, observe=observe)
     except ReplayMismatch as err:
-        pytest.skip(f"needs re-recording after REF28: the recording no longer matches ({err})")
+        pytest.skip(f"needs re-recording: the recording no longer matches ({err})")
 
     # the key outcomes of the story
     assert got.research_status == "done"

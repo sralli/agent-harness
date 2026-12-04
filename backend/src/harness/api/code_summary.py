@@ -65,7 +65,7 @@ def code_rows(steps: list[StepRecord], runs: list[CodeRunRecord]) -> list[CodeRo
         if step.code_source is CodeSource.FALLBACK:
             last = next((r for r in mine if r.attempt_n == used), None)
             if last is not None:
-                failure = last.failed_checks[-1] if last.failed_checks else last.error
+                failure = one_line(last.failed_checks[-1] if last.failed_checks else last.error)
         rows.append(
             CodeRow(
                 step.agent,
@@ -99,6 +99,15 @@ def totals_line(t: CodeTotals) -> str:
     )
     line += f", {t.asked} stopped to ask a question" if t.asked else ""
     return line + (f", {t.limited} hit a limit" if t.limited else "")
+
+
+def one_line(text: str | None) -> str | None:
+    """A failure as one line: the check's name and the traceback's last line."""
+    if text is None or "\n" not in text:
+        return text
+    name = text.split(":", 1)[0] if ":" in text.splitlines()[0] else ""
+    last = next(line.strip() for line in reversed(text.splitlines()) if line.strip())
+    return f"{name}: {last}" if name and not last.startswith(name) else last
 
 
 def render(rows: list[CodeRow]) -> list[str]:

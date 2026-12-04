@@ -3,6 +3,7 @@ name: validate-fields
 description: Mark every form field complete, missing or needs counsel through the validation tool, and compute each candidate's readiness in code.
 metadata:
   version: "1"
+code: script  # D41: counsel forms are filled and sent by the tested script
 tools: [forms.validate, artifacts.save]
 outputs:
   - kind: field-validation
