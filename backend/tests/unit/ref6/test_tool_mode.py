@@ -124,9 +124,10 @@ def test_claude_tool_definitions_come_from_the_catalog() -> None:
     defs = tool_definitions(["artifacts.save", "packets.request_send"])
     assert [d["name"] for d in defs] == ["artifacts__save", "packets__request_send", "finish_skill"]
     save = CATALOG["artifacts.save"]
-    assert (
-        defs[0]["input_schema"]["properties"] == save.input_model.model_json_schema()["properties"]
-    )
+    catalog = save.input_model.model_json_schema()["properties"]
+    sent = defs[0]["input_schema"]["properties"]
+    assert sent == {k: {f: v for f, v in p.items() if f != "default"} for k, p in catalog.items()}
+    assert defs[0]["input_schema"]["required"] == sorted(catalog)  # the model chooses every value
     assert defs[0]["strict"] is True
     assert defs[0]["description"] == save.description
     assert catalog_name(wire_name("packets.request_send")) == "packets.request_send"
