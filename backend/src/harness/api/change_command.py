@@ -105,7 +105,7 @@ class ChangeCommand:
 
     async def apply(self, user_id: UUID, thread_id: str, run_id: str) -> CommandReply:
         """Merge the change files once per collection version, run the tracker, say what it did."""
-        await self._own_run(user_id, thread_id, run_id)
+        await self.own_run(user_id, thread_id, run_id)
         files = ChangeFiles(self._changes)
         before = await self._versions.record(COLLECTION, files.members(self._working))
         files.merge(self._working)
@@ -125,7 +125,7 @@ class ChangeCommand:
         )
         return await self._summary(user_id, files.headlines(), await tracker.apply(delta))
 
-    async def _own_run(self, user_id: UUID, thread_id: str, run_id: str) -> None:
+    async def own_run(self, user_id: UUID, thread_id: str, run_id: str) -> None:
         """A run of its own, so the tracker can follow the thread; it holds no steps."""
         if await self._runs.get(user_id, run_id) is None:
             now = self._clock.now()

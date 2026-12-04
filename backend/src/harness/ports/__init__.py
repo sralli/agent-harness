@@ -27,6 +27,7 @@ from harness.ports.stores import (
     SubtaskStore,
     ToolCallLog,
 )
+from harness.ports.threads import ThreadStore, TurnStore
 
 __all__ = [
     "AgentRegistry",
@@ -49,7 +50,9 @@ __all__ = [
     "SourceStore",
     "StepStore",
     "SubtaskStore",
+    "ThreadStore",
     "ToolBackend",
     "ToolCallLog",
     "ToolPort",
+    "TurnStore",
 ]

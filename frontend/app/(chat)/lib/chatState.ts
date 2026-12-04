@@ -1,8 +1,8 @@
 import { parseCapabilities, parseReport, type Capabilities, type Report } from "../../../components/report/model";
 import { parseDocCard, upsertDoc, type DocCard } from "../../../components/documents/model";
 import { parseTable, type TableData } from "../../../components/cards/tables";
-import { emptyTracker, reduceTracker, type TrackerEvent, type TrackerState } from "../../../components/tracker/model";
-import { toInterrupt, type AgUiEvent, type ChatMessage, type Interrupt, type RunOutcome, type StepSummary } from "./contract";
+import { emptyTracker, fromHistory, reduceTracker, type RunHistoryView, type TrackerEvent, type TrackerState } from "../../../components/tracker/model";
+import { toInterrupt, type AgUiEvent, type ChatMessage, type Interrupt, type RawInterrupt, type RunOutcome, type StepSummary, type ThreadMessages } from "./contract";
 
 /** One run as the chat shows it: its own tracker state, fed by the run's live events. */
 export interface Turn {
@@ -152,3 +152,51 @@ export function exchanges(state: ChatState): Exchange[] {
 /** Both recheck buttons are off while a run streams or a question or approval is open, so `/recheck`
  * never runs as the answer to an old card. */
 export const recheckOff = (state: ChatState): boolean => state.running || state.pending !== null;
+
+// ---- A stored chat, shown again ----------------------------------------------------
+
+const STORED = new Set(["TEXT_MESSAGE_START", "TEXT_MESSAGE_CONTENT", "TEXT_MESSAGE_END", "CUSTOM", "RUN_ERROR"]);
+
+/** One stored item: an AG-UI event, or a typed answer the person sent to an open question. Anything else is skipped. */
+function storedItem(raw: unknown): AgUiEvent | { type: "USER_MESSAGE"; id: string; content: string } | null {
+  if (typeof raw !== "object" || raw === null) return null;
+  const o = raw as { type?: unknown; id?: unknown; content?: unknown };
+  if (o.type === "USER_MESSAGE") return typeof o.id === "string" && typeof o.content === "string" ? { type: "USER_MESSAGE", id: o.id, content: o.content } : null;
+  return typeof o.type === "string" && STORED.has(o.type) ? (raw as AgUiEvent) : null;
+}
+
+/**
+ * Rebuild the chat from what the server stored: each turn goes through the same reducer the live
+ * stream uses, so a reloaded or switched-to chat draws the same cards. `histories[i]` is the run's
+ * saved records (outputs, tool calls, steps) for the turn's own tracker; the open card, if any, is
+ * the last event, exactly as a live run ends when it pauses.
+ */
+export function replayThread(threadId: string, data: ThreadMessages, histories: (RunHistoryView | null)[]): ChatState {
+  let s: ChatState = { ...initialState, threadId };
+  data.turns.forEach((turn, i) => {
+    s = { ...s, messages: [...s.messages, { id: turn.user.id, role: "user", content: turn.user.text }] };
+    s = reduce(s, { type: "RUN_STARTED", threadId, runId: turn.run_id });
+    const history = histories[i];
+    if (history) s = withTracker(s, turn.run_id, fromHistory(history));
+    for (const raw of turn.events) {
+      const item = storedItem(raw);
+      if (item === null) continue;
+      s = item.type === "USER_MESSAGE" ? { ...s, messages: [...s.messages, { id: item.id, role: "user", content: item.content }] } : reduce(s, item);
+    }
+    s = reduce(s, { type: "RUN_FINISHED", threadId, runId: turn.run_id, outcome: { type: "success" } });
+  });
+  if (data.pending) s = reopenCard(s, threadId, data.pending);
+  return s;
+}
+
+function withTracker(state: ChatState, runId: string, tracker: TrackerState): ChatState {
+  return { ...state, turns: state.turns.map((t) => (t.runId === runId ? { ...t, tracker } : t)) };
+}
+
+/** The open question or approval, shown as RUN_FINISHED shows it, so the person answers it as usual. */
+function reopenCard(state: ChatState, threadId: string, card: RawInterrupt): ChatState {
+  const runId = typeof card.metadata?.run_id === "string" ? card.metadata.run_id : state.runId;
+  if (runId === null) return state;
+  const started = reduceWith(state, { type: "RUN_STARTED", threadId, runId }, false); // the run's turn exists already
+  return reduce(started, { type: "RUN_FINISHED", threadId, runId, outcome: { type: "interrupt", interrupts: [card] } });
+}

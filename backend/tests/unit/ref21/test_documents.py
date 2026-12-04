@@ -118,7 +118,7 @@ async def test_the_memo_has_a_section_per_invention_and_no_legal_view() -> None:
     saved = await saved_text(chat)
     for pub in set(re.findall(r"SYN-[A-Z]{2}-\d{7}", memo)):
         assert pub in saved
-    assert "Your selection: none saved yet." in memo
+    assert "None saved yet." in memo
 
 
 @pytest.mark.asyncio
@@ -130,7 +130,8 @@ async def test_the_packet_lists_every_field_with_its_status_and_the_open_questio
         "invention-review-memo", "counsel-packet-INV-1", "counsel-packet-INV-4",
     }  # fmt: skip
     memo = text_of(docs["invention-review-memo"][-1])
-    assert "Your selection: INV-1, INV-4." in memo
+    assert "Your selection:" not in memo  # the heading says it; the list follows
+    assert "- [Counsel packet INV-1]" in memo and "- [Counsel packet INV-4]" in memo
     packet = text_of(docs["counsel-packet-INV-4"][-1])
     assert "not filing approval" in packet
     assert re.search(r"\| Technical explanation \| Missing: .* \| Missing \|", packet)

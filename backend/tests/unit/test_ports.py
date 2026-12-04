@@ -6,7 +6,7 @@ from typing import Any
 import pytest
 
 from harness import ports
-from harness.adapters import memory, postgres
+from harness.adapters import memory, memory_threads, postgres, postgres_threads
 from harness.adapters.fake_model import FakeModel
 from harness.adapters.recording_model import RecordingModel
 from harness.adapters.skills_dir import FilesystemSkills
@@ -41,6 +41,10 @@ PAIRS: list[tuple[type[Any], type[Any]]] = [  # Any: classes are compared by nam
     (ports.EvidenceStore, postgres.PgEvidenceStore),
     (ports.SourceStore, memory.MemoryEvidenceStore),
     (ports.SourceStore, postgres.PgEvidenceStore),
+    (ports.ThreadStore, memory_threads.MemoryThreads),
+    (ports.ThreadStore, postgres_threads.PgThreads),
+    (ports.TurnStore, memory_threads.MemoryTurns),
+    (ports.TurnStore, postgres_threads.PgTurns),
     (ports.EventSink, memory.MemoryEventSink),
     (ports.DeliveryPort, memory.MemoryDelivery),
     (ports.AgentRegistry, memory.MemoryAgents),

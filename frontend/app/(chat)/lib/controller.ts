@@ -1,20 +1,9 @@
 import { AgUiClient } from "./client";
-import { initialState, reduceWith, withSteps, type ChatState } from "./chatState";
-import type { AgUiEvent, ApprovalInterrupt, QuestionInterrupt, ResumePayload } from "./contract";
+import { initialState, reduceWith, replayThread, type ChatState } from "./chatState";
+import type { AgUiEvent, ApprovalInterrupt, QuestionInterrupt, ResumePayload, ThreadStatus } from "./contract";
 import { answerPayload, approvePayload, editPayload, rejectPayload } from "./resume";
 
 const HISTORY_TURNS = 6; // earlier messages sent with each new one
-
-export interface SavedSession {
-  threadId: string;
-  runId: string;
-  pending: boolean; // a card was open, so a reload must reconnect to show it again
-}
-
-export interface SessionStore {
-  load(): SavedSession | null;
-  save(v: SavedSession): void;
-}
 
 export type FrameScheduler = (run: () => void) => void;
 
@@ -25,7 +14,6 @@ export class ChatController {
   private readonly observers = new Set<(e: AgUiEvent) => void>();
 
   private readonly client: AgUiClient;
-  private readonly store: SessionStore;
   private readonly newId: () => string;
   private readonly frame: FrameScheduler;
   private scheduled = false;
@@ -37,9 +25,8 @@ export class ChatController {
   stopWaitMs = 5000;
 
   /** `frame` runs a callback once per animation frame in the browser; the default runs it at once, which tests rely on. */
-  constructor(client: AgUiClient, store: SessionStore, newId: () => string, frame: FrameScheduler = (run) => run()) {
+  constructor(client: AgUiClient, newId: () => string, frame: FrameScheduler = (run) => run()) {
     this.client = client;
-    this.store = store;
     this.newId = newId;
     this.frame = frame;
   }
@@ -63,10 +50,6 @@ export class ChatController {
     this.state = reduceWith(this.state, event, startsTurn);
     if (event.type === "RUN_STARTED") this.startedRun = event.runId;
     if (event.type === "RUN_FINISHED" || event.type === "RUN_ERROR") this.terminal = true;
-    if (event.type === "RUN_STARTED" || event.type === "RUN_FINISHED") {
-      const { threadId, runId, pending } = this.state;
-      if (threadId !== null && runId !== null) this.store.save({ threadId, runId, pending: pending !== null });
-    }
     this.notify();
     this.observers.forEach((o) => o(event));
   }
@@ -154,24 +137,16 @@ export class ChatController {
     return this.resume(editPayload(a, recipient, args));
   }
 
-  /** After a reload: load saved steps first, then reconnect the stream (architecture section 10). */
-  async restore(): Promise<void> {
-    let saved: SavedSession | null;
-    try {
-      saved = this.store.load();
-    } catch (err) {
-      this.apply({ type: "RUN_ERROR", message: err instanceof Error ? err.message : "Saved session is unreadable." });
-      return;
-    }
-    if (saved === null) return;
-    this.state = { ...this.state, threadId: saved.threadId, runId: saved.runId };
-    try {
-      const { steps } = await this.client.history(saved.runId);
-      this.state = withSteps(this.state, steps);
-      this.notify();
-    } catch (err) {
-      this.apply({ type: "RUN_ERROR", message: err instanceof Error ? err.message : "History unavailable" });
-    }
-    if (saved.pending) await this.consume(() => this.client.reconnect(saved.threadId, saved.runId));
+  /**
+   * Show a chat from the server: every stored turn with its cards and documents, and the open
+   * question or approval if one is waiting (it can be answered as if the page had never closed).
+   * A 404 (another person's chat, or one that is gone) is thrown for the page to say so.
+   */
+  async open(threadId: string): Promise<ThreadStatus> {
+    const data = await this.client.threadMessages(threadId);
+    const histories = await Promise.all(data.turns.map((t) => this.client.history(t.run_id).then((h) => h, () => null)));
+    this.state = replayThread(threadId, data, histories);
+    this.notify();
+    return data.thread.status;
   }
 }

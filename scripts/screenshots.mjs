@@ -28,7 +28,7 @@ try {
   await page.getByLabel("Password").fill("correct-horse-battery");
   await shot("01-login");
   await page.getByRole("button", { name: "Sign in" }).click();
-  await page.waitForURL("**/chat");
+  await page.waitForURL(/\/chat\/[^/]+$/); // a new chat: the address names it
 
   const welcome = page.getByRole("region", { name: "What I can do" }); // the empty chat shows what the agents can do
   await welcome.waitFor({ timeout: 30000 });
@@ -98,6 +98,23 @@ try {
   await page.waitForTimeout(600);
   await shot("16-patent-memo");
   await memoView.getByRole("button", { name: "Close" }).click();
+  // The chat list: two more chats while this one waits for the selection, then back to it.
+  const newChat = page.getByRole("button", { name: "New chat", exact: true });
+  for (const text of ["What can you help me with?", "Is this tool free to use?"]) {
+    await newChat.click();
+    await page.getByRole("heading", { name: "What should we look into?" }).waitFor({ timeout: 30000 }); // an empty chat is the welcome state
+    await send(text);
+    await page.getByRole("region", { name: "What I can do" }).waitFor({ timeout: 60000 });
+    await settled();
+  }
+  await page.getByRole("navigation", { name: "Your chats" }).getByRole("link").last().click(); // the oldest chat: the one that is waiting
+  await card.waitFor({ timeout: 60000 }); // the open question came back with it, still answerable
+  await settled();
+  await page.waitForTimeout(800);
+  await center(card);
+  await page.mouse.move(700, 450); // off the list: no hover menu over the time
+  await shot("17-sidebar-chats");
+
   const selects = card.locator("select");
   await selects.nth(0).selectOption("INV-1");
   await selects.nth(1).selectOption("INV-4");
@@ -150,6 +167,10 @@ try {
   await shot("08-artifact-viewer");
   await viewer.getByRole("button", { name: "Close" }).click();
 
+  // A reload is the same chat, whole: the address names it.
+  await page.reload({ waitUntil: "networkidle" }); // the address is the chat: a reload shows it whole again
+  await page.getByRole("region", { name: "Recheck result" }).waitFor({ timeout: 60000 });
+
   await page.setViewportSize({ width: 950, height: 900 }); // a narrow pane: composer pinned, details folded away
   await page.waitForTimeout(500);
   const recs = page.getByRole("table", { name: "Recommendations" });
@@ -172,6 +193,12 @@ try {
   await narrow.getByRole("button", { name: /Veltrix Sensing page/ }).first().hover();
   await page.waitForTimeout(400);
   await shot("14-narrow-report-tooltip");
+
+  await page.mouse.move(0, 0);
+  await page.getByRole("button", { name: "Open chats" }).click(); // narrow: the list slides over the chat
+  await page.getByRole("dialog", { name: "Chats" }).waitFor();
+  await page.waitForTimeout(500);
+  await shot("18-narrow-sidebar");
 } catch (e) {
   await shot("error").catch(() => {});
   console.error(String(e));

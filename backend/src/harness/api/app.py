@@ -25,10 +25,12 @@ from fastapi import FastAPI
 from harness.adapters.auth.ownership import PgThreadOwners
 from harness.adapters.auth.users import UserSessions
 from harness.adapters.postgres import Database
+from harness.adapters.postgres_threads import PgThreads, PgTurns
 from harness.api.agui import AguiService, build_router
 from harness.api.agui.run_stopper import RunStopper
 from harness.api.auth_routes import Auth
 from harness.api.settings import Settings
+from harness.api.threads import ThreadList, ThreadMessagesReader, TurnLog, build_threads_router
 from harness.api.wiring import ChatStack, build_chat
 
 
@@ -49,7 +51,10 @@ def create_app(
         await stack.close()
         await sessions.dispose()
 
-    owners = PgThreadOwners(Database(settings.database_url))
+    db = Database(settings.database_url)
+    owners = PgThreadOwners(db)
+    threads, turns = PgThreads(db), PgTurns(db)
+    thread_list = ThreadList(threads, stack.runs, stack.steps, stack.graph, stack.ids, stack.clock)
     auth = Auth(sessions, owners, settings.jwt_secret.get_secret_value())
     app = FastAPI(lifespan=lifespan)
     app.include_router(auth.router())
@@ -63,6 +68,7 @@ def create_app(
                 stack.ids,
                 stack.artifacts,
                 stopper=RunStopper(stack.runs, stack.steps, stack.clock),
+                log=TurnLog(threads, turns, stack.clock),
             ),
             stack.steps,
             stack.runs,
@@ -71,6 +77,13 @@ def create_app(
             auth.current_user_id,
             stack.model_mode,
             stack.capabilities,
+        )
+    )
+    app.include_router(
+        build_threads_router(
+            thread_list,
+            ThreadMessagesReader(thread_list, turns, stack.runs, stack.graph),
+            auth.current_user_id,
         )
     )
     return app

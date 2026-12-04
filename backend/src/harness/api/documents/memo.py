@@ -252,8 +252,7 @@ class MemoBuilder:
         out = ["## Your selection", ""]
         chosen = self._records.get("selection", Selection)
         if chosen is None or not chosen.candidates:
-            return [*out, "Your selection: none saved yet.", ""]
-        out += [f"Your selection: {', '.join(chosen.candidates)}.", ""]
+            return [*out, "None saved yet.", ""]
         for name in chosen.candidates:
             link = self._packets.get(name)
             if link is None:

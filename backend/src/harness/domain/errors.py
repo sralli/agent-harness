@@ -33,6 +33,10 @@ class NotFound(HarnessError):
     """A record does not exist for this user."""
 
 
+class BadChatName(HarnessError):
+    """A chat was renamed to an empty or too long name."""
+
+
 class StaleInput(HarnessError):
     """An input version changed since the step started."""
 

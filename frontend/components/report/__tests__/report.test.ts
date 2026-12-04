@@ -134,7 +134,7 @@ test("the empty chat welcome is fetched from /agents and parsed", async () => {
 test("clicking a follow-up or an example chip sends its prompt as the next message", async () => {
   const { bodies, fetch } = stub(["done", "done"]);
   let n = 0;
-  const controller = new ChatController(new AgUiClient("http://api.test", fetch, () => "tok"), { load: () => null, save: () => undefined }, () => `id${++n}`);
+  const controller = new ChatController(new AgUiClient("http://api.test", fetch, () => "tok"), () => `id${++n}`);
   await controller.send(promptOf(REPORT.follow_ups[0]));
   await controller.send(promptOf(CAPS.agents[0].examples[0]));
   assert.deepEqual(bodies.map((b) => b.messages.at(-1)?.content), ["Research which price is current", "Research occupancy sensing"]);
