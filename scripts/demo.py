@@ -299,6 +299,7 @@ class Process:
             phase_skills=PHASE_SKILLS,
             mode=w.mode,
             tools=door,
+            model_calls=w.model_calls,
         )
         self.loop = ParentLoop(
             deps,

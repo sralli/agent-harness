@@ -57,6 +57,10 @@ class MissingApiKey(HarnessError):
     """A required API key (for example ANTHROPIC_API_KEY) is not set in the environment."""
 
 
+class EmptyModelReply(HarnessError):
+    """The model was asked for text (a summary) and gave none."""
+
+
 class UnsafeRecording(HarnessError):
     """A model recording looked like it held a secret, so it was not written."""
 

@@ -7,18 +7,29 @@ import os
 from collections.abc import Callable, Mapping
 from typing import Any, Protocol, cast
 
+from langchain_core.messages import BaseMessage, HumanMessage
 from pydantic import BaseModel
 
+from harness.adapters.models.claude_request import (
+    content,
+    decision_messages,
+    reply_text,
+    sorted_tools,
+    summary_request,
+    text_block,
+    tool_messages,
+)
 from harness.adapters.models.claude_tools import decision_from_reply, tool_definitions
 from harness.domain.context import StepContext
-from harness.domain.errors import MissingApiKey
+from harness.domain.decisions import SummarizeOut
+from harness.domain.errors import EmptyModelReply, MissingApiKey
 from harness.domain.results import ModelInputs
 from harness.domain.types import Purpose
 
 SONNET = "claude-sonnet-5-5"
 HAIKU = "claude-haiku-5-5"
 _CHEAP = frozenset({Purpose.ROUTE, Purpose.VERIFY_RESULTS})
-_Messages = list[tuple[str, str]]
+_Messages = list[BaseMessage]
 _REMINDER = (
     "Reminder: you must call exactly one tool in this reply (a catalog tool or finish_skill). "
     "Do not answer in plain text."
@@ -94,16 +105,17 @@ class ClaudeModel:
     async def decide[T: BaseModel](
         self, purpose: Purpose, inputs: ModelInputs, schema: type[T], ctx: StepContext
     ) -> T:
-        facts = json.dumps(inputs.facts, sort_keys=True, default=str)
         if purpose is Purpose.TOOL_CALL:
             return await self._tool_turn(inputs, schema)
-        messages: _Messages = [
-            ("system", inputs.instructions or f"Decide for purpose {purpose.value}."),
-            ("human", facts),
-        ]
+        if purpose is Purpose.SUMMARIZE and "summarize" in inputs.facts:
+            return await self._fold_summary(inputs, schema)
+        facts = json.dumps(inputs.facts, sort_keys=True, default=str)
+        messages = decision_messages(
+            inputs.instructions or f"Decide for purpose {purpose.value}.", facts
+        )
         if self._advisor_model is not None:
             advice = await self._factory(self._advisor_model).ainvoke(messages)
-            messages.append(("human", f"Advisor note: {advice.content}"))
+            messages.append(HumanMessage(f"Advisor note: {advice.content}"))
         client = self._factory(self.model_for(purpose)).with_structured_output(
             schema, method="json_schema"
         )
@@ -112,19 +124,30 @@ class ClaudeModel:
             return schema.model_validate(result.model_dump())
         return schema.model_validate(result)  # a dict from the client; validation rejects the rest
 
-    async def _tool_turn[T: BaseModel](self, inputs: ModelInputs, schema: type[T]) -> T:
-        """Tool mode: Claude tool use over the step's catalog tools plus `finish_skill`."""
-        facts = {k: v for k, v in inputs.facts.items() if k != "tools"}
-        messages: _Messages = [
-            ("system", f"{inputs.instructions}\n\n{_ONE_TOOL}"),
-            ("human", json.dumps(facts, sort_keys=True, default=str)),
-        ]
-        defs = tool_definitions(inputs.facts.get("tools", []))
+    def _tooled(self, inputs: ModelInputs) -> _Tooled:
+        """The client for a tool turn and for the summary that forks from it: same model, same
+        tool definitions in the same order, same tool choice, so both share one cached prefix."""
+        defs = sorted_tools(tool_definitions(inputs.facts.get("tools", [])))
         client = cast(ToolChatClient, self._factory(SONNET))
         # Sonnet 5.5 refuses forced tool_choice (any/tool): auto choice, strict tools, one at a time
-        tooled = client.bind_tools(defs, tool_choice={"type": "auto"}, parallel_tool_calls=False)
+        return client.bind_tools(defs, tool_choice={"type": "auto"}, parallel_tool_calls=False)
+
+    async def _tool_turn[T: BaseModel](self, inputs: ModelInputs, schema: type[T]) -> T:
+        """Tool mode: Claude tool use over the step's catalog tools plus `finish_skill`."""
+        tooled = self._tooled(inputs)
+        messages = tool_messages(inputs, _ONE_TOOL)
         reply = await tooled.ainvoke(messages)
         if not reply.tool_calls:  # one retry with a reminder; a second miss fails the step
-            reply = await tooled.ainvoke([*messages, ("system", _REMINDER)])
+            reply = await tooled.ainvoke(
+                [*messages, HumanMessage(content([text_block(_REMINDER)]))]
+            )
         text = reply.content if isinstance(reply.content, str) else ""
         return schema.model_validate(decision_from_reply(list(reply.tool_calls), text))
+
+    async def _fold_summary[T: BaseModel](self, inputs: ModelInputs, schema: type[T]) -> T:
+        """The summary over the budget: the tool turn request plus one ask, served by its cache."""
+        reply = await self._tooled(inputs).ainvoke(summary_request(inputs, _ONE_TOOL))
+        text = reply_text(reply.content).strip()
+        if not text:
+            raise EmptyModelReply("the model answered the summary request without text")
+        return schema.model_validate(SummarizeOut(text=text).model_dump())

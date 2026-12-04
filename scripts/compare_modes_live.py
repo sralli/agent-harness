@@ -47,9 +47,15 @@ class UsageCounter(BaseCallbackHandler):
 
     def __init__(self) -> None:
         super().__init__()
-        self.input_tokens = 0
+        self.input_tokens = 0  # uncached input: what the API bills at the full rate
+        self.cache_read_tokens = 0
+        self.cache_write_tokens = 0
         self.output_tokens = 0
         self.api_calls = 0
+
+    @property
+    def total_input_tokens(self) -> int:
+        return self.input_tokens + self.cache_read_tokens + self.cache_write_tokens
 
     def on_llm_end(self, response: Any, **_: Any) -> None:  # Any: LangChain LLMResult
         for batch in response.generations:
@@ -58,7 +64,16 @@ class UsageCounter(BaseCallbackHandler):
                 usage = (
                     getattr(getattr(gen, "message", None), "usage_metadata", None) or {}
                 )
-                self.input_tokens += int(usage.get("input_tokens", 0))
+                # LangChain reports input_tokens with the cached parts added in; take them back out
+                detail = usage.get("input_token_details") or {}
+                read = int(detail.get("cache_read", 0))
+                write = int(detail.get("cache_creation", 0)) + sum(
+                    int(detail.get(k, 0))
+                    for k in ("ephemeral_5m_input_tokens", "ephemeral_1h_input_tokens")
+                )
+                self.cache_read_tokens += read
+                self.cache_write_tokens += write
+                self.input_tokens += int(usage.get("input_tokens", 0)) - read - write
                 self.output_tokens += int(usage.get("output_tokens", 0))
 
 
@@ -148,7 +163,10 @@ def report(code: LiveRun, tools: LiveRun) -> str:
         row("wall-clock seconds", lambda r: f"{r.seconds:.1f}"),
         row("model decisions (harness calls)", lambda r: sum(r.decisions.values())),
         row("API calls (as reported by the client)", lambda r: r.usage.api_calls),
-        row("input tokens", lambda r: r.usage.input_tokens),
+        row("input tokens (uncached)", lambda r: r.usage.input_tokens),
+        row("cache read tokens", lambda r: r.usage.cache_read_tokens),
+        row("cache write tokens", lambda r: r.usage.cache_write_tokens),
+        row("input tokens (all, cached or not)", lambda r: r.usage.total_input_tokens),
         row("output tokens", lambda r: r.usage.output_tokens),
         row("research status", lambda r: status(r, "research")),
         row("patent status", lambda r: status(r, "patent")),
