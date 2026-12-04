@@ -1,0 +1,9 @@
+{
+  "call_key": "572a4bc96930bb1cd7f2cd6881be426497fe91b70c6b3d63967715dcfe458776",
+  "inputs_hash": "5c20dcdd9e232d1388b717db7f257a069abb6914b2ebde8be2dbdc50c5732848",
+  "output": {
+    "agent": "clarify",
+    "reason": "Could you tell me what you need help with, such as finding a patent-worthy invention or researching existing solutions and customer gaps?"
+  },
+  "purpose": "route"
+}

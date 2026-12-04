@@ -1,0 +1,9 @@
+{
+  "call_key": "39436e8403b0a673992f76286b269ec8620ff83a6992dfaeb0f9b0abaaed16ee",
+  "inputs_hash": "5839cbf9cf6f38faba74d9e9cb2444ff732838592f168f8ee26f897cb2dc995d",
+  "output": {
+    "agent": "clarify",
+    "reason": "Which agent do you need: patent (finding inventions and preparing disclosures) or research (competitors and customer gaps), and what is the project about?"
+  },
+  "purpose": "route"
+}

@@ -1,0 +1,9 @@
+{
+  "call_key": "f78c6b905b1da7e056325eeaa580b09644b06ba24742a1b2bee84f6891983130",
+  "inputs_hash": "66f768731401df1d5d00d992781f1d77536b845bbb3d1d80195cad599763655a",
+  "output": {
+    "agent": "clarify",
+    "reason": "Neither the patent nor the research agent handles weather; could you ask a weather service or tell me what research or patent question you have?"
+  },
+  "purpose": "route"
+}

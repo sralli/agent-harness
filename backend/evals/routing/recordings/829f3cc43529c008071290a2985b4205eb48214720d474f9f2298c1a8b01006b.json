@@ -1,0 +1,9 @@
+{
+  "call_key": "829f3cc43529c008071290a2985b4205eb48214720d474f9f2298c1a8b01006b",
+  "inputs_hash": "4602ff074f54a2f3307608fa86e7a99e6c7ae50dcde3b1129ed50896492d37cd",
+  "output": {
+    "agent": "research",
+    "reason": "The message asks to compare existing solutions and list customer gaps, which matches the research agent's purpose of explaining who already solves a problem and what customers say is missing."
+  },
+  "purpose": "route"
+}

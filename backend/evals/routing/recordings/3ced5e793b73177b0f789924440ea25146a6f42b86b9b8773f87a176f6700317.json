@@ -1,0 +1,9 @@
+{
+  "call_key": "3ced5e793b73177b0f789924440ea25146a6f42b86b9b8773f87a176f6700317",
+  "inputs_hash": "ba7c66e99d52f371904f11ba9964bdc86ec55552c79b0a6d390092587414462b",
+  "output": {
+    "agent": "patent",
+    "reason": "The user wants a disclosure document prepared for an invention, which matches the patent agent's purpose."
+  },
+  "purpose": "route"
+}

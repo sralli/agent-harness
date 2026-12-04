@@ -1,0 +1,9 @@
+{
+  "call_key": "9baec5aa8a1dabcc1507284be65f67580ffa17dae61710969d2584d71e8453fe",
+  "inputs_hash": "525a9e7088305b4b43e932610e47b44b68bb8b1afa91c5b115c09ba3257b4f3c",
+  "output": {
+    "agent": "patent",
+    "reason": "Drafting a counsel packet for a selected invention matches the patent agent's role of preparing disclosure documents."
+  },
+  "purpose": "route"
+}

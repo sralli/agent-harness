@@ -1,0 +1,9 @@
+{
+  "call_key": "39ea52fe3417c6af21345da50de4bb65cb2979459f5f063060e325e23bfc265d",
+  "inputs_hash": "13f85c4d3aaefcf2b7eb816fdbd7a633e2f9f9574c55c8d34b8e357eb50fa1cb",
+  "output": {
+    "agent": "research",
+    "reason": "The user asks about competitors in warehouse robotics and unmet customer needs, which matches the research agent's purpose of explaining who solves a problem and what customers say is missing."
+  },
+  "purpose": "route"
+}

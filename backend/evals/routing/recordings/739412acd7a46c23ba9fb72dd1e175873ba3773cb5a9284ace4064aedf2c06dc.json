@@ -1,0 +1,9 @@
+{
+  "call_key": "739412acd7a46c23ba9fb72dd1e175873ba3773cb5a9284ace4064aedf2c06dc",
+  "inputs_hash": "356ea503912f69b1cf5dac8e611eded1eeb0d5aaac92084544155c4af37aaa5b",
+  "output": {
+    "agent": "clarify",
+    "reason": "Which agent or task do you mean by 'the thing from before'? Could you restate the request, such as finding inventions to review or researching competitors and customer gaps?"
+  },
+  "purpose": "route"
+}

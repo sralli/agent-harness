@@ -1,0 +1,9 @@
+{
+  "call_key": "a3fc79bb0a1f240c9602df2c623c33126a81455c1ea782826f00a0af7c3cf89d",
+  "inputs_hash": "acbaa5183b262f994fb58bd89c2f9a523ca552178b229767c0a62afab7a8ef71",
+  "output": {
+    "agent": "research",
+    "reason": "The user asks which vendors already solve invoice matching and what gaps customers see, which matches the research agent's purpose of identifying existing solutions and customer-reported gaps."
+  },
+  "purpose": "route"
+}
