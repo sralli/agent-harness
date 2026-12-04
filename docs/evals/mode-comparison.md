@@ -29,26 +29,26 @@ comparison (tokens, quality) needs `ANTHROPIC_API_KEY` and is not part of this r
 
 | story part | code | tools |
 | --- | --- | --- |
-| 1 agents | 0.76 | 0.47 |
-| 2 selection, approval, send | 0.47 | 0.11 |
-| 3 change, restart, recheck | 0.31 | 0.13 |
+| 1 agents | 0.83 | 0.43 |
+| 2 selection, approval, send | 0.49 | 0.11 |
+| 3 change, restart, recheck | 0.29 | 0.13 |
 
 | loop phase (step records) | code | tools |
 | --- | --- | --- |
-| patent/compare | 0.067 | 0.036 |
-| patent/handoff | 0.000 | 0.000 |
-| patent/intake | 0.119 | 0.039 |
-| patent/packet | 0.048 | 0.003 |
-| patent/prepare | 0.165 | 0.036 |
-| patent/prior_art | 0.054 | 0.018 |
-| patent/recommend | 0.059 | 0.040 |
-| patent/select | 0.038 | 0.001 |
-| research/check | 0.054 | 0.046 |
-| research/discover | 0.100 | 0.032 |
-| research/publish | 0.049 | 0.005 |
-| research/scope | 0.050 | 0.007 |
-| research/synthesize | 0.149 | 0.217 |
-| research/voice | 0.048 | 0.008 |
+| patent/compare | 0.070 | 0.039 |
+| patent/handoff | 0.150 | 0.011 |
+| patent/intake | 0.127 | 0.035 |
+| patent/packet | 0.043 | 0.004 |
+| patent/prepare | 0.150 | 0.035 |
+| patent/prior_art | 0.053 | 0.015 |
+| patent/recommend | 0.061 | 0.043 |
+| patent/select | 0.040 | 0.001 |
+| research/check | 0.065 | 0.041 |
+| research/discover | 0.092 | 0.031 |
+| research/publish | 0.055 | 0.004 |
+| research/scope | 0.047 | 0.006 |
+| research/synthesize | 0.145 | 0.206 |
+| research/voice | 0.055 | 0.009 |
 
 ## Tool calls per step
 
@@ -146,7 +146,7 @@ comparison (tokens, quality) needs `ANTHROPIC_API_KEY` and is not part of this r
 | deliveries (packets sent) | 1 | 1 |
 | old packet re-send | blocked | blocked |
 | approvals cancelled by the change | 1 | 1 |
-| steps blocked on a changed contributor | 12 | 12 |
+| steps blocked on a changed contributor | 9 | 9 |
 | stale artifact kinds | counsel_packet, feature-matrix, form, recommendations | counsel_packet, feature-matrix, form, recommendations |
 | artifacts left untouched | 1 | 1 |
 | approvals approved | 1 | 1 |
