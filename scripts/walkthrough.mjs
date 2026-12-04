@@ -9,6 +9,8 @@ const { chromium } = require("playwright");
 const [phase, out, state] = process.argv.slice(2);
 const base = process.env.WEB_URL ?? "http://127.0.0.1:3000";
 const headed = process.env.WALKTHROUGH_HEADED === "1";
+// live Claude writes and checks each step's code, so a run takes minutes, not seconds
+const slow = process.env.WALKTHROUGH_MODEL === "live" ? 10 : 1;
 const size = { width: 1280, height: 800 };
 const browser = await chromium.launch({
   headless: !headed,
@@ -58,11 +60,11 @@ async function beforeRestart() {
   await caption("1. A research question. The harness routes it and says which agent took it and why.");
   await send("Research who already solves room occupancy sensing and what customers say is missing.");
   const table = page.getByRole("table", { name: "Competitors" });
-  await table.waitFor({ timeout: 90000 });
+  await table.waitFor({ timeout: 90000 * slow });
   const report = page.getByRole("region", { name: "Run report" }).first();
-  await report.waitFor({ timeout: 60000 });
-  await page.getByRole("list", { name: "Follow-ups" }).waitFor({ timeout: 30000 });
-  await page.waitForFunction(() => document.querySelectorAll(".word-in").length === 0, null, { timeout: 30000 });
+  await report.waitFor({ timeout: 60000 * slow });
+  await page.getByRole("list", { name: "Follow-ups" }).waitFor({ timeout: 30000 * slow });
+  await page.waitForFunction(() => document.querySelectorAll(".word-in").length === 0, null, { timeout: 30000 * slow });
   await caption("The answer streams in with numbered sources. The trace above it opens into the steps: real tool calls, counted per step; the failed page fetch stays visible.");
   await page.getByRole("region", { name: "Run trace" }).first().getByRole("button").click();
   await center(page.getByLabel("Steps"));
@@ -75,7 +77,7 @@ async function beforeRestart() {
   await caption("2. The Patent agent reviews the four inventions and reads the Research outputs by id and version.");
   await send("Review our patent disclosures: which inventions deserve counsel review?");
   const card = page.getByRole("form", { name: "Question" });
-  await card.waitFor({ timeout: 120000 });
+  await card.waitFor({ timeout: 120000 * slow });
   await page.getByRole("tab", { name: "Plan" }).click();
   await center(page.getByRole("table", { name: "Recommendations" }).last());
   await caption("One next action per candidate, the closest prior art, and what would change each recommendation.");
@@ -93,17 +95,17 @@ async function beforeRestart() {
     await page.waitForTimeout(1500);
   }
   const approval = page.getByLabel("Approval required");
-  await approval.waitFor({ timeout: 120000 });
+  await approval.waitFor({ timeout: 120000 * slow });
   await center(approval);
   await caption("Forms are filled from source facts. Sending needs its own approval of this exact packet version.");
   await page.getByRole("button", { name: "Approve" }).click();
-  await page.getByText("Nothing more is waiting for approval").waitFor({ timeout: 60000 });
+  await page.getByText("Nothing more is waiting for approval").waitFor({ timeout: 60000 * slow });
   await caption("Approved: the mock counsel service receives packet v1 once.");
 
   await caption("3. Facts change: closer prior art for INV-1 and an outside contributor to its key mechanism.");
   await send("apply the change files");
   const change = page.getByRole("region", { name: "Change" });
-  await change.waitFor({ timeout: 60000 });
+  await change.waitFor({ timeout: 60000 * slow });
   await center(change);
   await caption("Affected work is marked stale and blocked for counsel; unrelated research and INV-4 are kept.");
   await caption("Next the API process is stopped and started again on the same database.");
@@ -116,12 +118,12 @@ async function afterRestart() {
   await pause(1500);
   await caption("4. The API was restarted. The blocked steps and the recheck button come back from the database.");
   const button = page.getByRole("button", { name: "Recheck affected work" }).first();
-  await button.waitFor({ timeout: 60000 });
+  await button.waitFor({ timeout: 60000 * slow });
   await center(button);
   await caption("A person starts the recheck; the agents do not start it on their own.");
   await button.click();
   const result = page.getByRole("region", { name: "Recheck result" });
-  await result.waitFor({ timeout: 120000 });
+  await result.waitFor({ timeout: 120000 * slow });
   await page.getByRole("textbox", { name: "Message" }).waitFor({ state: "visible" });
   await center(result);
   await caption("Only INV-1's work reran. Its advice moved to more evidence first, so no send was requested.");
