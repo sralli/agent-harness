@@ -13,6 +13,7 @@ class PatentsSearchResult(TypedDict):
 class PatentsFetchResult(TypedDict):
     id: str
     text: str
+    source_url: str | object
 
 
 class PatentsFamilyResult(TypedDict):

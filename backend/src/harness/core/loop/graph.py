@@ -19,21 +19,12 @@ from harness.core.loop.state import LoopResult, LoopState, LoopUpdate, Outcome, 
 from harness.core.loop.turns import TurnRunner
 from harness.core.router import Clarify, Router
 from harness.domain.context import StepContext
-from harness.domain.records import RunRecord
-from harness.domain.types import EventKind, RunStatus
+from harness.domain.records import RunRecord, StepRecord
+from harness.domain.types import EventKind, RunStatus, StepStatus
 from harness.ports import AgentRegistry, Clock, RunStore
 
 ROUTER = "router"
 _RECURSION = 1000  # the real bound is MAX_MODEL_TURNS plus retries, not LangGraph's default
-
-
-def _ask(state: LoopState) -> LoopUpdate:
-    """Pause on the pending question; resume with the answer. Does no other work, so it is safe
-    to re-run from the top when LangGraph resumes."""
-    pending = state.get("pending")
-    assert pending is not None
-    answer = interrupt(pending)
-    return {"answers": [*state.get("answers", []), str(answer)], "pending": None}
 
 
 def _approval_of(value: dict[str, Any]) -> PendingApproval | None:  # Any: pending question JSON
@@ -57,7 +48,7 @@ class ParentLoop:
         self._deps = deps
         root: StateGraph[LoopState, None, LoopState, LoopState] = StateGraph(LoopState)
         root.add_node(ROUTER, self._route)
-        root.add_node("clarify", _ask)
+        root.add_node("clarify", self._clarify)
         root.add_edge(START, ROUTER)
         for name in agents.names():
             root.add_node(f"agent_{name}", self._agent_graph(agents, name))
@@ -108,6 +99,37 @@ class ParentLoop:
             {"agent": outcome.agent, "reason": outcome.reason},
         )
         return {"agent": outcome.agent, "pending": None}
+
+    async def _clarify(self, state: LoopState) -> LoopUpdate:
+        """Pause on the router's question; resume with the answer. A WAITING step stands for the
+        question until it is answered, so the chat can show it again after a restart. LangGraph
+        re-runs this node from the top on resume, so writing the step is done only once."""
+        pending = state.get("pending")
+        assert pending is not None
+        user = UUID(state["user_id"])
+        answers = state.get("answers", [])
+        step_id = f"{state['run_id']}-route{len(answers)}-ask"
+        if not await self._deps.steps.history(user, step_id):
+            await self._deps.steps.append(
+                StepRecord(
+                    step_id=step_id, run_id=state["run_id"], thread_id=state["thread_id"],
+                    user_id=user, agent=ROUTER, phase="route", status=StepStatus.WAITING,
+                    blocker=str(pending["question"]), next_action="ask_user",
+                    started_at=self._clock.now(), mode=self._deps.mode,
+                )
+            )  # fmt: skip
+        answer = interrupt(pending)
+        last = (await self._deps.steps.history(user, step_id))[-1]
+        if last.status is StepStatus.WAITING:
+            await self._deps.steps.append(
+                last.model_copy(
+                    update={
+                        "status": StepStatus.DONE, "blocker": None, "next_action": "decide",
+                        "finished_at": self._clock.now(), "seq": None,
+                    }
+                )
+            )  # fmt: skip
+        return {"answers": [*answers, str(answer)], "pending": None}
 
     @staticmethod
     def _after_route(state: LoopState) -> str:

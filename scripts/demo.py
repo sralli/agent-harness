@@ -73,7 +73,6 @@ from harness.core.gateway import (
     with_artifact_events,
 )
 from harness.core.loop import (
-    PHASE_SKILLS,
     LoopDeps,
     LoopResult,
     ModuleGates,
@@ -271,6 +270,7 @@ class Process:
         self.approvals = ApprovalService(w.approvals, w.clock, w.ids)
         self.sender = SendOnce(w.approvals, w.artifacts, w.ledger, w.firm, w.clock)
         self.tool_log = MemoryToolCallLog()
+        self.registry = YamlAgentRegistry(w.agents_dir, BACKEND / "skills")
         door = self.door = Gateway(
             with_artifact_events(
                 backend_handlers(build_toolbox(w.fixtures, w.artifacts, w.clock)),
@@ -282,9 +282,9 @@ class Process:
             MemoryEvidenceStore(),
             w.clock,
             approvals=SendApprovalRaiser(self.approvals, w.artifacts),
+            agents=self.registry,
         )
         self.sandbox = SubprocessSandbox(door)
-        self.registry = YamlAgentRegistry(w.agents_dir, BACKEND / "skills")
         self.skills = PluginSkills(BACKEND / "skills", self.registry)
         deps = LoopDeps(
             model=model,
@@ -296,7 +296,6 @@ class Process:
             events=w.events,
             clock=w.clock,
             gates=ModuleGates(w.agents_dir),
-            phase_skills=PHASE_SKILLS,
             mode=w.mode,
             tools=door,
         )

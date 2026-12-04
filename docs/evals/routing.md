@@ -8,8 +8,8 @@ Run on 4 Dec 2026:
 | --- | --- | --- |
 | Haiku 5.5, live (`--mode live --record`) | 20/20 = 100% | none |
 | Haiku 5.5, replayed from `backend/evals/routing/recordings/` (`--mode replay`, offline) | 20/20 = 100% | none |
-| Fake model (`--mode fake`, the default) | 15/20 = 75% | the five unclear prompts go to Research |
+| Fake model (`--mode fake`, the default; the app's own fake rules) | 20/20 = 100% | none |
 
 Opus agreed with the hand-written labels the file held before on all 20 prompts.
 
-The fake model is a rule set for offline runs; in this eval it sent all five unclear prompts to Research instead of asking. The clarify path itself is tested in code (R04) with a model answer that asks. Replay mode gives the real router's answers offline, without a key.
+The fake model is a rule set for offline runs. It routes on keywords: patent words go to Patent, market and competitor words to Research, and a message with neither gets one clarifying question (it used to send every such message to Research, so "hello" started a full Research run). The clarify path through the app is tested in `backend/tests/e2e/test_questions_in_the_app.py` (R04). The keyword list was written with these 20 prompts in view, so the 20/20 shows the clarify path works and says little about prompts nobody has seen. Replay mode gives the real router's answers offline, without a key.

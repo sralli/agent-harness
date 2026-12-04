@@ -96,20 +96,29 @@ class PatentHandoff:
     async def select(
         self, user_id: UUID, thread_id: str, run_id: str, chosen: list[str]
     ) -> Handoff:
+        await self.record_selection(user_id, thread_id, run_id, chosen)
+        return await self.prepare(user_id, thread_id, run_id, chosen, chosen)
+
+    async def record_selection(
+        self, user_id: UUID, thread_id: str, run_id: str, chosen: list[str]
+    ) -> None:
+        """Save the person's choice as the `selection` artifact (the first half of `select`)."""
         allowed = await self.candidates(user_id, run_id)
         if not chosen or any(c not in allowed for c in chosen):
             raise NotFound(f"candidates {chosen} are not among {allowed}")
         await self._step(
-            user_id,
-            thread_id,
-            run_id,
-            "select",
-            SELECTION_STEP,
-            None,
-            {"selected": chosen},
-            glue=True,
+            user_id, thread_id, run_id, "select", SELECTION_STEP, None, {"selected": chosen},
+            code=_SAVE_SELECTION,
+        )  # fmt: skip
+
+    async def save_gap_answer(
+        self, user_id: UUID, thread_id: str, run_id: str, answer: Json
+    ) -> None:
+        """Save what the person said to one gap question, next to the answers saved before."""
+        step = f"gap-answer-{answer['candidate']}-{answer['field']}".replace(" ", "-")
+        await self._step(
+            user_id, thread_id, run_id, "select", step, None, answer, code=_SAVE_GAP_ANSWER
         )
-        return await self.prepare(user_id, thread_id, run_id, chosen, chosen)
 
     async def prepare(
         self,
@@ -217,9 +226,10 @@ class PatentHandoff:
         name: str,
         skill: str | None,
         params: Json,
-        glue: bool = False,
+        code: str | None = None,
     ) -> Json:
-        """One skill (or the selection save) through `CodeStep`, recorded before and after."""
+        """One skill (or a small piece of glue code) through `CodeStep`, recorded before and
+        after."""
         ctx = StepContext(
             user_id=user_id, run_id=run_id, thread_id=thread_id, step_id=f"{run_id}-{name}",
             agent=AGENT, phase=phase,
@@ -230,14 +240,14 @@ class PatentHandoff:
             mode=self._deps.mode,
         )  # fmt: skip
         await self._steps.append(base)
-        code = (_SAVE_SELECTION, ["harness_sdk"]) if glue else None
+        glue = (code, ["harness_sdk"]) if code else None
         state: LoopState = {
             "user_id": str(user_id),
             "thread_id": thread_id,
             "run_id": run_id,
             "message": "",
         }
-        record, _ = await self._code.run(state, ctx, base, skill, code, params)
+        record, _ = await self._code.run(state, ctx, base, skill, glue, params)
         await self._steps.append(record.model_copy(update={"finished_at": self._deps.clock.now()}))
         if record.status is not StepStatus.DONE:
             raise CodeRunFailed(f"{skill or 'selection'}: {record.blocker}")
@@ -255,5 +265,18 @@ class PatentHandoff:
 _SAVE_SELECTION = """import json
 from harness_sdk import artifacts, finish
 saved = artifacts.save(kind="selection", content=json.dumps(PARAMS, sort_keys=True))
+finish(json.dumps(saved))
+"""
+
+_SAVE_GAP_ANSWER = """import json
+from harness_sdk import artifacts, finish
+from harness_sdk.client import ToolError
+try:
+    earlier = json.loads(artifacts.get(kind="gap-answers")["content"])["answers"]
+except ToolError:
+    earlier = []
+same = lambda a: (a["candidate"], a["field"]) == (PARAMS["candidate"], PARAMS["field"])
+answers = [a for a in earlier if not same(a)] + [PARAMS]
+saved = artifacts.save(kind="gap-answers", content=json.dumps({"answers": answers}, sort_keys=True))
 finish(json.dumps(saved))
 """

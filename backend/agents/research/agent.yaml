@@ -3,16 +3,22 @@ description: Finds who already solves a problem, checks their pages, reads custo
 phases:
   - name: scope
     gate: scope_gate
+    skills: [scope-research]
   - name: discover
     gate: discover_gate
+    skills: [find-competitors, resolve-companies]
   - name: check
     gate: check_gate
+    skills: [check-pages]
   - name: voice
     gate: voice_gate
+    skills: [voice-of-customer]
   - name: synthesize
     gate: synthesize_gate
+    skills: [type-findings, build-competitor-matrix]
   - name: publish
     gate: publish_gate
+    skills: [propose-experiment]
 tools:
   - docs.read
   - products.search

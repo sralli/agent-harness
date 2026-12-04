@@ -27,7 +27,7 @@ from harness.adapters.models.fake_rules.tool_call import plan_next
 from harness.adapters.plugins import PluginSkills, YamlAgentRegistry
 from harness.adapters.stub_gateway import StubGateway
 from harness.adapters.subprocess_sandbox import SubprocessSandbox
-from harness.core.loop import PHASE_SKILLS, LoopDeps, LoopResult, ModuleGates, ParentLoop
+from harness.core.loop import LoopDeps, LoopResult, ModuleGates, ParentLoop
 from harness.core.router import Router
 from harness.core.skills import SkillResolver
 from harness.domain.context import StepContext
@@ -159,7 +159,7 @@ class Rig:
             events=events,
             clock=clock,
             gates=ModuleGates(agents),
-            phase_skills={**PHASE_SKILLS, "research": {"p1": (skill,), "p2": ()}},
+            phase_skills={"research": {"p1": (skill,), "p2": ()}},
             mode=MODE,
             tools=door,
         )

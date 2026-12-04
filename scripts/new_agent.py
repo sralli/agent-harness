@@ -20,6 +20,7 @@ description: TODO one sentence on what this agent is for.
 phases:
   - name: work
     gate: work_gate
+    skills: [{name}-starter]
 tools: []
 skills: [{name}-starter]
 limits:

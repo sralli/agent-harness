@@ -359,3 +359,30 @@ async def test_a_failed_page_makes_unstated_cells_unverified_not_unknown(tmp_pat
     harrowgate = next(r for r in matrix["rows"] if r["company"].startswith("Harrowgate"))
     assert harrowgate["claim"]["state"] == "excerpt"  # stated by the fetched page
     assert harrowgate["sensing"]["state"] == "unverified"  # not stated, and a page failed
+
+
+def _scope_gate(fields: dict[str, str], waiting: bool = False) -> Any:
+    spec = importlib.util.spec_from_file_location(
+        "research_phases", AGENTS / "research" / "phases.py"
+    )
+    assert spec and spec.loader
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    scope = {name: {"state": state} for name, state in fields.items()}
+    steps = [StepView(phase="scope", status="waiting" if waiting else "done")]
+    arts = [
+        ArtifactView(
+            artifact_id="a_scope", version=1, kind="research-scope", current=True,
+            content=json.dumps(scope),
+        )
+    ]  # fmt: skip
+    return mod.scope_gate(GateInput(phase="scope", steps=steps, artifacts=arts))
+
+
+def test_the_scope_gate_checks_segment_geography_and_boundary() -> None:
+    known = {"segment": "known", "geography": "known", "boundary": "known"}
+    assert _scope_gate(known).status is GateStatus.PASSED
+    gap = _scope_gate({**known, "geography": "unknown"})
+    assert gap.status is GateStatus.BLOCKED and "geography" in gap.reason
+    asking = _scope_gate({**known, "segment": "unknown"}, waiting=True)
+    assert asking.status is GateStatus.PARTIAL and "segment" in asking.reason

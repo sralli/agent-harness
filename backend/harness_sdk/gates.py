@@ -29,6 +29,7 @@ class ArtifactView(_Frozen):
     version: int
     kind: str
     current: bool  # False when the artifact is stale
+    content: str = ""  # the saved JSON text, for a gate that must check named fields
 
 
 class StepView(_Frozen):

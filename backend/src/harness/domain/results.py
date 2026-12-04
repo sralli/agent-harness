@@ -71,6 +71,9 @@ class Skill(Frozen):
     script: str  # source of scripts/run.py, the entry point
     scripts: list[str]  # every file under scripts/, relative paths, sorted
     tools: list[str]
+    # What the loop hands the script as PARAMS: `request` (the user's message) and `answers`
+    # (question and answer pairs so far). Empty: the script gets no PARAMS.
+    inputs: list[str] = []  # noqa: RUF012  # frozen pydantic copies defaults
 
     @property
     def ref(self) -> str:

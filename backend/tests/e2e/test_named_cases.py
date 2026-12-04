@@ -4,6 +4,9 @@
 Each import re-runs the package test that proves the case against the fixture world.
 """
 
+from tests.e2e.test_plugin_agent_in_the_app import (
+    test_a_dropped_in_agent_runs_with_its_own_tools_and_is_denied_the_rest as test_plugin_agent_in_the_app,
+)
 from tests.unit.test_auth import (
     test_user_b_gets_404_for_user_a_thread_artifact_approval_and_step as test_user_isolation,
 )

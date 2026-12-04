@@ -13,6 +13,7 @@ from evals.routing.run import (
     format_report,
     load_labels,
     load_prompts,
+    model_for_mode,
     run_eval,
 )
 from pydantic import BaseModel
@@ -123,6 +124,15 @@ async def test_the_eval_runs_offline_from_recorded_labels(
     with pytest.raises(ReplayMismatch):
         await run_eval(ReplayModel(RecordingStore(tmp_path / "empty")), prompts, labels)
     json.loads((Path(__file__).parents[2] / "evals/routing/labels.json").read_text())
+
+
+async def test_the_apps_fake_model_asks_when_neither_agent_fits() -> None:
+    """R04: the rules the app runs on in fake mode route the 15 clear prompts and ask on the 5
+    unclear ones, so the eval's fake row is 20/20."""
+    report = await run_eval(
+        model_for_mode("fake", Path("unused"), False), load_prompts(), load_labels()
+    )
+    assert (report.agreed, report.total, report.misses) == (20, 20, [])
 
 
 async def test_the_eval_refuses_unlabeled_prompts_and_empty_input() -> None:

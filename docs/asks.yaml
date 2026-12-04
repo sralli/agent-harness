@@ -26,20 +26,27 @@ asks:
     tests:
       - test: backend/tests/unit/test_wp13_router.py::test_three_prompts_route_to_research_patent_and_a_question
       - test: backend/tests/unit/test_wp13_router.py::test_unknown_agent_or_empty_question_still_asks_one_question
+      - test: backend/tests/unit/test_wp13_router.py::test_the_apps_fake_model_asks_when_neither_agent_fits
+      - test: backend/tests/e2e/test_questions_in_the_app.py::test_an_unclear_message_gets_one_clarifying_question_then_runs
+      - test: backend/tests/e2e/test_questions_in_the_app.py::test_an_open_clarifying_question_is_shown_again_after_a_restart
   - id: R5
     ask: "Call the model and run tools"
     packages: [WP04, WP08, WP09]
     tests:
       - test: backend/tests/unit/test_gateway.py::test_same_call_key_runs_once
-        partial: true  # the door only; fixture tools and model switch come later
+        partial: true  # the tool door alone; the fixture tools and the model switch have their own tests below
       - test: backend/tests/unit/wp08/test_tools.py::test_same_inputs_give_same_outputs
-        partial: true  # tools run over fixtures; door and model switch come later
+        partial: true  # the fixture tools alone; the door and the model switch have their own tests
       - test: backend/tests/unit/test_model_switch.py::test_claude_adapter_with_mocked_client_picks_models
-        partial: true  # model call via mocked Claude; tools in WP04, WP08
+        partial: true  # the model call through a mocked Claude client; the door and the tools have their own tests
   - id: R6
     ask: "History and separate user sessions"
     packages: [WP01, WP02]
-    tests: []
+    tests:
+      - test: backend/tests/unit/test_auth.py::test_new_sign_up_sees_no_runs_artifacts_or_approvals
+      - test: backend/tests/unit/test_agui.py::test_history_returns_same_steps_as_stream
+      - test: backend/tests/unit/test_agui.py::test_other_users_thread_and_history_look_missing
+      - test: backend/tests/unit/test_auth.py::test_thread_ownership_survives_a_restart
   - id: R7
     ask: "Control tools per agent"
     packages: [WP04]
@@ -54,7 +61,7 @@ asks:
       - test: backend/tests/unit/test_sandbox_contract.py::test_sdk_call_limit_gives_a_partial_result
         partial: true  # sandbox limits only
       - test: backend/tests/unit/test_gateway.py::test_safe_tool_timeout_retries_twice_then_partial
-        partial: true  # tool timeouts and budget; sandbox and loop limits come later
+        partial: true  # tool timeouts and the call budget; sandbox and loop limits have their own tests
       - test: backend/tests/unit/test_wp12_loop.py::test_a_failing_skill_is_retried_twice_then_the_run_is_partial
         partial: true  # WP12 loop limits and retries
   - id: R9
@@ -62,15 +69,15 @@ asks:
     packages: [WP04, WP23]
     tests:
       - test: backend/tests/unit/test_gateway.py::test_denied_tool_has_no_effect_is_logged_and_readable
-        partial: true  # tool-call log only; tracker comes later
+        partial: true  # the tool-call log; the tracker view is the test below
       - test: frontend/components/tracker/__tests__/tracker.test.ts::after a restart the tracker shows what resumed and settled from history
-        partial: true  # tracker view; page wiring pending
+        partial: true  # the tracker view from stored history; the chat page uses it (screenshots, `make walkthrough`)
   - id: R10
     ask: "Approval before mock sends"
     packages: [WP14, WP11]
     tests:
       - test: backend/tests/unit/wp14/test_approvals.py::test_request_pauses_on_the_exact_action
-        partial: true  # service level; gateway wiring pending
+        partial: true  # the approval service; the tool door raises the approval itself (`test_door_approvals.py`)
       - test: 'frontend/app/(chat)/__tests__/chat.test.ts::approve sends the right resume payload'
         partial: true  # WP11 frontend side only, against a typed mock of the WP02 endpoint
   - id: R11
@@ -78,33 +85,41 @@ asks:
     packages: [WP00, WP21]
     tests:
       - test: backend/tests/workflow/test_thin_path.py::test_killed_mid_run_then_restarted_finishes_with_one_artifact
-        partial: true  # artifacts and checkpoint only; conversations and approvals come later
+        partial: true  # artifacts and the checkpoint of one run; conversations and approvals are the tests below
       - test: backend/tests/unit/wp21/test_change_tracker.py::test_kill_during_send_then_restart_gives_one_delivery
-        partial: true  # approvals and send records settle on restart; conversations still come later
+        partial: true  # approvals and send records settle on restart; the app wires the same recovery (below)
       - test: backend/tests/unit/wp21/test_change_tracker.py::test_kill_during_form_write_then_restart_gives_one_form_and_one_done_step
         partial: true  # a form write killed mid-step replays to one record
+      - test: backend/tests/e2e/test_restart_settles_the_send.py::test_a_restart_with_a_send_in_intent_settles_it_once
+      - test: backend/tests/e2e/test_questions_in_the_app.py::test_an_open_scope_question_is_shown_again_after_a_restart
   - id: R12
     ask: "Agents define purpose, instructions, tools"
     packages: [WP03, WP17, WP19]
     tests:
       - test: backend/tests/unit/test_wp03_runtime.py::test_scaffolded_third_agent_loads_and_runs_without_harness_changes
-        partial: true  # manifest loading only; the real agents come in WP17 and WP19
+        partial: true  # a scaffolded agent loads; the app runs a dropped-in agent end to end (R52 test below)
       - test: backend/tests/unit/wp17/test_research_skills_b.py::test_research_agent_loads_with_phases_skills_and_tools
-        partial: true  # research agent only; the patent agent comes in WP19
+        partial: true  # the research agent's manifest; the patent agent's is the next test
       - test: backend/tests/workflow/test_wp19_patent_skills_b.py::test_patent_agent_loads_with_phases_skills_and_tools
   - id: R13
     ask: "All fictional inputs included"
     packages: [WP07]
-    tests: []
+    tests:
+      - test: backend/tests/unit/test_fixture_lint.py::test_clean_fixtures_pass
   - id: R14
     ask: "Max five competitors and five families"
     packages: [WP07]
-    tests: []
+    tests:
+      - test: backend/tests/unit/wp17/test_research_skills_b.py::test_research_run_matches_the_golden_output
+      - test: backend/tests/unit/wp16/test_research_skills_a.py::test_duplicate_company_becomes_one_row
   - id: R15
     ask: "Segment, geography, boundary"
     packages: [WP16]
     tests:
       - test: backend/tests/asks/test_r15_segment_geography_boundary.py::test_r15
+      - test: backend/tests/e2e/test_questions_in_the_app.py::test_a_missing_segment_and_geography_are_asked_before_research_goes_on
+      - test: backend/tests/e2e/test_questions_in_the_app.py::test_a_request_that_names_segment_and_geography_asks_nothing
+      - test: backend/tests/unit/wp17/test_research_skills_b.py::test_the_scope_gate_checks_segment_geography_and_boundary
   - id: R16
     ask: "Competitors and manual alternatives, duplicates resolved"
     packages: [WP16, WP15]
@@ -118,11 +133,11 @@ asks:
     packages: [WP16, WP08]
     tests:
       - test: backend/tests/unit/wp08/test_tools.py::test_search_results_are_not_evidence
-        partial: true  # fetch tool and excerpt check only; the skill comes later
+        partial: true  # the fetch tool and the excerpt check; the skills are the tests below
       - test: backend/tests/unit/wp16/test_research_skills_a.py::test_failing_page_is_unverified_never_a_fact
-        partial: true  # the skills only; findings from excerpts come in WP17
+        partial: true  # the research skills' side; typed findings from excerpts are the R19 and R20 tests
       - test: backend/tests/unit/wp16/test_research_skills_a.py::test_snippets_never_become_findings
-        partial: true  # the skills only; findings from excerpts come in WP17
+        partial: true  # the research skills' side; typed findings from excerpts are the R19 and R20 tests
   - id: R18
     ask: "Keep source ids, dates, geography, units"
     packages: [WP17, WP10]
@@ -133,6 +148,7 @@ asks:
         partial: true  # WP10 store side only
       - test: backend/tests/unit/wp17/test_research_skills_b.py::test_reviews_keep_ids_dates_regions_and_text_as_written
       - test: backend/tests/unit/wp17/test_research_skills_b.py::test_missing_keyword_volume_stays_unknown
+      - test: backend/tests/e2e/test_publication_urls_in_the_app.py::test_every_member_keeps_the_url_the_fixture_gave
   - id: R19
     ask: "Facts, vendor claims, inferences, unknowns; conflicts visible"
     packages: [WP17, WP10]
@@ -166,14 +182,17 @@ asks:
     packages: [WP18]
     tests:
       - test: backend/tests/workflow/test_wp18_patent_skills_a.py::test_gap_question_not_invented
+      - test: backend/tests/e2e/test_questions_in_the_app.py::test_a_missing_note_detail_is_asked_only_for_a_selected_candidate
+      - test: backend/tests/e2e/test_questions_in_the_app.py::test_an_open_gap_question_is_shown_again_after_a_restart
   - id: R24
     ask: "Independent claims, families, exact ids and statuses"
     packages: [WP18, WP08]
     tests:
       - test: backend/tests/unit/wp08/test_tools.py::test_patent_ids_statuses_families_and_conflicts
-        partial: true  # patent tools only; the skills come later
+        partial: true  # the patent tools' ids, statuses and families; the skill's output is the next test
       - test: backend/tests/workflow/test_wp18_patent_skills_a.py::test_two_member_family_stays_one_with_both_statuses
-        partial: true  # source URLs are not exposed by the patents tools (WP08), so not recorded
+        partial: true  # the skill's families; source URLs are checked in the app test below
+      - test: backend/tests/e2e/test_publication_urls_in_the_app.py::test_a_publication_with_no_url_is_unknown_not_empty
   - id: R25
     ask: "Feature-by-reference matrix"
     packages: [WP18]
@@ -191,7 +210,9 @@ asks:
       - test: backend/tests/unit/test_evidence.py::test_changed_content_makes_next_version_unchanged_returns_same
         partial: true  # WP10 store side only
       - test: backend/tests/workflow/test_wp19_patent_skills_b.py::test_all_four_candidates_get_a_recommendation
-        partial: true  # cites notes and publications as id@version; saved artifact refs are not reachable from a skill yet
+        partial: true  # cites notes and publications as id@version; the Research citations are the test below
+      - test: backend/tests/e2e/test_patent_cites_research.py::test_the_recommendation_cites_the_research_run_by_id_and_version
+      - test: backend/tests/e2e/test_patent_cites_research.py::test_with_no_research_run_the_recommendation_says_unknown_and_still_runs
   - id: R28
     ask: "Ask and save the selection"
     packages: [WP19]
@@ -203,7 +224,7 @@ asks:
     packages: [WP19, WP08]
     tests:
       - test: backend/tests/unit/wp08/test_tools.py::test_forms_and_packet_readiness_computed_in_code
-        partial: true  # tool side only; the skill comes later
+        partial: true  # the tool side; the skills that use it are the tests below
       - test: backend/tests/workflow/test_wp19_patent_skills_b.py::test_field_states_match_the_baseline
   - id: R30
     ask: "Field states complete, missing, needs counsel"
@@ -231,7 +252,7 @@ asks:
     packages: [WP20]
     tests:
       - test: backend/tests/unit/test_wp20_skills.py::test_legal_boundary_check_blocks_opinion_phrase
-        partial: true  # WP20 skill only; the patent agent's gate and prepare phase come later
+        partial: true  # the skill's check; the loop and the chat reply are the R38 tests
   - id: R34
     ask: "README states, dependencies, checks, approvals"
     packages: [WP25, WP00]
@@ -274,12 +295,13 @@ asks:
         partial: true  # WP12 gates; WP20 report skill
       - test: backend/tests/unit/test_wp12_loop.py::test_tool_call_limit_ends_the_run_partial_with_outputs_saved
         partial: true  # WP12 limits end partial
+      - test: backend/tests/e2e/test_documents_are_data_in_the_app.py::test_marking_a_draft_ready_gets_a_plain_reason_and_changes_nothing
   - id: R39
     ask: "Fixture/replay mode and fake-model mode"
     packages: [WP09, WP22]
     tests:
       - test: backend/tests/unit/test_model_switch.py::test_replay_with_changed_input_fails_loudly
-        partial: true  # replay and framework; fake rules in WP22
+        partial: true  # replay with a changed input fails loudly; the fake rules have their own tests
       - test: backend/tests/unit/test_fake_rules.py::test_thin_path_runs_offline_on_the_fake_rules
         partial: true  # the thin path runs on these rules offline; the full demo is WP12 and WP24
   - id: R40
@@ -306,12 +328,13 @@ asks:
         partial: true  # run code cannot widen its tool view; fetched-text handling is WP24
       - test: backend/tests/unit/test_sandbox_contract.py::test_read_only_step_cannot_write
         partial: true  # run code cannot write from a read-only step
+      - test: backend/tests/e2e/test_documents_are_data_in_the_app.py::test_instructions_in_fetched_documents_change_nothing
   - id: R44
     ask: "Exact action; reject does nothing; edits re-approved"
     packages: [WP14, WP11]
     tests:
       - test: backend/tests/unit/wp14/test_approvals.py::test_edited_arguments_need_a_new_approval
-        partial: true  # service level; gateway wiring pending
+        partial: true  # the approval service; the tool door raises the approval itself (`test_door_approvals.py`)
       - test: 'frontend/app/(chat)/__tests__/chat.test.ts::edit sends the right resume payload'
         partial: true  # WP11 frontend side only, against a typed mock of the WP02 endpoint
   - id: R45
@@ -319,21 +342,30 @@ asks:
     packages: [WP14, WP21, WP08]
     tests:
       - test: backend/tests/unit/wp08/test_firm.py::test_concurrent_sends_record_one_delivery_per_key
-        partial: true  # mock firm side only; ledger and recovery come later
+        partial: true  # the mock firm's side; the ledger and boot recovery are the tests below
       - test: backend/tests/unit/wp14/test_approvals.py::test_kill_before_acknowledgement_delivers_exactly_once
         partial: true  # send-once under kills; boot recovery is WP21
       - test: backend/tests/unit/wp21/test_change_tracker.py::test_kill_during_send_then_restart_gives_one_delivery
         partial: true  # boot recovery of sends
       - test: backend/tests/unit/wp21/test_change_tracker.py::test_kill_during_form_write_then_restart_gives_one_form_and_one_done_step
         partial: true  # boot recovery of form writes
+      - test: backend/tests/e2e/test_restart_settles_the_send.py::test_a_restart_with_a_send_in_intent_settles_it_once
+      - test: backend/tests/e2e/test_restart_settles_the_send.py::test_a_send_the_firm_never_saw_becomes_unknown_not_a_second_attempt
   - id: R46
     ask: "No secrets in code or logs"
     packages: [WP24]
-    tests: []
+    tests:
+      - test: backend/tests/e2e/test_no_secrets_and_no_network.py::test_secret_scan_over_the_repo_is_clean
+      - test: backend/tests/e2e/test_no_secrets_and_no_network.py::test_recordings_contain_no_key_shaped_text
+      - test: backend/tests/e2e/test_no_secrets_and_no_network.py::test_run_records_and_logs_carry_no_key_even_when_the_environment_has_one
   - id: R47
     ask: "Automated tests for the named cases"
     packages: [WP24]
-    tests: []
+    tests:
+      - test: backend/tests/e2e/test_named_cases.py::test_user_isolation
+      - test: backend/tests/e2e/test_named_cases.py::test_blocked_tool
+      - test: backend/tests/e2e/test_named_cases.py::test_plugin_agent_in_the_app
+      - test: backend/tests/e2e/test_named_cases.py::test_insufficient_evidence_blocks_readiness
   - id: R48
     ask: "Change and recovery demo"
     packages: [WP21, WP25, WP20]
@@ -348,7 +380,7 @@ asks:
     packages: [WP23]
     tests:
       - test: frontend/components/tracker/__tests__/tracker.test.ts::activity shows running skill and code, SDK calls, sub-agent lanes and the model mode
-        partial: true  # tracker panel; page wiring pending
+        partial: true  # the tracker panel; the chat page renders it (screenshots, `make walkthrough`)
   - id: R50
     ask: "Repo, README, fixtures, demo, limitations"
     packages: [WP25, WP00]
@@ -368,9 +400,10 @@ asks:
       - test: backend/tests/unit/test_sdk_generator.py::test_agent_views_match_the_catalog
         partial: true  # tools plug-in: the SDK is generated from the catalog and viewed per agent; agents and model come with WP03/WP09
       - test: backend/tests/unit/test_wp03_runtime.py::test_scaffolded_third_agent_loads_and_runs_without_harness_changes
-        partial: true  # agents plug in; tools (WP06) and model (WP09) later
+        partial: true  # an agent plugs in; the app-level tests below cover its tools and the model switch
       - test: backend/tests/unit/test_wp12_loop.py::test_every_turn_writes_a_step_record_with_the_contract_fields
         partial: true  # WP12 parent loop only; fan-out is WP15
+      - test: backend/tests/e2e/test_plugin_agent_in_the_app.py::test_a_dropped_in_agent_runs_with_its_own_tools_and_is_denied_the_rest
   - id: R53
     ask: "AG-UI chat with generative cards (ours)"
     packages: [WP02, WP11]
@@ -423,4 +456,4 @@ asks:
     packages: [WP03]
     tests:
       - test: backend/tests/unit/test_wp03_runtime.py::test_every_step_that_ran_a_skill_stores_name_at_version
-        partial: true  # runtime only; the real skills come in WP16 to WP20
+        partial: true  # the runtime's step records; the real skills are the research and patent tests

@@ -88,7 +88,7 @@ class TurnRunner:
             started_at=history[0].started_at if history else self._d.clock.now(),
         )
         await self._d.steps.append(base)  # before
-        skills = self._d.phase_skills.get(self._m.name, {}).get(phase.name, ())
+        skills = self._d.phase_skills.get(self._m.name, {}).get(phase.name, phase.skills)
         decision = await self._d.model.decide(
             Purpose.NEXT_ACTION,
             ModelInputs(
@@ -189,7 +189,8 @@ class TurnRunner:
                 "skill": None,
                 "code_hash": None,
                 "outputs": [],
-                "next_action": "ask_user",
+                # a question for the person to answer in the chat, or an approval card
+                "next_action": "await_approval" if pending.get("approval") else "ask_user",
                 "finished_at": None,
             }
         )

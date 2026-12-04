@@ -35,7 +35,8 @@ class RunHistory(BaseModel):
     artifacts: list[ArtifactView]
     mode: str | Unknown
     execution_mode: str | Unknown  # code or tools: how this run did its work
-    # `recovery` is left out until boot recovery (WP21) exists; the tracker shows Unknown.
+    # There is no `recovery` field: boot recovery runs at app startup (`api/boot.py`) and its
+    # effects are in the stores (the send ledger, the status of a run), which this view reads.
 
 
 class RunHistoryReader:
