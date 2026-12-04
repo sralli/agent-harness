@@ -81,6 +81,7 @@ class CodeStep:
         """Code mode with the model as the writer: a skill step's code comes from WRITE_CODE."""
         return (
             skill is not None
+            and not skill.script_only
             and self._d.mode is ExecutionMode.CODE
             and self._d.code_writer is CodeWriter.MODEL
         )

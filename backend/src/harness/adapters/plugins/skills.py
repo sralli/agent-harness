@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import cast
+from typing import Literal, cast
 
 from pydantic import BaseModel, ConfigDict, ValidationError
 
@@ -27,6 +27,7 @@ class SkillFront(BaseModel):
     tools: list[str] = []
     inputs: list[str] = []
     outputs: list[OutputContract] = []
+    code: Literal["model", "script"] = "model"
 
 
 class PluginSkills:
@@ -60,6 +61,7 @@ class PluginSkills:
             tools=front.tools,
             inputs=front.inputs,
             outputs=front.outputs,
+            script_only=front.code == "script",
         )
 
     def _front(self, name: str) -> tuple[SkillFront, str]:

@@ -66,6 +66,7 @@ class FilesystemSkills:
             scripts=sorted(str(p.relative_to(scripts_dir)) for p in scripts_dir.rglob("*.py")),
             tools=[str(t) for t in cast(list[object], tools)] if isinstance(tools, list) else [],
             outputs=self._outputs(name, meta),
+            script_only=meta.get("code") == "script",
         )
 
     def _outputs(self, name: str, meta: dict[str, object]) -> list[OutputContract]:
