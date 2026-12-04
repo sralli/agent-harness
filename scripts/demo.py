@@ -753,27 +753,38 @@ async def record_live(
                 claude, w.model_calls, w.clock, "live", ClaudeModel.model_for
             )
 
-        await story(live, tee)  # type: ignore[arg-type]  # _Tee has write and flush
-        calls = {
-            f.stem: json.loads(f.read_text())
-            for f in sorted(store_dir(store).glob("*.json"))
-        }
-        doc: Json = {
-            "mode": "live",
-            "models": {"decisions": SONNET, "route_and_checks": HAIKU},
-            "completed": True,
-            "story": "".join(tee.lines).splitlines(),
-            "calls": calls,
-        }
-        guard = RecordingStore(Path(tmp) / "final")
-        guard.write("claude_run", doc)  # refuses key-like text
-        text = (Path(tmp) / "final" / "claude_run.json").read_text()
-        if key and key in text:
-            raise UnsafeRecording("the recording contains the API key; not written")
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(text)
+        completed = False
+        try:
+            await story(live, tee)  # type: ignore[arg-type]  # _Tee has write and flush
+            completed = True
+        finally:
+            if not completed:  # keep what was recorded, so the failure replays offline
+                path = path.with_suffix(".partial.json")
+            calls = {
+                f.stem: json.loads(f.read_text())
+                for f in sorted(store_dir(store).glob("*.json"))
+            }
+            doc: Json = {
+                "mode": "live",
+                "models": {"decisions": SONNET, "route_and_checks": HAIKU},
+                "completed": completed,
+                "story": "".join(tee.lines).splitlines(),
+                "calls": calls,
+            }
+            write_recording(tmp, doc, key, path)
     print(f"recorded {len(calls)} model calls to {path}", file=out)
     return 0
+
+
+def write_recording(tmp: str, doc: Json, key: str, path: Path) -> None:
+    """Write the recording after the secret checks; a partial run is written the same way."""
+    guard = RecordingStore(Path(tmp) / "final")
+    guard.write("claude_run", doc)  # refuses key-like text
+    text = (Path(tmp) / "final" / "claude_run.json").read_text()
+    if key and key in text:
+        raise UnsafeRecording("the recording contains the API key; not written")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text)
 
 
 def store_dir(store: RecordingStore) -> Path:

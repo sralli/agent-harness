@@ -3,6 +3,7 @@ name: build-counsel-packet
 description: Build one counsel packet per selected candidate; each build saves a new version and readiness is computed from the field states.
 metadata:
   version: "1"
+code: script  # D41: counsel forms are filled and sent by the tested script
 tools: [packets.build, artifacts.get]
 outputs:
   - kind: counsel_packet

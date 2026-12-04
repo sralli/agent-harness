@@ -3,6 +3,7 @@ name: fill-disclosure-forms
 description: Save the selection, then fill the disclosure form and the filing worksheet for each selected candidate from the source facts.
 metadata:
   version: "1"
+code: script  # D41: counsel forms are filled and sent by the tested script
 tools: [docs.list, docs.read, patents.search, patents.fetch, artifacts.save, forms.fill]
 outputs:
   - kind: selection

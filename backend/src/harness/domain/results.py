@@ -130,6 +130,9 @@ class Skill(Frozen):
     inputs: list[str] = []  # noqa: RUF012  # frozen pydantic copies defaults
     # The artifacts the skill must save and what they must hold; empty: nothing is checked.
     outputs: list[OutputContract] = Field(default_factory=lambda: [])
+    # `code: script` in SKILL.md: the tested script always runs and the model never writes this
+    # step's code (D41: the steps that fill and send the counsel forms).
+    script_only: bool = False
 
     @property
     def ref(self) -> str:

@@ -8,8 +8,9 @@ lineage is the code's explicit inputs first, then these.
 
 from __future__ import annotations
 
+import json
 import re
-from typing import Any
+from typing import Any, cast
 from uuid import UUID
 
 from harness.domain.context import StepContext
@@ -23,12 +24,34 @@ type RunKey = tuple[UUID, str, str, str]
 SAVES = frozenset({"artifacts.save", "forms.fill", "packets.build"})
 _ENTITY_READS = frozenset({"docs.read", "patents.fetch"})  # the id read is the lineage entity
 _INVENTION = re.compile(r"(?:^|/)(INV-\d+)(?=$|[-_.])|^invention-record-(INV-\d+)$")
+_ANY_INVENTION = re.compile(r"\bINV-\d+\b", re.IGNORECASE)
+
+
+def invention_of(text: str) -> str | None:
+    """The one invention a name or a save is about (`invention-record-inv-2`, `form:INV-4`)."""
+    found = {m.upper() for m in _ANY_INVENTION.findall(text)}
+    return found.pop() if len(found) == 1 else None
+
+
+def save_subject(args: dict[str, Any]) -> str | None:
+    """The invention a save is about, from what it names: kind, form, candidate, content."""
+    content: object = args.get("content")
+    if isinstance(content, str):  # the SDK sends content as JSON text
+        try:
+            content = json.loads(content)
+        except ValueError:
+            content = None
+    named = [str(args.get(k, "")) for k in ("kind", "form", "candidate")]
+    if isinstance(content, dict):
+        body = cast(dict[str, object], content)
+        named += [str(body.get(k, "")) for k in ("candidate", "invention_id")]
+    return invention_of(" ".join(named))
 
 
 class RunLineage:
     def __init__(self, log: ToolCallLog) -> None:
         self._log = log
-        self._reads: dict[RunKey, dict[Ref, None]] = {}
+        self._reads: dict[RunKey, dict[Ref, str | None]] = {}  # each read and its invention
 
     @staticmethod
     def _key(ctx: StepContext) -> RunKey | None:
@@ -55,14 +78,17 @@ class RunLineage:
             refs.append(EntityRef(id=found.group(1) or found.group(2)))
         reads = self._reads.setdefault(key, {})
         for ref in refs:
-            reads[ref] = None
+            reads[ref] = invention_of(named)
 
-    async def for_save(self, ctx: StepContext) -> tuple[Ref, ...]:
+    async def for_save(self, ctx: StepContext, args: dict[str, Any]) -> tuple[Ref, ...]:
         """The run's reads plus the artifacts earlier steps of this run saved (the step's
-        declared inputs), for the save about to run."""
+        declared inputs), for the save about to run. A save about one invention leaves out
+        what belongs to another, so a change to INV-1 never makes INV-4's work stale."""
         key = self._key(ctx)
         if key is None:
             return ()
+        subject = save_subject(args)
+        tags: dict[Ref, str | None] = {}
         earlier: dict[str, Ref] = {}
         for row in await self._log.list_for_run(ctx.user_id, ctx.run_id):
             if (
@@ -74,4 +100,9 @@ class RunLineage:
                     id=str(row.result["artifact_id"]), version=int(row.result["version"])
                 )
                 earlier[ref.id] = ref
-        return tuple(dict.fromkeys([*earlier.values(), *self._reads.get(key, {})]))
+                tags[ref] = invention_of(f"{row.args_summary} {row.result.get('kind', '')}")
+        tags.update(self._reads.get(key, {}))
+        refs = [*earlier.values(), *self._reads.get(key, {})]
+        if subject is not None:
+            refs = [r for r in refs if tags.get(r) in (None, subject)]
+        return tuple(dict.fromkeys(refs))
