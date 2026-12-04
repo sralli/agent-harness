@@ -127,12 +127,12 @@ async def test_the_eval_runs_offline_from_recorded_labels(
 
 
 async def test_the_apps_fake_model_asks_when_neither_agent_fits() -> None:
-    """R04: the rules the app runs on in fake mode route the 15 clear prompts and ask on the 5
-    unclear ones, so the eval's fake row is 20/20."""
+    """R04: the rules the app runs on in fake mode route the 17 clear prompts (two are the brief's
+    own examples) and ask on the 5 unclear ones, so the eval's fake row is 22/22."""
     report = await run_eval(
         model_for_mode("fake", Path("unused"), False), load_prompts(), load_labels()
     )
-    assert (report.agreed, report.total, report.misses) == (20, 20, [])
+    assert (report.agreed, report.total, report.misses) == (22, 22, [])
 
 
 async def test_the_eval_refuses_unlabeled_prompts_and_empty_input() -> None:

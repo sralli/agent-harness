@@ -3,7 +3,7 @@
   "inputs_hash": "7b8ef4cb5b4b21d90ebfd85279b0709b60b4b34b70eb3b8ab53e76d63544699b",
   "output": {
     "agent": "research",
-    "reason": "The user wants existing dental scheduling software vendors and customer complaints, which matches the research agent's purpose of identifying competitors and unmet customer needs."
+    "reason": "The message asks who already sells dental clinic scheduling software and what customers complain about, which matches the research agent's purpose of identifying existing solutions and customer-reported gaps."
   },
   "purpose": "route"
 }

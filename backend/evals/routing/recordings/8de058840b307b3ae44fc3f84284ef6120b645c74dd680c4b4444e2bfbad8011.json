@@ -3,7 +3,7 @@
   "inputs_hash": "efed4deaf32d111c337f0d344cf432843d9defc956a68552d37934c35210faa8",
   "output": {
     "agent": "clarify",
-    "reason": "What would you like me to look at: an invention idea for patent review, or a problem to research existing solutions and customer gaps for?"
+    "reason": "What would you like me to look at: an invention idea for patent review, or a problem for competitor and customer research?"
   },
   "purpose": "route"
 }

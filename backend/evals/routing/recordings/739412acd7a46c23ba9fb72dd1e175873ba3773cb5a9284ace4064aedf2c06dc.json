@@ -3,7 +3,7 @@
   "inputs_hash": "356ea503912f69b1cf5dac8e611eded1eeb0d5aaac92084544155c4af37aaa5b",
   "output": {
     "agent": "clarify",
-    "reason": "Which agent or task do you mean by 'the thing from before'? Could you restate the request, such as finding inventions to review or researching competitors and customer gaps?"
+    "reason": "Which agent should handle this: are you looking to identify an invention for patent review, or to research existing solutions and customer gaps, and what task did you have in mind from before?"
   },
   "purpose": "route"
 }

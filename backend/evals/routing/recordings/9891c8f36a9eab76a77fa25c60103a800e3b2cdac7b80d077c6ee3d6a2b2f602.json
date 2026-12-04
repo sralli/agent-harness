@@ -1,0 +1,9 @@
+{
+  "call_key": "9891c8f36a9eab76a77fa25c60103a800e3b2cdac7b80d077c6ee3d6a2b2f602",
+  "inputs_hash": "020ddd4ce2d9d6815de71664171bc30f6a9e27ab23e90d69792654d4cb24a555",
+  "output": {
+    "agent": "patent",
+    "reason": "The user wants to identify which inventions are worth taking to a patent attorney and why, which matches the patent agent's purpose of finding inventions worth review and explaining why."
+  },
+  "purpose": "route"
+}

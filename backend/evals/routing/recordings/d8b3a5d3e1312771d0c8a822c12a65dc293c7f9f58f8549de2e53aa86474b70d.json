@@ -3,7 +3,7 @@
   "inputs_hash": "eab98907b840aec6803e89bfe4ae99c62033c829619507c71778f3a556b0d1a7",
   "output": {
     "agent": "patent",
-    "reason": "The message asks to extract inventions from engineering notes and fill a disclosure worksheet, which matches the patent agent's purpose of finding inventions and preparing disclosure documents."
+    "reason": "The user wants inventions extracted from engineering notes and a disclosure worksheet filled, which matches the patent agent's purpose of finding inventions and preparing disclosure documents."
   },
   "purpose": "route"
 }

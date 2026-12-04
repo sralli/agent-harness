@@ -3,7 +3,7 @@
   "inputs_hash": "acbaa5183b262f994fb58bd89c2f9a523ca552178b229767c0a62afab7a8ef71",
   "output": {
     "agent": "research",
-    "reason": "The user asks which vendors already solve invoice matching and what gaps customers see, which matches the research agent's purpose of identifying existing solutions and customer-reported gaps."
+    "reason": "The user asks which vendors already solve a problem, which matches the research agent's purpose of identifying who already solves a problem."
   },
   "purpose": "route"
 }

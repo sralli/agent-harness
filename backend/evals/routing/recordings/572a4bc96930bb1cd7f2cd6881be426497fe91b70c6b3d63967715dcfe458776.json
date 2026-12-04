@@ -3,7 +3,7 @@
   "inputs_hash": "5c20dcdd9e232d1388b717db7f257a069abb6914b2ebde8be2dbdc50c5732848",
   "output": {
     "agent": "clarify",
-    "reason": "Could you tell me what you need help with, such as finding a patent-worthy invention or researching existing solutions and customer gaps?"
+    "reason": "Which would you like help with: finding patentable inventions (patent agent) or researching existing solutions and customer gaps (research agent)?"
   },
   "purpose": "route"
 }

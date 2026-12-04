@@ -1,0 +1,9 @@
+{
+  "call_key": "d8cdd8fe091c7415840f44331d57a2d8ed885d99477f3fb573b5847ea702fd66",
+  "inputs_hash": "67d304e9ddaf68ce18d563612f630d1c6061f2c19c99350e07830ef8a455800e",
+  "output": {
+    "agent": "research",
+    "reason": "The user asks who already solves the problem and what customers complain about, which matches the research agent's purpose of explaining competitors and customer-stated gaps."
+  },
+  "purpose": "route"
+}

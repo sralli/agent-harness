@@ -1,5 +1,5 @@
 name: patent
-description: Turns engineering notes into counsel-ready packets. Recommends a next step per invention, fills the forms from source facts, and asks for approval before anything is sent.
+description: Reviews the venture's invention candidates from the engineering notes already in the workspace (nothing to upload), says which deserve a patent attorney's attention and why, prepares disclosure forms and counsel packets from source facts, and asks for approval before anything is sent.
 phases:
   - name: intake
     gate: intake_gate

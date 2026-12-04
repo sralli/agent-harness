@@ -3,7 +3,7 @@
   "inputs_hash": "5839cbf9cf6f38faba74d9e9cb2444ff732838592f168f8ee26f897cb2dc995d",
   "output": {
     "agent": "clarify",
-    "reason": "Which agent do you need: patent (finding inventions and preparing disclosures) or research (competitors and customer gaps), and what is the project about?"
+    "reason": "Could you tell me more about your project, such as whether you want to identify a patentable invention or research existing solutions and customer needs?"
   },
   "purpose": "route"
 }
