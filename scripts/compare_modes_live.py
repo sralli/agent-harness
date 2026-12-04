@@ -100,6 +100,7 @@ class LiveRun:
     decisions: Counter[str] = field(default_factory=Counter)
     story: demo.StoryResult | None = None
     error: str | None = None
+    unfinished: list[str] = field(default_factory=list)  # steps that did not end done
     saved: Counter[str] = field(
         default_factory=Counter
     )  # artifact kind -> versions saved
@@ -129,7 +130,21 @@ async def run_mode(mode: ExecutionMode, env: Mapping[str, str]) -> LiveRun:
     run.seconds = time.perf_counter() - started
     if run.story is None and worlds:
         await count_saved(run, worlds[0])
+        run.unfinished = await unfinished_steps(worlds[0])
     return run
+
+
+async def unfinished_steps(w: demo.World) -> list[str]:
+    """Why a story stopped: every step that did not end done, with its blocker."""
+    out: list[str] = []
+    for r in await w.runs.list_all():
+        for s in await w.steps.list_for_run(r.user_id, r.run_id):
+            if s.status.value != "done":
+                why = _one_line(s.blocker or s.next_action or "", 200)
+                out.append(
+                    f"{s.step_id} ({s.skill or s.phase}): {s.status.value}; {why}"
+                )
+    return out
 
 
 async def count_saved(run: LiveRun, w: demo.World) -> None:
@@ -199,6 +214,9 @@ def report(code: LiveRun, tools: LiveRun) -> str:
     for r in (code, tools):
         if r.error:
             diffs.append(f"{r.mode.value} mode stopped: {_one_line(r.error)}")
+            diffs += [
+                f"{r.mode.value} mode step not done: {u}" for u in r.unfinished[-8:]
+            ]
     for kind in sorted(set(code.saved) | set(tools.saved)):
         if code.saved[kind] != tools.saved[kind]:
             diffs.append(f"{kind}: code {code.saved[kind]}, tools {tools.saved[kind]}")
