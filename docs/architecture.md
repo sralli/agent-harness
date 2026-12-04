@@ -27,7 +27,7 @@ backend/                      Python 3.12, uv project
   tests/
     unit/  workflow/  e2e/
     asks/                     one file per brief ask (R01..R59), see docs/asks.yaml
-frontend/                     Next.js, AG-UI client, Vercel AI Elements cards, live tracker
+frontend/                     Next.js, AG-UI client, chat cards, live tracker
 docker-compose.yml            postgres, sandbox image build
 Makefile                      make setup | check | test | demo | record
 ```
