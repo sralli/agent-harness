@@ -49,7 +49,13 @@ class FixedModel:
 def reporter(chat: Chat, model: FixedModel) -> RunReport:
     stack = chat.stack
     return RunReport(
-        stack.artifacts, stack.steps, stack.tool_calls, model, app_agents(), SystemClock()
+        stack.artifacts,
+        stack.steps,
+        stack.tool_calls,
+        model,
+        app_agents(),
+        SystemClock(),
+        stack.documents,
     )
 
 

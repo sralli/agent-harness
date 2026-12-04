@@ -66,3 +66,9 @@ def database_url() -> Iterator[str]:
     yield url
     with psycopg.connect(admin, autocommit=True) as conn:
         conn.execute(sql.SQL("DROP DATABASE {} WITH (FORCE)").format(sql.Identifier(name)))
+
+
+@pytest.fixture(autouse=True)
+def outputs_in_tmp(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """Document files go to a throwaway folder, never to backend/var/outputs."""
+    monkeypatch.setattr("harness.api.wiring.DEFAULT_OUTPUT_DIR", tmp_path / "outputs")

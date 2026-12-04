@@ -7,7 +7,7 @@ from uuid import UUID
 from ag_ui.core import RunAgentInput
 from ag_ui.encoder import EventEncoder
 from fastapi import APIRouter, Depends, HTTPException, Request
-from fastapi.responses import StreamingResponse
+from fastapi.responses import Response, StreamingResponse
 
 from harness.api.agui.history import (
     MODE_UNKNOWN,
@@ -20,6 +20,7 @@ from harness.api.agui.service import AguiService
 from harness.api.agui.sse import HEARTBEAT_SECONDS, STREAM_HEADERS, with_heartbeat
 from harness.api.capabilities import Capabilities, CapabilitiesCard
 from harness.api.change_command import CHANGES_AGENT
+from harness.api.documents.download import DocumentDownload
 from harness.domain.errors import NotFound
 from harness.domain.types import Unknown
 from harness.ports import ArtifactStore, RunStore, StepStore, ToolCallLog
@@ -36,6 +37,7 @@ def build_history_router(
     """GET /runs/{run_id}/history on its own, for an app that has no root graph yet."""
     reader = RunHistoryReader(steps, tool_calls, artifacts, runs, mode)
     artifact_reader = ArtifactReader(artifacts)
+    downloads = DocumentDownload(artifacts)
     router = APIRouter()
     user_dep = Depends(current_user)
 
@@ -59,6 +61,21 @@ def build_history_router(
             return await artifact_reader.read(user_id, artifact_id, version)
         except NotFound as exc:  # another user's artifact looks the same as a missing one
             raise HTTPException(status_code=404, detail="artifact not found") from exc
+
+    @router.get("/artifacts/{artifact_id}/download")
+    async def download(  # pyright: ignore[reportUnusedFunction]
+        artifact_id: str, user_id: Annotated[UUID, user_dep], version: int | None = None
+    ) -> Response:
+        """A document as a Markdown file. Only its owner can fetch it."""
+        try:
+            file = await downloads.read(user_id, artifact_id, version)
+        except NotFound as exc:  # another user's document looks the same as a missing one
+            raise HTTPException(status_code=404, detail="document not found") from exc
+        return Response(
+            content=file.text,
+            media_type="text/markdown; charset=utf-8",
+            headers={"Content-Disposition": f'attachment; filename="{file.name}"'},
+        )
 
     return router
 

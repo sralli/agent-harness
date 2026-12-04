@@ -1,5 +1,5 @@
 // Plain words for the trace: what the run did, in sentences a person reads, never tool names.
-import { answeredAsks, askKey, stepList, type CallView, type StepView, type TrackerState } from "../tracker/model";
+import { answeredAsks, askKey, stepList, type CallView, type SavedInfo, type StepView, type TrackerState } from "../tracker/model";
 import { formatWorked, type StepRow } from "../tracker/views";
 
 // tool -> past-tense verb, singular noun, plural noun, and what a failed call says
@@ -8,7 +8,7 @@ const TOOLS: Record<string, [string, string, string, string]> = {
   "pages.fetch": ["fetched", "page", "pages", "A page could not be fetched"],
   "reviews.query": ["read", "review set", "review sets", "A review lookup failed"],
   "keywords.query": ["looked up", "keyword", "keywords", "A keyword lookup failed"],
-  "companies.resolve": ["matched", "company", "companies", "A company match failed"],
+  "companies.resolve": ["merged", "company lookup", "company lookups", "A company match failed"],
   "evidence.excerpt": ["saved", "excerpt", "excerpts", "An excerpt could not be saved"],
   "patents.search": ["searched", "patent list", "patent lists", "A patent search failed"],
   "patents.fetch": ["read", "patent", "patents", "A patent could not be read"],
@@ -55,17 +55,37 @@ export function freshByStep(rows: StepRow[]): Map<string, CallView[]> {
   return new Map(rows.map((r) => [r.id, newCalls(r.calls, seen)]));
 }
 
-/** "searched 8 products": the tool phrases of a list of calls, in the order tools first appear. */
-export function phrases(calls: CallView[]): string[] {
+/** The count in a saved output's detail line, such as 5 in "5 companies". */
+const countIn = (saved: Record<string, SavedInfo>, kind: string): number | null => {
+  for (const info of Object.values(saved)) {
+    const m = info.kind === kind ? /^(\d+)\b/.exec(info.detail ?? "") : null;
+    if (m !== null) return Number(m[1]);
+  }
+  return null;
+};
+
+/** What the company merge did, worded from the saved results: "merged 10 leads into 5 companies". Each call lists the leads again, so the number of calls says nothing about companies. */
+export function mergePhrase(saved: Record<string, SavedInfo>): string {
+  const leads = countIn(saved, "competitor-leads");
+  const companies = countIn(saved, "company-list");
+  const from = leads === null ? "leads" : `${leads} ${leads === 1 ? "lead" : "leads"}`;
+  const into = companies === null ? "companies" : `${companies} ${companies === 1 ? "company" : "companies"}`;
+  return `merged ${from} into ${into}`;
+}
+
+/** "searched 8 products": the tool phrases of a list of calls, in the order tools first appear. `saved` words the company merge from its stored result. */
+export function phrases(calls: CallView[], saved: Record<string, SavedInfo> = {}): string[] {
   const counts = new Map<string, number>();
   for (const c of calls) counts.set(c.tool, (counts.get(c.tool) ?? 0) + 1);
-  return [...counts].filter(([tool]) => tool !== "artifacts.save").map(([tool, n]) => toolPhrase(tool, n));
+  return [...counts]
+    .filter(([tool]) => tool !== "artifacts.save")
+    .map(([tool, n]) => (tool === "companies.resolve" ? mergePhrase(saved) : toolPhrase(tool, n)));
 }
 
 /** The finished trace in one line: "Searched 8 products, fetched 6 pages · 1 failed". Without calls it says how long the run took. */
 export function pastSummary(s: TrackerState): string {
   const fresh = newCalls(s.calls);
-  const said = phrases(fresh).slice(0, 3);
+  const said = phrases(fresh, s.saved).slice(0, 3);
   const answered = answeredAsks(s.calls);
   const failed = fresh.filter((c) => c.outcome !== "ok" && !answered.has(askKey(c))).length; // a failed call that a retry answered is recovered
   const head = said.length > 0 ? cap(said.join(", ")) : null;

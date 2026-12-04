@@ -44,6 +44,14 @@ def main() -> None:
         "thresholds": {"proposed_min_responses": PROPOSED_MIN_RESPONSES},
         "thresholds_are": "proposed, not measured",
     }
+    if theme is not None:  # the test's reading rules, all proposals: nothing was measured
+        experiment |= {
+            "hypothesis": f"Facility managers weigh {theme} above price when they pick a sensor.",
+            "measure": f"The rank each facility manager gives {theme} and price (1 is highest).",
+            "support_if": f"More than half of the responses rank {theme} above price.",
+            "against_if": f"More than half of the responses rank price above {theme}.",
+            "otherwise": "Any other split is inconclusive; it does not support either reading.",
+        }
     ref = artifacts.save(kind="experiment", content=json.dumps(experiment, sort_keys=True))
     finish(json.dumps({**experiment, "artifact": f"{ref['artifact_id']}@{ref['version']}"}))
 

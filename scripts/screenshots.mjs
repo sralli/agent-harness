@@ -59,6 +59,16 @@ try {
   await shot("12-research-report");
   await page.mouse.move(0, 0);
 
+  const landscape = page.getByRole("list", { name: "Documents" }).first(); // the written report under the answer
+  await landscape.waitFor({ timeout: 30000 });
+  await landscape.getByRole("button", { name: /^Open Competitor landscape/ }).click();
+  const doc = page.getByRole("dialog");
+  await doc.getByRole("article", { name: "Document" }).waitFor({ timeout: 30000 });
+  await doc.getByRole("heading", { name: "Conflicts kept side by side" }).evaluate((el) => el.scrollIntoView({ block: "start" })); // both prices, side by side
+  await page.waitForTimeout(600);
+  await shot("15-research-document");
+  await doc.getByRole("button", { name: "Close" }).click();
+
   await page.getByRole("region", { name: "Run trace" }).first().getByRole("button").click(); // open the run trace
   await page.getByRole("tab", { name: "Outputs" }).click();
   await page.waitForTimeout(500);
@@ -80,6 +90,14 @@ try {
   await page.waitForTimeout(400);
   await shot("13-patent-report");
   await page.mouse.move(0, 0);
+  const memo = page.getByRole("list", { name: "Documents" }).last(); // the review memo, written before the person chooses
+  await memo.getByRole("button", { name: /^Open Invention review memo/ }).click();
+  const memoView = page.getByRole("dialog");
+  await memoView.getByRole("article", { name: "Document" }).waitFor({ timeout: 30000 });
+  await memoView.getByRole("heading", { name: /^INV-1 / }).evaluate((el) => el.scrollIntoView({ block: "start" }));
+  await page.waitForTimeout(600);
+  await shot("16-patent-memo");
+  await memoView.getByRole("button", { name: "Close" }).click();
   const selects = card.locator("select");
   await selects.nth(0).selectOption("INV-1");
   await selects.nth(1).selectOption("INV-4");
@@ -125,7 +143,7 @@ try {
   await shot("07-recheck-result");
 
   await page.getByRole("tab", { name: "Outputs" }).click(); // open an artifact: the rebuilt packet has two versions
-  await page.getByRole("button", { name: /^Open Counsel packet/ }).first().click();
+  await page.getByRole("tabpanel").getByRole("button", { name: /^Open Counsel packet/ }).first().click();
   const viewer = page.getByRole("dialog");
   await viewer.getByRole("group", { name: "Versions" }).waitFor({ timeout: 30000 });
   await page.waitForTimeout(800);

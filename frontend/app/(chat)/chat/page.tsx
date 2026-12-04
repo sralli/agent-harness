@@ -10,6 +10,8 @@ import { approvalFacts, replacesReply, turnCards } from "../../../components/car
 import { TurnCards } from "../../../components/cards/TurnCards";
 import { CapabilitiesCard } from "../../../components/report/CapabilitiesCard";
 import { ReportCard } from "../../../components/report/ReportCard";
+import { DocumentCards } from "../../../components/documents/DocumentCards";
+import type { DocCard } from "../../../components/documents/model";
 import { citedFindings, sourceUrls, type Capabilities, type ReportSource, type SourceAction } from "../../../components/report/model";
 import { Composer } from "../../../components/chat/Composer";
 import { FollowUps } from "../../../components/chat/FollowUps";
@@ -27,7 +29,7 @@ import { TrackerController } from "../../../components/tracker/controller";
 import { ChatEventSource } from "../../../components/tracker/chatEventSource";
 import type { ApprovalInterrupt } from "../lib/contract";
 import { AgUiClient } from "../lib/client";
-import { API_BASE, getToken, sessionStore } from "../lib/browser";
+import { API_BASE, getToken, saveText, sessionStore } from "../lib/browser";
 import { exchanges, initialState, recheckOff, type ChatState, type Exchange } from "../lib/chatState";
 import { btnGhost } from "../../../components/ui";
 import { ChatController } from "../lib/controller";
@@ -50,6 +52,7 @@ export default function ChatPage() {
   const [pick, setPick] = useState<WhyPick | null>(null);
   const [details, setDetails] = useState(false); // narrow screens: the run details replace the chat until asked for
   const [welcome, setWelcome] = useState<Capabilities | null>(null); // the empty chat shows what the agents can do
+  const [notice, setNotice] = useState<string | null>(null); // a download that failed says so
   const [flow, setFlow] = useState<EditFlow>(idleFlow);
   const flowRef = useRef<EditFlow>(idleFlow); // the guard against a second submit before the first re-renders
   const scroller = useRef<HTMLDivElement>(null);
@@ -95,6 +98,11 @@ export default function ChatPage() {
   const send = (prompt: string) => void controller.send(prompt);
   const submit = (t: string) => { setText(""); send(t); };
   const fill = (prompt: string) => { setText(prompt); setFocusTick((n) => n + 1); };
+  const openDoc = (d: DocCard) => viewer.open({ id: d.artifactId, version: d.version });
+  const downloadDoc = (d: DocCard) => {
+    setNotice(null);
+    client.download(d.artifactId, d.version).then((text) => saveText(d.filename, text), () => setNotice("The document could not be downloaded. Try again."));
+  };
   const openSource = (a: SourceAction, s: ReportSource) => (a.kind === "artifact" ? viewer.open({ id: a.id, version: a.version }) : openWhy({ title: `Source: ${s.label}`, ids: [s.id] }));
   const rechecked = state.turns.some((t) => t.tracker.changeResult !== null);
   const owner = list.findLastIndex((x) => x.turn?.runId === state.runId); // the turn the open card belongs to
@@ -131,7 +139,7 @@ export default function ChatPage() {
                 <ol aria-label="Messages" className="space-y-8">
                   {list.map((x, i) => (
                     <ExchangeView key={x.user?.id ?? i} x={x} state={state} last={i === list.length - 1} runId={state.runId} onOpen={openOutput} onRecheck={recheck} onPick={openWhy} onArtifact={viewer.open} nameOf={nameOf}
-                      locked={blocked} onSend={send} onFill={fill} onSource={openSource} stale={needsRecheck(inspector)} rechecked={rechecked}>
+                      locked={blocked} onSend={send} onFill={fill} onSource={openSource} onOpenDoc={openDoc} onDownloadDoc={downloadDoc} stale={needsRecheck(inspector)} staleRefs={inspector.staleRefs} rechecked={rechecked}>
                       {i === owner ? card : null}
                     </ExchangeView>
                   ))}
@@ -139,6 +147,7 @@ export default function ChatPage() {
               )}
               {!empty && owner < 0 && card}
               {state.error && <p role="alert" className="mt-4 rounded-xl bg-bad-soft px-3 py-2 text-sm text-bad">{state.error}</p>}
+              {notice && <p role="alert" className="mt-4 rounded-xl bg-bad-soft px-3 py-2 text-sm text-bad">{notice}</p>}
             </div>
           </div>
           {!empty && (
@@ -158,12 +167,12 @@ export default function ChatPage() {
 }
 
 interface ExchangeProps {
-  x: Exchange; state: ChatState; last: boolean; locked: boolean; stale: boolean; rechecked: boolean; runId: string | null; children?: ReactNode;
-  onSend: (prompt: string) => void; onFill: (prompt: string) => void; onSource: (a: SourceAction, s: ReportSource) => void; onOpen: (id: string | null) => void;
+  x: Exchange; state: ChatState; last: boolean; locked: boolean; stale: boolean; staleRefs: Readonly<Record<string, string>>; rechecked: boolean; runId: string | null; children?: ReactNode;
+  onSend: (prompt: string) => void; onFill: (prompt: string) => void; onSource: (a: SourceAction, s: ReportSource) => void; onOpenDoc: (d: DocCard) => void; onDownloadDoc: (d: DocCard) => void; onOpen: (id: string | null) => void;
   onRecheck: () => void; onPick: (p: WhyPick) => void; onArtifact: (t: ArtifactTarget) => void; nameOf: (id: string, version: number) => string | null;
 }
 
-function ExchangeView({ x, state, last, locked, stale, rechecked, runId, children, onSend, onFill, onSource, onOpen, onRecheck, onPick, onArtifact, nameOf }: ExchangeProps) {
+function ExchangeView({ x, state, last, locked, stale, staleRefs, rechecked, runId, children, onSend, onFill, onSource, onOpenDoc, onDownloadDoc, onOpen, onRecheck, onPick, onArtifact, nameOf }: ExchangeProps) {
   const running = state.running;
   const live = running && (x.turn === null ? last : x.turn.runId === runId);
   const cards = x.turn ? turnCards(x.turn.tracker) : [];
@@ -181,6 +190,7 @@ function ExchangeView({ x, state, last, locked, stale, rechecked, runId, childre
       {x.turn?.competitors && <CompetitorTable data={x.turn.competitors} />}
       {x.turn?.recommendations && <RecommendationTable data={x.turn.recommendations} onPick={onPick} onArtifact={onArtifact} nameOf={nameOf} />}
       {shownReplies.map((m) => <AssistantMessage key={m.id} text={m.content} streamingNow={state.streamingId === m.id} cites={cites} urls={urls} onRetry={m === shownReplies[shownReplies.length - 1] ? retry : null} />)}
+      {x.turn && !live && <DocumentCards docs={x.turn.documents} staleRefs={staleRefs} onOpen={onOpenDoc} onDownload={onDownloadDoc} />}
       {x.turn?.stopped && <p className="text-[13px] text-ink-3">Stopped. What was written stays; ask again any time.</p>}
       {report && <ReportCard report={report} showOverview={!answering && !live} onSource={onSource} />}
       {x.turn?.capabilities && <CapabilitiesCard data={x.turn.capabilities} disabled={locked} onSend={onSend} />}

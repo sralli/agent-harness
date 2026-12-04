@@ -50,11 +50,13 @@ class FollowUpOut(BaseModel):
 
 
 class ReportOut(BaseModel):
-    """The two model-written parts of a run report. Everything else is built from records."""
+    """The model-written parts of a report and its documents. Everything else comes from records."""
 
     overview: str
     mentions: list[str] = []  # noqa: RUF012  # finding and source ids the overview restates
     follow_ups: list[FollowUpOut] = []  # noqa: RUF012
+    summary: str = ""  # a short paragraph for the document's summary section
+    meaning: str = ""  # a short paragraph for its "what this means" section
 
 
 class WriteCodeOut(BaseModel):

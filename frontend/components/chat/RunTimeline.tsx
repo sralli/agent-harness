@@ -49,7 +49,7 @@ export function RunTimeline({ tracker, running, answering, stopped, agentLine }:
       {open && (
         <div className="mt-1 space-y-3 border-l border-line pl-4">
           {agentLine && <p className="text-ink-3">{agentLine}</p>}
-          <StepList rows={rows} />
+          <StepList rows={rows} saved={tracker.saved} />
         </div>
       )}
     </section>

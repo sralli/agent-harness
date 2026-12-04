@@ -93,7 +93,21 @@ def decide(
     return "counsel_review", 4
 
 
-def advice(action: str, rule: int, inv: str, closest: str | None, missing: list[str]) -> Rec:
+def why_more_evidence(
+    missing: list[str], failed: bool, public: list[str], close: int, total: int, near: str
+) -> str:
+    """The reason for "more evidence first", in plain words (the rule number stays in `rule`)."""
+    if missing:
+        return "detail not written down: " + ", ".join(missing)
+    if failed:
+        return "a prior-art publication could not be fetched, so the comparison is incomplete"
+    shown = (
+        "a public " + public[0] + " is recorded" if public else "a public disclosure is recorded"
+    )
+    return f"{shown} and {close} of {total} features overlap {near}"
+
+
+def advice(action: str, inv: str, closest: str | None, why: str) -> Rec:
     near = closest or "the reviewed families"
     if action == "counsel_review":
         return {
@@ -103,7 +117,7 @@ def advice(action: str, rule: int, inv: str, closest: str | None, missing: list[
             ],
             "would_change_if": [
                 "a newly found publication overlaps most of " + inv + "'s features",
-                "a public disclosure of " + inv + " turns out to be outside counsel's window",
+                "a public disclosure of " + inv + " turns out to be earlier or wider than recorded",
             ],
         }
     if action == "deprioritise":
@@ -117,7 +131,6 @@ def advice(action: str, rule: int, inv: str, closest: str | None, missing: list[
                 "the closest family is found to cover less than the matrix suggests",
             ],
         }
-    why = ("detail not written down: " + ", ".join(missing)) if missing else "see rule " + str(rule)
     return {
         "tradeoffs": [
             "gain: counsel receives a complete picture (" + why + ")",
@@ -201,7 +214,12 @@ for note_id in note_ids:
         if missing_line
         else []
     )
-    public = any(d["invention_id"] == inv and "public" in d["kind"] for d in history)
+    public_kinds = [
+        d["kind"].split("(")[0].strip()
+        for d in history
+        if d["invention_id"] == inv and "public" in d["kind"]
+    ]
+    public = bool(public_kinds)
     action, rule = decide(bool(missing), public, close, len(feats), bool(failed))
     out.append(
         {
@@ -213,7 +231,19 @@ for note_id in note_ids:
             "features_total": len(feats),
             "cites": cites,
             "research_refs": research_refs,
-            **advice(action, rule, inv, closest, missing),
+            **advice(
+                action,
+                inv,
+                closest,
+                why_more_evidence(
+                    missing,
+                    bool(failed),
+                    public_kinds,
+                    close,
+                    len(feats),
+                    closest or "the reviewed families",
+                ),
+            ),
         }
     )
 

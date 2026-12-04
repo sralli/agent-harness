@@ -59,7 +59,7 @@ class ResearchFindings:
             self.add(
                 "conflict",
                 f"{c.company} shows two different {word}s: " + " versus ".join(values) + ".",
-                [self.source(v, f"{c.company} page") for v in c.values],
+                [self.source(v, f"{c.company} page, {v.value or 'Unknown'}") for v in c.values],
             )
 
     def typed(self) -> None:

@@ -141,15 +141,17 @@ export function sourceAction(s: ReportSource): SourceAction {
 /** A follow-up or an example chip sends this text as the next message. */
 export const promptOf = (c: FollowUp | string): string => (typeof c === "string" ? c : c.prompt);
 
-export interface CitedFinding { n: number; finding: Finding; source: ReportSource | null }
+export interface CitedFinding { n: number; finding: Finding; source: ReportSource | null; shown: ReportSource[] }
 
-/** What each [n] in the answer stands for: its finding and the first source that has an excerpt (else the first source). Only numbers the report lists resolve. */
+/** What each [n] in the answer stands for: its finding and the first source that has an excerpt (else the first source); a conflict lists all its sources. Only numbers the report lists resolve. */
 export function citedFindings(report: Report): Map<number, CitedFinding> {
   const out = new Map<number, CitedFinding>();
   for (const c of report.citations) {
     const finding = report.findings.find((f) => f.id === c.finding_id);
     if (finding === undefined) continue;
-    out.set(c.n, { n: c.n, finding, source: finding.sources.find((s) => s.excerpt !== null) ?? finding.sources[0] ?? null });
+    const source = finding.sources.find((s) => s.excerpt !== null) ?? finding.sources[0] ?? null;
+    // a conflict shows every side with its excerpt; any other finding shows the one source a click opens
+    out.set(c.n, { n: c.n, finding, source, shown: finding.kind === "conflict" ? finding.sources : source === null ? [] : [source] });
   }
   return out;
 }

@@ -11,12 +11,15 @@ import hashlib
 import io
 import json
 import sys
+import tempfile
 from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
 
 import demo  # pyright: ignore[reportMissingImports]  # next to this script
 from harness.adapters.models.fake_rules import register_fake_rules
+from harness.api.documents.files import OutputWriter
+from harness.api.documents.service import DocumentService
 from harness.core.models import FakeEngine, ModelSwitch, RuleRegistry
 from harness.domain.context import StepContext
 from harness.domain.records import ToolCallRecord
@@ -63,6 +66,9 @@ class Measured:
         default_factory=dict
     )  # check -> result, from the stores
     robustness: dict[str, str] = field(default_factory=dict)
+    documents: list[str] = field(
+        default_factory=list
+    )  # file names of the documents built
 
     @property
     def tool_calls(self) -> int:
@@ -200,6 +206,11 @@ async def measure(mode: ExecutionMode) -> Measured:
                     secs = (s.finished_at - s.started_at).total_seconds()
                     key = f"{s.agent}/{s.phase}"
                     m.phases[key] = m.phases.get(key, 0.0) + secs
+        # the documents are built from the stored records, so both modes must write the same ones
+        writer = OutputWriter(Path(tempfile.mkdtemp(prefix="harness-docs-")))
+        docs = DocumentService(w.artifacts, w.runs, w.steps, w.clock, writer)
+        for thread in dict.fromkeys(w.threads):
+            m.documents += [c.filename for c in await docs.sync(demo.USER, thread)]
         for row in await w.artifacts.list_for_user(demo.USER):
             digest = hashlib.sha256(row.content.encode()).hexdigest()[:8]
             m.artifacts.setdefault(row.kind, []).append(digest)
@@ -261,6 +272,10 @@ def differences(a: Measured, b: Measured) -> list[str]:
             out.append(
                 f"robustness {key}: code {a.robustness.get(key)}, tools {b.robustness.get(key)}"
             )
+    if sorted(a.documents) != sorted(b.documents):
+        out.append(
+            f"documents: code {sorted(a.documents)}, tools {sorted(b.documents)}"
+        )
     for step in sorted(set(a.step_calls) | set(b.step_calls)):
         left, right = a.step_calls.get(step, []), b.step_calls.get(step, [])
         if left != right:
@@ -368,6 +383,15 @@ def report(code: Measured, tools: Measured) -> str:
                     else "NO",
                 ]
                 for k in sorted(set(code.artifacts) | set(tools.artifacts))
+            ],
+        ),
+        "## Documents built from the stored records",
+        "",
+        *_table(
+            ["mode", "documents", "files"],
+            [
+                [m.mode.value, len(m.documents), ", ".join(sorted(m.documents))]
+                for m in both
             ],
         ),
         "## Quality (same checks, each mode)",

@@ -1,4 +1,4 @@
-"""report: the overview and follow-ups of a finished run, read from the findings given.
+"""report: the overview, follow-ups and document paragraphs of a run, read from the findings.
 
 Facts: `agent`, `status`, `findings` (each `{id, kind, text, sources}`) and
 `suggested_follow_ups` (`{label, prompt}`). The overview counts the findings by kind; the
@@ -47,4 +47,17 @@ def report_rule(inputs: ModelInputs, ctx: StepContext) -> dict[str, Any]:  # Any
         {"label": s.get("label", ""), "prompt": s.get("prompt", ""), "mentions": []}
         for s in rows(facts.get("suggested_follow_ups"))
     ]
-    return {"overview": overview, "mentions": [], "follow_ups": follow_ups}
+    open_items = counts["conflict"] + counts["unknown"]
+    meaning = (
+        f"{open_items} of the {len(found)} findings are conflicts or unknowns, so those are the "
+        "places to look first before relying on the rest."
+        if found and open_items
+        else ""
+    )
+    return {
+        "overview": overview,
+        "mentions": [],
+        "follow_ups": follow_ups,
+        "summary": overview,
+        "meaning": meaning,
+    }

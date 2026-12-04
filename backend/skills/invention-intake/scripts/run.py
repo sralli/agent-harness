@@ -28,6 +28,19 @@ def missing_fields(text: str) -> list[str]:
     return [re.sub(r"^the\s+", "", p.strip()) for p in parts if p.strip()]
 
 
+def business_priority(inv: str) -> Rec:
+    """The venture's own rank and reason for one invention, as recorded."""
+    found = next((p for p in priorities if p["invention_id"] == inv), None)
+    if found is None:
+        return unknown("no business priority is recorded for " + inv)
+    return {
+        "rank": found["business_rank"],
+        "of": len(priorities),
+        "reason": found["reason"],
+        "source": "venture/priorities",
+    }
+
+
 def contributor_rows(names: list[str], people: list[Rec]) -> list[Rec]:
     by_name = {p["name"]: p for p in people}
     rows: list[Rec] = []
@@ -49,6 +62,7 @@ def contributor_rows(names: list[str], people: list[Rec]) -> list[Rec]:
 
 people = json.loads(docs.read(id="people/contributors")["text"])["contributors"]
 history = json.loads(docs.read(id="history/disclosures")["text"])["disclosures"]
+priorities = json.loads(docs.read(id="venture/priorities")["text"])["priorities"]
 note_ids = sorted(
     i["id"] for i in docs.list(query="engineering note")["items"] if i["id"].startswith("notes/")
 )
@@ -82,6 +96,7 @@ for note_id in note_ids:
         "contributors": contributor_rows(names, people)
         if names
         else unknown("no contributors listed"),
+        "business_priority": business_priority(inv),
         "disclosures": [d for d in history if d["invention_id"] == inv],
         "unknowns": [
             {"field": f, "reason": "the note says this is not written down"}

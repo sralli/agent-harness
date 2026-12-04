@@ -18,34 +18,34 @@ comparison (tokens, quality) needs `ANTHROPIC_API_KEY` and is not part of this r
 
 | metric | code | tools |
 | --- | --- | --- |
-| tool calls (whole story, loop and direct (not a loop step)s) | 274 | 274 |
-| model calls (whole story) | 26 | 377 |
+| tool calls (whole story, loop and direct (not a loop step)s) | 275 | 275 |
+| model calls (whole story) | 26 | 378 |
 |   model calls: next_action | 24 | 24 |
 |   model calls: route | 2 | 2 |
-|   model calls: tool_call | 0 | 351 |
+|   model calls: tool_call | 0 | 352 |
 
 ## Wall-clock per phase (seconds)
 
 | story part | code | tools |
 | --- | --- | --- |
-| 1 agents | 0.69 | 0.37 |
-| 2 selection, approval, send | 0.36 | 0.12 |
-| 3 change, restart, recheck | 0.27 | 0.13 |
+| 1 agents | 0.49 | 0.31 |
+| 2 selection, approval, send | 0.25 | 0.09 |
+| 3 change, restart, recheck | 0.18 | 0.09 |
 
 | loop phase (step records) | code | tools |
 | --- | --- | --- |
 | patent/compare | 0.000 | 0.000 |
-| patent/intake | 0.105 | 0.034 |
+| patent/intake | 0.070 | 0.027 |
 | patent/packet | 0.000 | 0.000 |
-| patent/prior_art | 0.046 | 0.012 |
+| patent/prior_art | 0.031 | 0.010 |
 | patent/recommend | 0.000 | 0.000 |
 | patent/select | 0.000 | 0.000 |
-| research/check | 0.050 | 0.032 |
-| research/discover | 0.085 | 0.024 |
-| research/publish | 0.043 | 0.003 |
-| research/scope | 0.042 | 0.005 |
-| research/synthesize | 0.138 | 0.168 |
-| research/voice | 0.042 | 0.005 |
+| research/check | 0.037 | 0.027 |
+| research/discover | 0.064 | 0.019 |
+| research/publish | 0.027 | 0.002 |
+| research/scope | 0.041 | 0.004 |
+| research/synthesize | 0.086 | 0.145 |
+| research/voice | 0.029 | 0.004 |
 
 ## Tool calls per step
 
@@ -55,7 +55,7 @@ comparison (tokens, quality) needs `ANTHROPIC_API_KEY` and is not part of this r
 | ask2-request-handoff | direct (not a loop step) | 4 | 4 | yes |
 | ask3-request-handoff | direct (not a loop step) | 4 | 4 | yes |
 | handoff-late | direct (not a loop step) | 1 | 1 | yes |
-| patent-run-s0 | patent/intake | 11 | 11 | yes |
+| patent-run-s0 | patent/intake | 12 | 12 | yes |
 | patent-run-s1 | patent/intake | 6 | 6 | yes |
 | patent-run-s3 | patent/prior_art | 11 | 11 | yes |
 | patent-run-s5 | patent/compare | 12 | 12 | yes |
@@ -83,6 +83,7 @@ comparison (tokens, quality) needs `ANTHROPIC_API_KEY` and is not part of this r
 | competitor-matrix | 1 | 1 | yes |
 | counsel-questions | 1 | 1 | yes |
 | counsel_packet | 3 | 3 | yes |
+| document | 4 | 4 | yes |
 | experiment | 1 | 1 | yes |
 | feature-matrix | 2 | 2 | yes |
 | field-validation | 2 | 2 | yes |
@@ -100,6 +101,13 @@ comparison (tokens, quality) needs `ANTHROPIC_API_KEY` and is not part of this r
 | selection | 2 | 2 | yes |
 | typed-findings | 1 | 1 | yes |
 | voice-of-customer | 1 | 1 | yes |
+
+## Documents built from the stored records
+
+| mode | documents | files |
+| --- | --- | --- |
+| code | 4 | competitor-landscape-v1.md, counsel-packet-INV-1-v1.md, counsel-packet-INV-4-v1.md, invention-review-memo-v1.md |
+| tools | 4 | competitor-landscape-v1.md, counsel-packet-INV-1-v1.md, counsel-packet-INV-4-v1.md, invention-review-memo-v1.md |
 
 ## Quality (same checks, each mode)
 

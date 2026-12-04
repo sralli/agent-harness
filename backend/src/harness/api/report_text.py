@@ -176,7 +176,11 @@ def overview(agent: str, findings: list[ReportFinding], status: str) -> str:
 
 # Ids the model may mention are the findings' F-numbers and the sources' ids.
 ID_LIKE = re.compile(r"\b(?:F\d+|src_[0-9a-f]+|exc_[0-9a-f]+|SYN-[A-Z]{2}-\d+)\b")
-LEGAL_WORDS = re.compile(r"patentab|infring|freedom to operate|legal opinion", re.IGNORECASE)
+LEGAL_WORDS = re.compile(
+    r"patentab|infring|freedom to operate|legal opinion|novel|obvious|inventive step|deadline"
+    r"|grace period|file by|file before|\bclaims?\b|priority date",
+    re.IGNORECASE,
+)
 
 
 # [F1], [F1, F2] or [src_x] in brackets, or a bare F-number or source id. A publication number

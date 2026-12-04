@@ -1,4 +1,5 @@
 import { parseCapabilities, parseReport, type Capabilities, type Report } from "../../../components/report/model";
+import { parseDocCard, upsertDoc, type DocCard } from "../../../components/documents/model";
 import { parseTable, type TableData } from "../../../components/cards/tables";
 import { emptyTracker, reduceTracker, type TrackerEvent, type TrackerState } from "../../../components/tracker/model";
 import { toInterrupt, type AgUiEvent, type ChatMessage, type Interrupt, type RunOutcome, type StepSummary } from "./contract";
@@ -12,6 +13,7 @@ export interface Turn {
   competitors: TableData | null; // the competitor table this run produced
   recommendations: TableData | null; // the recommendation table this run produced
   report: Report | null; // the run report this run produced
+  documents: DocCard[]; // the documents this run wrote or rebuilt, one card each
   capabilities: Capabilities | null; // what the agents can do, sent with a clarifying reply
   stopped: boolean; // the person pressed Stop: the text so far stays and the run can be asked about again
 }
@@ -37,14 +39,21 @@ export const initialState: ChatState = {
 
 /** Pure reducer: every AG-UI event maps to the next chat state. */
 export function reduce(state: ChatState, event: AgUiEvent): ChatState {
-  return withTurn(reduceChat(state, event), event);
+  return reduceWith(state, event, true);
+}
+
+/** The same, for events the page reads while only asking how a run stands: they add no turn. */
+export function reduceWith(state: ChatState, event: AgUiEvent, startsTurn: boolean): ChatState {
+  return withTurn(reduceChat(state, event), event, startsTurn);
 }
 
 /** Feed the event to the tracker state of the run it belongs to, starting a turn on RUN_STARTED. */
-function withTurn(state: ChatState, event: AgUiEvent): ChatState {
+function withTurn(state: ChatState, event: AgUiEvent, startsTurn: boolean): ChatState {
+  // `startsTurn` is false when the page only asks how a stopped run stands: a fresh run id there is not a new exchange
   if (event.type === "RUN_STARTED" && !state.turns.some((t) => t.runId === event.runId)) {
+    if (!startsTurn) return state;
     const lastUser = [...state.messages].reverse().find((m) => m.role === "user");
-    const turn: Turn = { runId: event.runId, userMessageId: lastUser?.id ?? null, tracker: emptyTracker, messageIds: [], competitors: null, recommendations: null, report: null, capabilities: null, stopped: false };
+    const turn: Turn = { runId: event.runId, userMessageId: lastUser?.id ?? null, tracker: emptyTracker, messageIds: [], competitors: null, recommendations: null, report: null, documents: [], capabilities: null, stopped: false };
     return { ...state, turns: [...state.turns, turn] };
   }
   const current = state.turns.find((t) => t.runId === state.runId);
@@ -61,6 +70,10 @@ function customOf(turn: Turn, name: string, value: unknown): Turn {
     case "table.competitors": return { ...turn, competitors: parseTable(value) };
     case "table.recommendations": return { ...turn, recommendations: parseTable(value) };
     case "report.ready": return { ...turn, report: parseReport(value) };
+    case "document.ready": {
+      const card = parseDocCard(value);
+      return card === null ? turn : { ...turn, documents: upsertDoc(turn.documents, card) };
+    }
     case "capabilities": return { ...turn, capabilities: parseCapabilities(value) };
     case "run.stopped": return { ...turn, stopped: true };
     default: return turn;
@@ -70,7 +83,7 @@ function customOf(turn: Turn, name: string, value: unknown): Turn {
 function reduceChat(state: ChatState, event: AgUiEvent): ChatState {
   switch (event.type) {
     case "RUN_STARTED":
-      return { ...state, threadId: event.threadId, runId: event.runId, running: true, pending: null, error: null };
+      return { ...state, threadId: event.threadId, runId: event.runId, running: true, error: null }; // an open card stays until the server's last event says otherwise
     case "RUN_FINISHED":
       return { ...finishRun(state, event.outcome), streamingId: null, answering: false };
     case "RUN_ERROR":

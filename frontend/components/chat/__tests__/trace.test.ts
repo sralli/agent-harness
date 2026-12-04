@@ -60,3 +60,24 @@ test("a repeated ask for the same thing is counted once, and refs read in words"
   assert.equal(friendlyRef("SYN-US-4100001@34e0dd62"), "Publication SYN-US-4100001");
   assert.equal(friendlyRef("Competitor matrix v1"), "Competitor matrix v1");
 });
+
+test("a conflict citation carries both sides, each with its excerpt", () => {
+  const src = (id: string, label: string, excerpt: string) => ({ id, label, excerpt, url: null, date: null, artifact: null });
+  const report = parseReport({
+    title: "r", agent: "research", overview: "Prices differ [1].", stats: { steps: 1, tool_calls: 1, outputs: 1, unverified: 0 }, follow_ups: [], caveats: [],
+    findings: [{ id: "F1", text: "NimbleRoom shows two prices", kind: "conflict", sources: [src("src_a", "NimbleRoom page, $4", "Price: $4 per sensor per month"), src("src_b", "NimbleRoom page, $6", "Count plan: $6 per sensor per month, minimum 20 sensors.")] }],
+    citations: [{ n: 1, finding_id: "F1" }],
+  });
+  assert.ok(report);
+  const cited = citedFindings(report).get(1);
+  assert.deepEqual(cited?.shown.map((s) => s.excerpt), ["Price: $4 per sensor per month", "Count plan: $6 per sensor per month, minimum 20 sensors."]);
+});
+
+test("the company merge is worded from the saved results, not the number of calls", () => {
+  let t = reduceTracker(emptyTracker, snapshot(step("s1", 1, "done")));
+  for (let i = 0; i < 10; i++) t = reduceTracker(t, call(`c${i}`, "companies.resolve"));
+  t = reduceTracker(t, { type: "CUSTOM", name: "artifact.saved", value: { artifact_id: "a1", version: 1, kind: "competitor-leads", name: "Leads", detail: "10 leads", status: "current", made_from: [] } } as TrackerEvent);
+  t = reduceTracker(t, { type: "CUSTOM", name: "artifact.saved", value: { artifact_id: "a2", version: 1, kind: "company-list", name: "Companies", detail: "5 companies", status: "current", made_from: [] } } as TrackerEvent);
+  assert.equal(pastSummary(t), "Merged 10 leads into 5 companies");
+  assert.equal(pastSummary(reduceTracker(emptyTracker, call("x", "companies.resolve"))), "Merged leads into companies");
+});

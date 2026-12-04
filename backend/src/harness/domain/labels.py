@@ -41,6 +41,7 @@ KIND_NAMES: Mapping[str, str] = {
     "feature-matrix": "Claim chart",
     "recommendations": "Recommendations",
     "run-report": "Run report",
+    "document": "Document",
     "selection": "Your selection",
     "field-validation": "Field checks",
     "counsel_packet": "Counsel packet",
@@ -267,6 +268,10 @@ def _detail(kind: str, body: JsonValue) -> tuple[str, FieldCounts | None]:
     if kind == "recommendations":
         n = _list_size(body, "recommendations")
         return (_count(n, "recommendation") if n is not None else ""), None
+    if kind == "document" and isinstance(body, dict):
+        header = body.get("header")
+        text = header.get("description") if isinstance(header, dict) else None
+        return (text if isinstance(text, str) else ""), None
     if kind == "run-report":
         n = _list_size(body, "findings")
         return (_count(n, "finding") if n is not None else ""), None
@@ -296,6 +301,10 @@ def _detail(kind: str, body: JsonValue) -> tuple[str, FieldCounts | None]:
 
 def _name(kind: str, body: JsonValue) -> str:
     subject = _subject(body, kind)
+    if kind == "document" and isinstance(body, dict):
+        header = body.get("header")
+        title = header.get("title") if isinstance(header, dict) else None
+        return title if isinstance(title, str) else "Document"
     if kind.startswith("invention-record-"):
         return f"Invention record · {subject}"
     if kind == "form" and isinstance(body, dict):
