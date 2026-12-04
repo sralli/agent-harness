@@ -22,9 +22,12 @@ import urllib.request
 
 from screenshots import (  # pyright: ignore[reportMissingImports]  # sibling script, run from scripts/
     API,
+    API_PORT,
     ROOT,
     WEB,
     fresh_database,
+    start_web,
+    stop_web,
     wait_for,
 )
 
@@ -46,7 +49,7 @@ def serve(url: str) -> None:
         lambda: create_app(settings, {}),
         factory=True,
         host="127.0.0.1",
-        port=8000,
+        port=API_PORT,
         log_level="warning",
     )
 
@@ -62,7 +65,9 @@ def start_api(url: str) -> subprocess.Popen[bytes]:
 def drive(phase: str, state: str) -> int:
     shots = ROOT / "scripts" / "walkthrough.mjs"
     return subprocess.run(
-        ["node", str(shots), phase, str(OUT), state], check=False
+        ["node", str(shots), phase, str(OUT), state],
+        check=False,
+        env={**os.environ, "WEB_URL": WEB},
     ).returncode
 
 
@@ -79,18 +84,15 @@ def main() -> int:
         f"{API}/auth/register", body.encode(), {"Content-Type": "application/json"}
     )
     urllib.request.urlopen(req).read()
+    env = {**os.environ, "HARNESS_API_URL": API}  # the rewrites are fixed at build time
     subprocess.run(
         ["npm", "run", "build"],
         cwd=ROOT / "frontend",
         check=True,
         stdout=subprocess.DEVNULL,
+        env=env,
     )
-    web = subprocess.Popen(
-        ["npx", "next", "start", "-p", "3000"],
-        cwd=ROOT / "frontend",
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-    )
+    web = start_web(env)
     keep = os.environ.get("WALKTHROUGH_KEEP_OPEN") == "1"
     state = str(OUT / "state.json")
     try:
@@ -111,8 +113,7 @@ def main() -> int:
                 flush=True,
             )
         else:
-            web.terminate()
-            subprocess.run(["pkill", "-f", "next-server"], check=False)
+            stop_web(web)
             api.terminate()
 
 

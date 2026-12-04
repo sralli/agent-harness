@@ -1,4 +1,4 @@
-"""FastAPI routes: POST /agui (SSE stream) and GET /runs/{run_id}/history."""
+"""FastAPI routes: POST /agui (SSE stream), GET /runs/{run_id}/history and GET /artifacts/{id}."""
 
 from collections.abc import AsyncIterator, Awaitable, Callable
 from typing import Annotated
@@ -9,7 +9,13 @@ from ag_ui.encoder import EventEncoder
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import StreamingResponse
 
-from harness.api.agui.history import MODE_UNKNOWN, RunHistory, RunHistoryReader
+from harness.api.agui.history import (
+    MODE_UNKNOWN,
+    ArtifactDetail,
+    ArtifactReader,
+    RunHistory,
+    RunHistoryReader,
+)
 from harness.api.agui.service import AguiService
 from harness.api.change_command import CHANGES_AGENT
 from harness.domain.errors import NotFound
@@ -27,6 +33,7 @@ def build_history_router(
 ) -> APIRouter:
     """GET /runs/{run_id}/history on its own, for an app that has no root graph yet."""
     reader = RunHistoryReader(steps, tool_calls, artifacts, runs, mode)
+    artifact_reader = ArtifactReader(artifacts)
     router = APIRouter()
     user_dep = Depends(current_user)
 
@@ -41,6 +48,15 @@ def build_history_router(
             thread = [r.run_id for r in await runs.list_for_thread(user_id, run.thread_id)]
             return await reader.read_thread(user_id, [r for r in thread if r != run_id], run_id)
         return await reader.read(user_id, run_id)
+
+    @router.get("/artifacts/{artifact_id}")
+    async def artifact(  # pyright: ignore[reportUnusedFunction]
+        artifact_id: str, user_id: Annotated[UUID, user_dep], version: int | None = None
+    ) -> ArtifactDetail:
+        try:
+            return await artifact_reader.read(user_id, artifact_id, version)
+        except NotFound as exc:  # another user's artifact looks the same as a missing one
+            raise HTTPException(status_code=404, detail="artifact not found") from exc
 
     return router
 

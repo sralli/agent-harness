@@ -8,6 +8,7 @@ from pydantic import BaseModel, JsonValue
 
 from harness.api.agui.artifact_view import ArtifactDescriber, ArtifactSummary
 from harness.api.agui.mapping import step_view
+from harness.domain.errors import NotFound
 from harness.domain.labels import call_outcome
 from harness.domain.types import Unknown, VersionRef
 from harness.ports import ArtifactStore, RunStore, StepStore, ToolCallLog
@@ -26,6 +27,10 @@ class ToolCallView(BaseModel):
 
 class ArtifactView(ArtifactSummary):
     content: str
+
+
+class ArtifactDetail(ArtifactView):
+    versions: list[int]  # every saved version of this artifact, oldest first
 
 
 class RunHistory(BaseModel):
@@ -109,3 +114,23 @@ class RunHistoryReader:
             mode=self._mode,
             execution_mode=run.mode.value if run is not None else EXECUTION_MODE_UNKNOWN,
         )
+
+
+class ArtifactReader:
+    """Reads one artifact version with its content and the list of its versions. Always per user."""
+
+    def __init__(self, artifacts: ArtifactStore) -> None:
+        self._artifacts = artifacts
+        self._describer = ArtifactDescriber(artifacts)
+
+    async def read(self, user_id: UUID, artifact_id: str, version: int | None) -> ArtifactDetail:
+        record = await self._artifacts.get(user_id, artifact_id, version)
+        if record is None:
+            raise NotFound(f"artifact {artifact_id}")
+        versions = sorted(
+            r.version
+            for r in await self._artifacts.list_for_user(user_id)
+            if r.artifact_id == artifact_id
+        )
+        summary = await self._describer.describe(user_id, record)
+        return ArtifactDetail(**summary.model_dump(), content=record.content, versions=versions)

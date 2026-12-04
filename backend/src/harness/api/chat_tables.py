@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from typing import Any
 from uuid import UUID
 
@@ -69,43 +70,102 @@ async def competitor_table(artifacts: ArtifactStore, user_id: UUID, refs: list[s
     return {"columns": ["Domains", "Page check"], "rows": rows}
 
 
+class _ResearchRef(BaseModel):
+    id: str
+
+
 class _Recommendation(BaseModel):
     candidate: str
     action: str
     closest_family: str | None = None
     features_close: int | None = None
     features_total: int | None = None
+    cites: list[str] = []  # noqa: RUF012
+    tradeoffs: list[str] = []  # noqa: RUF012
     would_change_if: list[str] = []  # noqa: RUF012
+    missing: list[str] = []  # noqa: RUF012
+    research_refs: list[str | _ResearchRef] = []  # noqa: RUF012  # REF15 may add this field
 
 
 class _Recommendations(BaseModel):
     recommendations: list[_Recommendation]
+    unverified_publications: list[str] = []  # noqa: RUF012
+
+
+_MISSING_NOTE = re.compile(r"detail not written down:\s*([^)]+)")
 
 
 def _unknown_if_none(text: str | None) -> Json:
     return {"state": "known", "text": text} if text else {"state": "unknown"}
 
 
+def _chip(ref: str, *, research: bool) -> Json:
+    ident, at, version = ref.rpartition("@")
+    if not at:
+        return {"id": ref, "sourceId": ref, "label": ref, "research": research}
+    label = f"{ident} v{version}" if version.isdigit() else ref
+    return {"id": ref, "sourceId": ident, "label": label, "research": research}
+
+
+def _sources_cell(rec: _Recommendation) -> Json:
+    research = [r if isinstance(r, str) else r.id for r in rec.research_refs]
+    chips = [_chip(c, research=False) for c in rec.cites]
+    chips += [_chip(r, research=True) for r in research]
+    if not chips:
+        return {"state": "unknown"}
+    return {"state": "known", "text": f"{len(chips)} cited", "chips": chips}
+
+
+def _missing_items(rec: _Recommendation, unfetched: list[str]) -> list[str]:
+    noted = [
+        part.strip()
+        for line in rec.tradeoffs
+        if (m := _MISSING_NOTE.search(line))
+        for part in m.group(1).split(",")
+    ]
+    gaps = [*dict.fromkeys([*rec.missing, *noted])]
+    return [*gaps, *(f"Publication not fetched: {u}" for u in unfetched)]
+
+
+def _list_cell(items: list[str]) -> Json:
+    if not items:
+        return {"state": "known", "text": "None recorded"}
+    return {"state": "known", "text": "; ".join(items), "items": items}
+
+
 async def recommendation_table(
     artifacts: ArtifactStore, user_id: UUID, refs: list[str]
 ) -> Json | None:
-    """One row per candidate: the next action, the closest prior art and what would change it."""
+    """One row per candidate: action, prior art, sources, gaps, concerns, what would change it."""
     raw = await _latest(artifacts, user_id, refs, "recommendations")
     if raw is None:
         return None
+    parsed = _Recommendations.model_validate_json(raw)
     rows: list[Json] = []
-    for rec in _Recommendations.model_validate_json(raw).recommendations:
+    for rec in parsed.recommendations:
         close = (
             f"{rec.features_close} of {rec.features_total} features close"
             if rec.features_close is not None and rec.features_total is not None
             else None
         )
+        concerns = [t.removeprefix("cost: ") for t in rec.tradeoffs if t.startswith("cost: ")]
         cells = [
             {"state": "known", "text": rec.action.replace("_", " ").capitalize()},
             _unknown_if_none(rec.closest_family),
             _unknown_if_none(close),
+            _sources_cell(rec),
+            _list_cell(_missing_items(rec, parsed.unverified_publications)),
+            _list_cell(concerns),
             _unknown_if_none(rec.would_change_if[0] if rec.would_change_if else None),
         ]
         rows.append({"key": rec.candidate, "label": rec.candidate, "cells": cells})
-    columns = ["Next action", "Closest prior art", "Overlap", "Would change if"]
+    columns = [
+        "Next action",
+        "Closest prior art",
+        "Overlap",
+        "Sources",
+        "Missing information",
+        "Concerns",
+        "Would change if",
+    ]
     return {"columns": columns, "rows": rows}
