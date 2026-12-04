@@ -78,5 +78,13 @@
   {
     "id": "p20",
     "prompt": "Look at this"
+  },
+  {
+    "id": "p21",
+    "prompt": "Which of our inventions should we take to a patent attorney, and why?"
+  },
+  {
+    "id": "p22",
+    "prompt": "Who already solves this problem, what do customers complain about, and what should we test next?"
   }
 ]

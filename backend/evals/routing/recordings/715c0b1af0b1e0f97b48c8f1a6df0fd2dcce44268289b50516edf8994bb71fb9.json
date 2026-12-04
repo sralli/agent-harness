@@ -3,7 +3,7 @@
   "inputs_hash": "3b8b6e8422bab521e11ab26f89e315b8698b868a262b756536e7c37ba6479f18",
   "output": {
     "agent": "research",
-    "reason": "The user asks which alternatives small farms use today and what is missing, which matches the research agent's purpose of explaining existing solutions and customer gaps."
+    "reason": "The user asks which alternatives small farms use today and what customers say is missing, which matches the research agent's purpose of explaining existing solutions and unmet customer needs."
   },
   "purpose": "route"
 }

@@ -3,7 +3,7 @@
   "inputs_hash": "6578a7c341952da91fdea0aea127450ac8a66eb81b488c04f3e44e1cbb0f0ad5",
   "output": {
     "agent": "research",
-    "reason": "The message asks who already offers battery recycling services in Europe, which matches the research agent's purpose of explaining who already solves a problem."
+    "reason": "The user wants to know who already offers battery recycling services in Europe, which matches the research agent's purpose of identifying existing solutions."
   },
   "purpose": "route"
 }

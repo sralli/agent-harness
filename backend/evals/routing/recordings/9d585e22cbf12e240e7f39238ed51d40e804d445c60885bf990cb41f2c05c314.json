@@ -3,7 +3,7 @@
   "inputs_hash": "ef024f1c3ec7f39cf0e44bcacd048aa15ce209d7a4e92f23ef3419cbf5157e06",
   "output": {
     "agent": "patent",
-    "reason": "Building a feature-by-reference matrix for candidate inventions is a patent-analysis task aligned with reviewing inventions and preparing disclosure documents."
+    "reason": "Building a feature-by-reference matrix for candidate inventions is patent analysis work, matching the patent agent's invention review and disclosure preparation purpose."
   },
   "purpose": "route"
 }

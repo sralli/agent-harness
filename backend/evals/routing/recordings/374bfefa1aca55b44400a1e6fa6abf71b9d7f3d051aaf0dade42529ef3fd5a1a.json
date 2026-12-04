@@ -3,7 +3,7 @@
   "inputs_hash": "4e092e47232b00f0c57c0f417897fd41255fe2d11c6553bab761ab4dcf5f4d2d",
   "output": {
     "agent": "research",
-    "reason": "The user wants to know what customers dislike about existing e-bike rental apps, which matches the research agent's purpose of explaining what customers say is missing."
+    "reason": "The user wants customer complaints about existing e-bike rental apps, which matches the research agent's purpose of finding what customers say is missing from current solutions."
   },
   "purpose": "route"
 }

@@ -3,7 +3,7 @@
   "inputs_hash": "e67e956fdf82178824cd0120e9e60b7b5ce678fdf295e34566b12a9d4819ef08",
   "output": {
     "agent": "patent",
-    "reason": "The user asks which inventions are strongest against reference patents, which matches the patent agent's purpose of finding inventions worth review and assessing them."
+    "reason": "The message asks which inventions are strongest against reference patents, which matches the patent agent's invention review purpose."
   },
   "purpose": "route"
 }
