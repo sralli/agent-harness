@@ -8,6 +8,10 @@ export const ROUTES = {
   agent: "/agui", // POST RunAgentInput, responds with an SSE stream of AG-UI events
   agents: "/agents", // GET: what each agent can do (the welcome card)
   stop: (runId: string) => `/agui/runs/${encodeURIComponent(runId)}/stop`, // POST: cancel the run's work, keep its text
+  me: "/auth/me", // GET: the signed-in person
+  threads: "/threads", // GET the list, POST an empty chat
+  thread: (id: string) => `/threads/${encodeURIComponent(id)}`, // PATCH rename, DELETE hide
+  threadMessages: (id: string) => `/threads/${encodeURIComponent(id)}/messages`, // GET the whole conversation
   runHistory: (runId: string) => `/runs/${encodeURIComponent(runId)}/history`,
   artifact: (id: string, version: number | null) => `/artifacts/${encodeURIComponent(id)}${version === null ? "" : `?version=${version}`}`,
   download: (id: string, version: number | null) => `/artifacts/${encodeURIComponent(id)}/download${version === null ? "" : `?version=${version}`}`,
@@ -166,4 +170,32 @@ export interface StepSummary {
 export interface RunHistory {
   run_id: string;
   steps: Record<string, StepSummary>;
+}
+
+// ---- Threads (GET /threads, GET /threads/{id}/messages) ----------------------------
+
+export type ThreadStatus = "new" | "running" | "waiting" | "done" | "stopped" | "failed";
+
+/** One chat in the list, as the server sends it (`agent` is a string, or an Unknown object before any run). */
+export interface RawThread {
+  id: string;
+  title: string;
+  created_at: string;
+  updated_at: string;
+  agent: unknown;
+  status: ThreadStatus;
+}
+
+/** What one run showed in the chat: the person's message and the stored AG-UI events, in order. */
+export interface StoredTurn {
+  run_id: string;
+  user: { id: string; text: string };
+  events: unknown[];
+  status: unknown;
+}
+
+export interface ThreadMessages {
+  thread: RawThread;
+  turns: StoredTurn[];
+  pending: RawInterrupt | null;
 }

@@ -39,6 +39,10 @@ class RunStore(Protocol):
 
     async def list_for_thread(self, user_id: UUID, thread_id: str) -> list[RunRecord]: ...
 
+    async def list_for_user(self, user_id: UUID) -> list[RunRecord]:
+        """Every run of one person, oldest first: the thread list reads the newest per thread."""
+        ...
+
     async def list_all(self) -> list[RunRecord]:
         """System-wide, for the change tracker only: every run of every user."""
         ...

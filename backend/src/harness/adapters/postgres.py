@@ -165,6 +165,10 @@ class PgRunStore:
         )
         return [RunRecord.model_validate(r) for r in rows]
 
+    async def list_for_user(self, user_id: UUID) -> list[RunRecord]:
+        rows = await self._t.rows("user_id=%(u)s", {"u": user_id}, "created_at")
+        return [RunRecord.model_validate(r) for r in rows]
+
     async def list_all(self) -> list[RunRecord]:
         rows = await self._t.rows("TRUE", {}, "created_at")
         return [RunRecord.model_validate(r) for r in rows]

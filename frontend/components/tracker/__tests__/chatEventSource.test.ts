@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { AgUiClient } from "../../../app/(chat)/lib/client";
-import { ChatController, type SessionStore } from "../../../app/(chat)/lib/controller";
+import { ChatController } from "../../../app/(chat)/lib/controller";
 import type { RawInterrupt } from "../../../app/(chat)/lib/contract";
 import { MockEndpoint } from "../../../app/(chat)/__tests__/mockEndpoint";
 import { ChatEventSource } from "../chatEventSource";
@@ -9,12 +9,11 @@ import { TrackerController } from "../controller";
 import { stepList, type RunHistoryView, type TrackerEvent } from "../model";
 
 const raw: RawInterrupt = { id: "i1", reason: "question", message: "Which region?", metadata: { response_schema: { type: "object", properties: { region: { type: "string" } } } } };
-const store: SessionStore = { load: () => null, save: () => undefined };
 
 function setup() {
   const mock = new MockEndpoint(raw);
   const client = new AgUiClient("http://api.test", mock.fetch, () => "tok");
-  const chat = new ChatController(client, store, () => "id1");
+  const chat = new ChatController(client, () => "id1");
   const order: string[] = [];
   const source = new ChatEventSource(async (id) => { order.push("history"); return client.history(id); }, (fn) => { order.push("observe"); return chat.observe(fn); });
   return { chat, source, order };
@@ -59,7 +58,7 @@ test("observing does not change what the chat state does", async () => {
 test("events the chat emits while history is loading are applied after it, in order", async () => {
   const mock = new MockEndpoint(raw);
   const client = new AgUiClient("http://api.test", mock.fetch, () => "tok");
-  const chat = new ChatController(client, store, () => "id1");
+  const chat = new ChatController(client, () => "id1");
   let release: (h: RunHistoryView) => void = () => undefined;
   const source = new ChatEventSource(() => new Promise<RunHistoryView>((r) => { release = r; }), (fn) => chat.observe(fn));
   const tracker = new TrackerController(source);

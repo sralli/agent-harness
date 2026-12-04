@@ -6,6 +6,7 @@ import asyncio
 import logging
 import re
 from collections.abc import AsyncGenerator, AsyncIterator
+from contextlib import aclosing
 from dataclasses import dataclass
 from uuid import UUID
 
@@ -39,6 +40,7 @@ from harness.api.agui.seams import (
     TextStream,
     ThreadOwnership,
 )
+from harness.api.threads.recorder import TurnLog
 from harness.domain.errors import HarnessError, NotFound
 from harness.domain.records import StepRecord
 from harness.ports import ArtifactStore, IdFactory, StepStore
@@ -132,7 +134,9 @@ class AguiService:
         artifacts: ArtifactStore,
         word_delay: float = WORD_DELAY,
         stopper: RunStopper | None = None,
+        log: TurnLog | None = None,
     ) -> None:
+        self._log = log
         self._stopper = stopper
         self._announcer = ArtifactAnnouncer(artifacts)
         self._graph = graph
@@ -160,6 +164,20 @@ class AguiService:
         live.task.cancel()
 
     async def stream(self, user_id: UUID, request: RunAgentInput) -> AsyncGenerator[BaseEvent]:
+        """The events of one request. What the chat shows is stored as it is sent (the thread's
+        turns), so a reload or a switch to this chat shows the whole conversation again."""
+        recorder = None if self._log is None else self._log.recorder(user_id, request)
+        try:
+            async with aclosing(self._events(user_id, request)) as events:  # closes with this one
+                async for event in events:
+                    if recorder is not None:
+                        await recorder.observe(event)
+                    yield event
+        finally:
+            if recorder is not None:  # a closing connection cancels this code: finish on a task
+                await asyncio.shield(asyncio.ensure_future(recorder.close()))
+
+    async def _events(self, user_id: UUID, request: RunAgentInput) -> AsyncGenerator[BaseEvent]:
         """Caller has already run `authorize`, so another user's thread is a 404, not a stream."""
         pending = await self._graph.pending_interrupt(user_id, request.thread_id)
         run_id = pending.run_id if pending else self._ids.new_id("run")

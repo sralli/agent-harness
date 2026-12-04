@@ -10,8 +10,6 @@
 
 ## Your selection
 
-Your selection: INV-1, INV-4.
-
 - [Counsel packet INV-1](#document-doc_fd773f1240b1e150@1) (file counsel-packet-INV-1-v1.md)
 - [Counsel packet INV-4](#document-doc_47261425d51c079b@1) (file counsel-packet-INV-4-v1.md)
 

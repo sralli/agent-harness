@@ -125,6 +125,7 @@ class ChatGraph:
                 yield signal
             return
         if self._readiness.matches(message):  # not a request for work: say why it stays as it is
+            await self._changes.own_run(user_id, thread_id, run_id)  # the page loads history for it
             for signal in self._reply(await self._readiness.reply(user_id, message)):
                 yield signal
             return

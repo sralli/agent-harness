@@ -25,11 +25,16 @@ class PgThreadOwners:
         return None if row is None else row["user_id"]
 
     async def claim(self, user_id: UUID, thread_id: str) -> bool:
-        """Register the thread for this user if new. False when another user owns it."""
+        """Register the thread for this user if new. False when another user owns it, or when
+        the owner has deleted it from the list (it is hidden, not reused)."""
         async with await self._db.connect() as conn:
             await conn.execute(
                 "INSERT INTO sessions (thread_id, user_id, agent) VALUES (%s, %s, '')"
                 " ON CONFLICT (thread_id) DO NOTHING",
                 (thread_id, user_id),
             )
-        return await self.owner_of(thread_id) == user_id
+            cur = await conn.execute(
+                "SELECT user_id, deleted_at FROM sessions WHERE thread_id = %s", (thread_id,)
+            )
+            row = await cur.fetchone()
+        return row is not None and row["user_id"] == user_id and row["deleted_at"] is None
