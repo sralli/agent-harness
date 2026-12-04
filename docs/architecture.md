@@ -196,6 +196,7 @@ On boot, before the API accepts requests:
 | STATE_SNAPSHOT / STATE_DELTA | the step list (from step_records) |
 | CUSTOM `artifact.saved`, `artifact.stale`, `code.started`, `code.finished`, `subagent.*`, `recovery.*` | Outputs and Activity views |
 | CUSTOM `tool.call` | one SDK call: call key, step, tool, one-line arguments, outcome (ok, denied, failed, limit) |
+| CUSTOM `context.compacted` | tool mode trimmed or summarised old tool results: `{step_id, kind (trim, idle, summary, summary_skipped), before_tokens, after_tokens}`; the Activity tab shows one line ("Trimmed old tool results: 52k to 18k tokens") |
 | CUSTOM `route.decided` | which agent the router chose, and why |
 | CUSTOM `table.competitors`, `table.recommendations` | the competitor table after research; the advice table before the selection question |
 | CUSTOM `change.summary` | after `/changes`: what the change touched. `{changes, rerun, blocked, kept, approvals_cancelled, counsel_questions, recheck_available}`; every ref is `{id, version, kind, name}` |
