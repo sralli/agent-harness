@@ -9,7 +9,7 @@ from __future__ import annotations
 import re
 from collections import Counter
 
-from harness.api.report_models import FollowUp, ReportFinding
+from harness.api.report_models import FollowUp, ReportCitation, ReportFinding
 from harness.api.report_patent import ACTIONS
 
 MAX_FOLLOW_UPS = 4
@@ -177,3 +177,30 @@ def overview(agent: str, findings: list[ReportFinding], status: str) -> str:
 # Ids the model may mention are the findings' F-numbers and the sources' ids.
 ID_LIKE = re.compile(r"\b(?:F\d+|src_[0-9a-f]+|exc_[0-9a-f]+|SYN-[A-Z]{2}-\d+)\b")
 LEGAL_WORDS = re.compile(r"patentab|infring|freedom to operate|legal opinion", re.IGNORECASE)
+
+
+_CITED = re.compile(r"[ \t]*\[?\b(F\d+|src_[0-9a-f]+|exc_[0-9a-f]+|SYN-[A-Z]{2}-\d+)\b\]?")
+
+
+def numbered(text: str, findings: list[ReportFinding]) -> tuple[str, list[ReportCitation]]:
+    """The overview with each finding or source id turned into a numbered marker [n], in order of
+    first use. A source id points at the first finding that rests on it. Only ids of stored
+    findings and sources reach here (the model's text is validated first), so every marker
+    resolves; an id that does not is dropped rather than shown raw."""
+    owner: dict[str, str] = {}
+    for f in findings:
+        owner.setdefault(f.id, f.id)
+        for s in f.sources:
+            owner.setdefault(s.id, f.id)
+    order: dict[str, int] = {}
+
+    def swap(m: re.Match[str]) -> str:
+        finding = owner.get(m.group(1))
+        if finding is None:
+            return ""
+        n = order.setdefault(finding, len(order) + 1)
+        return f" [{n}]"
+
+    shown = _CITED.sub(swap, text)
+    shown = re.sub(r"\]\s+\[", "][", shown)  # adjacent markers stay together
+    return shown.strip(), [ReportCitation(n=n, finding_id=f) for f, n in order.items()]

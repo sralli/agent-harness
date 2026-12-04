@@ -13,7 +13,7 @@ from pathlib import Path
 
 from tests.support import ALICE
 
-from harness.api.agui.seams import TextReply
+from harness.api.agui.seams import TextReply, TextStream
 from harness.api.wiring import BACKEND, build_chat
 from harness.domain.types import StepStatus, ToolOutcome
 
@@ -115,4 +115,4 @@ async def test_the_built_in_agents_do_not_gain_the_new_agents_tools(tmp_path: Pa
             ALICE, "t-research", "run-research", "Research who already solves occupancy sensing."
         )
     ]
-    assert any(isinstance(s, TextReply) and "Research finished" in s.text for s in signals)
+    assert any(isinstance(s, TextStream) for s in signals)

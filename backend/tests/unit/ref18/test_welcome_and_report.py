@@ -322,16 +322,21 @@ async def test_a_run_with_nothing_found_has_no_report() -> None:
 
 
 @pytest.mark.asyncio
-async def test_the_chat_turn_ends_with_one_short_sentence_after_the_report() -> None:
+async def test_the_chat_turn_streams_its_answer_before_the_report() -> None:
     chat = Chat()
     events = await chat.say("t-s", RESEARCH)
     names = [e.get("name") for e in events if e["type"] == "CUSTOM"]
     assert "report.ready" in names and names.index("table.competitors") < names.index(
         "report.ready"
     )
-    text = "".join(e["delta"] for e in events if e["type"] == "TEXT_MESSAGE_CONTENT")
-    assert text == "Research finished. The report is below."
+    contents = [e for e in events if e["type"] == "TEXT_MESSAGE_CONTENT"]
+    assert len({e["messageId"] for e in contents}) == 1 and len(contents) >= 10
+    text = "".join(e["delta"] for e in contents)
     ready = next(e for e in events if e.get("name") == "report.ready")["value"]
+    assert text == ready["overview"] and "[1]" in text and "F1" not in text
+    assert [e["type"] for e in events].index("TEXT_MESSAGE_END") < events.index(
+        next(e for e in events if e.get("name") == "report.ready")
+    )
     assert set(ready) == {
         "title",
         "agent",
@@ -340,7 +345,10 @@ async def test_the_chat_turn_ends_with_one_short_sentence_after_the_report() -> 
         "stats",
         "follow_ups",
         "caveats",
+        "citations",
     }
+    assert {c["n"] for c in ready["citations"]} == set(range(1, len(ready["citations"]) + 1))
+    assert all(f"[{c['n']}]" in text for c in ready["citations"])
 
 
 @pytest.mark.asyncio

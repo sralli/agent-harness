@@ -24,6 +24,7 @@ from harness.api.report_text import (
     MAX_FOLLOW_UPS,
     caveats,
     follow_ups,
+    numbered,
     overview,
 )
 from harness.core.evidence.versioning import ArtifactVersioner
@@ -39,9 +40,11 @@ KIND = "run-report"  # in SNAPSHOT_KINDS: a change does not mark it stale
 REPORTED = ("research", "patent")
 MAX_OVERVIEW, MAX_LABEL, MAX_PROMPT, EXCERPT_IN_FACTS = 700, 120, 240, 160
 INSTRUCTIONS = (
-    "Write the overview and the follow-up questions for a finished run. `overview`: two or three "
-    "sentences that only restate the given findings; add no fact, number or name that is not in "
-    "them. `follow_ups`: three or four next research or review questions, each a short `label` "
+    "Write the overview and the follow-up questions for a finished run. `overview`: the answer "
+    "a person reads first, two to four plain sentences that only restate the given findings; add "
+    "no fact, number or name that is not in them. After each claim put the id of the finding it "
+    "restates in square brackets, like [F2]; use no other id and never print a source id. "
+    "`follow_ups`: three or four next research or review questions, each a short `label` "
     "and the `prompt` a person would send, inside the scope of the listed agents. You may reword "
     "`suggested_follow_ups`. Put the finding ids (F1...) and source ids you rely on in "
     "`mentions`; mention only ids that were given. Never say whether anything is patentable and "
@@ -123,14 +126,16 @@ class RunReport:
             phase="report",
         )
         said, asked = await self.words(ctx, agent, status, findings, stats)
+        shown, cited = numbered(said or overview(agent, findings, status), findings)
         body = RunReportBody(
             title=f"{agent.capitalize()} run report",
             agent=agent,
-            overview=said or overview(agent, findings, status),
+            overview=shown,
             findings=findings,
             stats=stats,
             follow_ups=asked or follow_ups(agent, findings),
             caveats=caveats(agent, findings, status),
+            citations=cited,
         )
         inputs: list[VersionRef | EntityRef] = [
             VersionRef(id=i, version=int(v))

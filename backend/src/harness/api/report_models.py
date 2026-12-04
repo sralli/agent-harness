@@ -41,6 +41,11 @@ class FollowUp(BaseModel):
     prompt: str
 
 
+class ReportCitation(BaseModel):
+    n: int  # the number shown in the answer as [n]
+    finding_id: str  # the finding (and so the sources) that [n] points at
+
+
 class RunReportBody(BaseModel):
     title: str
     agent: str
@@ -49,3 +54,4 @@ class RunReportBody(BaseModel):
     stats: ReportStats
     follow_ups: list[FollowUp]
     caveats: list[str]
+    citations: list[ReportCitation] = []  # noqa: RUF012  # [n] markers in the overview

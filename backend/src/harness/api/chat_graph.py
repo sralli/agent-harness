@@ -17,6 +17,7 @@ from harness.api.agui.seams import (
     GraphSignal,
     PendingInterrupt,
     TextReply,
+    TextStream,
 )
 from harness.api.approval_flow import ApprovalFlow, BadAnswer
 from harness.api.capabilities import Capabilities
@@ -271,10 +272,9 @@ class ChatGraph:
         who = result.agent.capitalize() if result.agent else "The run"
         verb = ENDED.get(result.status, f"ended {result.status}")
         report = await self._report(user_id, thread_id, run_id, result)
-        for signal in report:
+        for signal in report:  # the answer first, written out as it is sent, then its details
             yield signal
-        if report:  # the report card carries the detail: one sentence is enough
-            yield self._say(f"{who} {verb}. The report is below.")
+        if report:
             return
         head = result.reason.strip().splitlines()[0][:160] if result.reason.strip() else ""
         n = len(result.refs)
@@ -288,7 +288,11 @@ class ChatGraph:
         signals = await self._reports.signals(
             user_id, thread_id, run_id, result.agent, status or result.status, result.refs
         )
-        return [*signals]
+        ready = next((s for s in signals if s.name == "report.ready"), None)
+        if ready is None:
+            return [*signals]
+        answer = TextStream(message_id=self._ids.new_id("msg"), text=str(ready.value["overview"]))
+        return [answer, *signals]
 
     def _say(self, text: str) -> TextReply:
         return TextReply(message_id=self._ids.new_id("msg"), text=text.strip())
