@@ -15,12 +15,12 @@ export function CitationChip({ cite, onSource }: { cite: CitedFinding; onSource:
     )}>
       <span className="block text-xs text-ink-3">{KINDS_INFO[finding.kind].label}</span>
       <span className="mt-0.5 block font-medium">{finding.text}</span>
-      {source !== null && (
-        <span className="mt-2 block border-t border-line pt-2">
-          <span className="block text-xs text-ink-3">{source.label}{source.date ? `, ${source.date}` : ""}</span>
-          <span className={`mt-0.5 block ${source.excerpt === null ? "italic text-ink-2" : ""}`}>{source.excerpt ?? "No excerpt was recorded for this source."}</span>
+      {cite.shown.map((src, i) => (
+        <span key={`${src.id}-${i}`} className="mt-2 block border-t border-line pt-2">
+          <span className="block text-xs text-ink-3">{src.label}{src.date ? `, ${src.date}` : ""}</span>
+          <span className={`mt-0.5 block ${src.excerpt === null ? "italic text-ink-2" : ""}`}>{src.excerpt ?? "No excerpt was recorded for this source."}</span>
         </span>
-      )}
+      ))}
     </Tip>
   );
 }

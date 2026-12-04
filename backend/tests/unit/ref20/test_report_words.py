@@ -78,3 +78,20 @@ async def test_the_stats_count_distinct_calls() -> None:
     assert stats["tool_calls"] == len(calls)
     assert stats["distinct_tool_calls"] == len({(c.tool, c.args_hash) for c in calls})
     assert stats["distinct_tool_calls"] <= stats["tool_calls"]
+
+
+@pytest.mark.asyncio
+async def test_a_conflict_carries_both_sources_with_their_excerpts() -> None:
+    chat = Chat()
+    graph = chat.stack.graph
+    real = await graph._loop.start(  # pyright: ignore[reportPrivateUsage]
+        ALICE, "t-conf", "run-conf", "Research who already solves room occupancy sensing."
+    )
+    signals = [s async for s in graph._after_loop(ALICE, "t-conf", "run-conf", real)]  # pyright: ignore[reportPrivateUsage]
+    ready = next(s for s in signals if isinstance(s, CustomSignal) and s.name == "report.ready")
+    conflict = next(f for f in ready.value["findings"] if f["kind"] == "conflict")  # pyright: ignore[reportIndexIssue,reportCallIssue,reportGeneralTypeIssues]
+    excerpts = [s["excerpt"] for s in conflict["sources"]]
+    assert len(excerpts) == 2 and len({s["id"] for s in conflict["sources"]}) == 2
+    assert any("$4" in e for e in excerpts) and any("$6" in e and "minimum 20" in e for e in excerpts)
+    labels = [s["label"] for s in conflict["sources"]]
+    assert len(set(labels)) == 2  # each side is named by its own value
