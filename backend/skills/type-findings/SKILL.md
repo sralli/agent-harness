@@ -24,6 +24,7 @@ outputs:
     rules:
       - {name: min_items, at: [findings]}
       - {name: no_legal_words, at: ["findings[].note"]}
+      - {name: value_in_excerpt, at: ["findings[]", "conflicts[].values[]"]}
 ---
 
 Saves one `typed-findings` artifact. Each finding names its company, field, `kind` and the saved

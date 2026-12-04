@@ -168,7 +168,7 @@ A skill declares in its `SKILL.md` front matter an `outputs:` list: for each art
 | request-handoff | `handoff-request` (when saved) | a list | grounded: `[]` |
 | resolve-companies | `company-list` | companies, manual_alternatives | grounded: `companies[]`, `manual_alternatives[]`; rules: min_items, unique |
 | scope-research | `research-scope` | segment, geography, boundary, questions | grounded: `segment\|geography\|boundary` |
-| type-findings | `typed-findings` | findings, conflicts, ignored_instructions, kinds | grounded: `findings[]`, `conflicts[]`, `conflicts[].values[]`; rules: min_items, no_legal_words |
+| type-findings | `typed-findings` | findings, conflicts, ignored_instructions, kinds | grounded: `findings[]`, `conflicts[]`, `conflicts[].values[]`; rules: min_items, no_legal_words, value_in_excerpt |
 | validate-fields | `field-validation` | none | grounded: `{}`; rules: enum, readiness_from_fields |
 | voice-of-customer | `voice-of-customer` | reviews_read, reviews_total, reviews_read_text, review_count_total, review_count_unique, units_preserved, review_findings, keyword_findings, keyword_note | grounded: `review_findings[]`, `review_findings[].reviews[]`, `keyword_findings[]`; rules: min_items_if_read, enum, no_legal_words |
 
