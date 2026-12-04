@@ -154,6 +154,7 @@ Fixtures are fictional and labelled SYNTHETIC: [backend/fixtures](backend/fixtur
 ## Known limitations
 
 * **The sandbox is not a security boundary** (D31, issue #34). The import check reads code text and can be bypassed. The app and the demo run skills in a subprocess with the user's permissions. A Docker sandbox exists and passes its contract tests where Docker runs. Run only this repo's skills.
+* **Docker is out of scope for this submission.** The build Mac was short on disk (often under 2 GB free), so only Postgres runs in Docker (one small container). The demo, the app, the screenshots and both recordings run skills through the subprocess fallback; the Docker sandbox is exercised only by its contract tests. Making the Docker sandbox the default, hardening it and running its suite in CI is marked as the first improvement (below).
 * **One process.** Boot recovery takes a Postgres lock, so a second process skips it. Several replicas are not supported.
 * **Shared fixtures.** The venture's facts are one working copy. When one user applies the change files, every user's dependent outputs go stale. This is on purpose, since the change is a fact about the venture.
 * **Basic sign-in.** The token is kept in `localStorage`, and login attempts have no rate limit.
@@ -167,7 +168,7 @@ Fixtures are fictional and labelled SYNTHETIC: [backend/fixtures](backend/fixtur
 
 ## What I would build next
 
-* Close issue #34: make Docker the only sandbox, and run its tests in CI.
+* Close issue #34 (out of scope here because of disk space on the build machine): make Docker the only sandbox, harden it, and run its tests in CI.
 * Record counsel's answer in the app, so a recheck can reopen the send for INV-1.
 * Let agents start a recheck themselves, after a person has reviewed the change.
 * Save the claim chart, recommendation and matrix per invention, so a change reruns only its own entries.
