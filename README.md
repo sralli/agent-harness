@@ -148,7 +148,8 @@ Fixtures are fictional and labelled SYNTHETIC: [backend/fixtures](backend/fixtur
 * **Code mode against tool mode, live Claude.** The same story, one run each ([report](docs/evals/mode-comparison-live.md)). Code mode took 46 seconds and 26 model calls, with about 72,000 input tokens. Tool mode took 1,263 seconds and 362 calls, with about 3.09 million input tokens (2.75 million from cache). Both reached the same result.
   These counts predate the read-call reuse, which answers a repeated read from the run's log, so a fresh run would show fewer tool calls. The fake-model comparison is in [docs/evals/mode-comparison.md](docs/evals/mode-comparison.md): 179 tool calls in both modes, 26 against 378 model calls, no differences in saved outputs.
 * **Recorded live run.** [recordings/claude_run.json](recordings/claude_run.json) holds 26 real Claude answers, and a test replays them offline ([how it was made](docs/recording.md)).
-* **Look and watch.** [Screenshots](docs/screenshots/README.md), and two walkthrough videos in `recordings/walkthrough/` (before and after a restart). `make demo` output is explained in [docs/demo.md](docs/demo.md).
+* **Watch it.** The whole story is recorded twice, each in two parts with the API process restarted between them: offline on the fake model ([part 1](recordings/walkthrough/1-before-restart.webm), [part 2](recordings/walkthrough/2-after-restart.webm); `make walkthrough`) and on live Claude ([part 1](recordings/walkthrough-live/1-before-restart.webm), [part 2](recordings/walkthrough-live/2-after-restart.webm); `make walkthrough-live`). [Screenshots](docs/screenshots/README.md) cover every screen, and `make demo` output is explained in [docs/demo.md](docs/demo.md).
+* **How it was built.** The project page shows the timeline, every decision, the brief criterion by criterion, quality over time and the 3D system map: https://claude.ai/artifact/DBqy6RuLLrDAswbf1DS7TT
 
 ## Known limitations
 
