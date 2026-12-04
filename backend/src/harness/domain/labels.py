@@ -175,7 +175,10 @@ def _count_line(counts: FieldCounts) -> str:
 
 
 def _subject(body: JsonValue, kind: str) -> str:
-    """The invention a record covers, such as INV-1, or an empty string."""
+    """The invention a record covers, such as INV-1, or an empty string. Field checks cover
+    several: their entries are keyed by invention."""
+    if kind == "field-validation" and isinstance(body, dict):
+        return ", ".join(sorted(body))
     if isinstance(body, dict):
         candidate = body.get("candidate")
         if isinstance(candidate, str):

@@ -60,6 +60,12 @@ def test_skill_labels_come_from_one_map() -> None:
     assert skill_label(None) is None
 
 
+def test_field_checks_name_the_inventions_they_cover() -> None:
+    body = json.dumps({"INV-4": {"fields": {"title": "complete"}}, "INV-1": {"fields": {}}})
+    assert artifact_label("field-validation", body).name == "Field checks · INV-1, INV-4"
+    assert artifact_label("field-validation", "{}").name == "Field checks"
+
+
 def test_args_summary_is_one_short_line_without_secrets_or_bulk() -> None:
     line = args_summary({"url": "https://a.example/p", "api_key": "sk-123", "content": "long" * 99})
     assert line == "url=https://a.example/p"

@@ -35,7 +35,7 @@ export interface SavedInfo {
 }
 export type CallOutcome = "ok" | "denied" | "failed" | "limit";
 export interface CallView { callId: string; tool: string; stepId: string | null; argsSummary: string; outcome: CallOutcome }
-export interface Ref { id: string; version: number; kind: string }
+export interface Ref { id: string; version: number; kind: string; name: string | null } // name: from the backend label map
 export interface ChangeSummary {
   changes: { id: string; title: string }[]; rerun: Ref[]; blocked: Ref[]; kept: Ref[]; approvalsCancelled: Ref[];
   counselQuestions: string[]; recheckAvailable: boolean;
@@ -114,7 +114,7 @@ function kindRefs(v: unknown): Ref[] {
   if (!Array.isArray(v)) return [];
   return v.flatMap((r) => {
     const o = obj(r);
-    return typeof o.id === "string" && typeof o.version === "number" ? [{ id: o.id, version: o.version, kind: str(o.kind) ?? "" }] : [];
+    return typeof o.id === "string" && typeof o.version === "number" ? [{ id: o.id, version: o.version, kind: str(o.kind) ?? "", name: str(o.name) }] : [];
   });
 }
 
@@ -302,7 +302,7 @@ export function outputs(s: TrackerState): OutputGroup[] {
       const reason = mark === "blocked" ? (step.blocker ?? "Unknown reason") : staleReason;
       const madeFrom = info?.madeFrom.length ? info.madeFrom : step.input_versions.map((i) => ({ ...i, name: nameOfRef(s, i) }));
       byRef.set(key, {
-        id: r.id, version: r.version, kind: info?.kind ?? "Unknown kind", name: info?.name ?? humanizeKind(info?.kind ?? null), detail: info?.detail ?? null,
+        id: r.id, version: r.version, kind: info?.kind ?? "Unknown kind", name: info?.name ?? (info?.kind ? kindName(info.kind) : humanizeKind(null)), detail: info?.detail ?? null,
         mark, reason, stepId: step.step_id, madeFrom, fieldCounts: info?.fieldCounts ?? null,
       });
     }
@@ -326,9 +326,23 @@ export function compareVersions(s: TrackerState, id: string, from: number, to: n
     .map((f) => ({ field: f, before: a[f] ?? null, after: b[f] ?? null }));
 }
 
-/** The saved name for a version, else a humanized kind from the ref, else the bare id. */
-export function nameOfRef(s: TrackerState, r: { id: string; version: number; kind?: string }): string {
-  return s.saved[refKey(r)]?.name ?? (r.kind ? humanizeKind(r.kind) : r.id);
+/** Kind names as the backend label map writes them (domain/labels.py); used only when no name came with the ref. */
+const KIND_NAMES: Record<string, string> = {
+  "feature-matrix": "Claim chart", recommendations: "Recommendations", selection: "Your selection", experiment: "Proposed customer test",
+  "field-validation": "Field checks", counsel_packet: "Counsel packet", form: "Form", "prior-art-families": "Prior-art families",
+  "gap-questions": "Gap questions", "competitor-matrix": "Competitor matrix", "company-list": "Companies", "page-check": "Page checks",
+  approval: "Approval to send packet",
+};
+
+/** A person's name for a kind when the backend sent none: `invention-record-inv-1` is "Invention record · INV-1". */
+export function kindName(kind: string): string {
+  const inv = /^invention-record-(.+)$/.exec(kind);
+  return inv ? `Invention record · ${inv[1].toUpperCase()}` : (KIND_NAMES[kind] ?? humanizeKind(kind));
+}
+
+/** The name the backend sent, else the saved name for the version, else a name from the kind, else the bare id. */
+export function nameOfRef(s: TrackerState, r: { id: string; version: number; kind?: string; name?: string | null }): string {
+  return r.name ?? s.saved[refKey(r)]?.name ?? (r.kind ? kindName(r.kind) : r.id);
 }
 
 export function humanizeKind(kind: string | null): string {

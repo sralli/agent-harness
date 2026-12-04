@@ -3,7 +3,7 @@ import { test } from "node:test";
 import type { ApprovalInterrupt } from "../../../app/(chat)/lib/contract";
 import { emptyTracker, reduceTracker, type TrackerEvent } from "../../tracker/model";
 import { call, custom, delta, saved, step } from "../../tracker/__tests__/fixtures";
-import { approvalFacts, replacesReply, turnCards } from "../scenarios";
+import { approvalFacts, CHIPS_SHOWN, replacesReply, splitChips, turnCards } from "../scenarios";
 
 const run = (events: TrackerEvent[]) => events.reduce(reduceTracker, emptyTracker);
 
@@ -99,4 +99,25 @@ test("the approval card names the document and what it was built from", () => {
   ]);
   assert.deepEqual(approvalFacts(s, a), { document: "Counsel packet · INV-1", builtFrom: ["Disclosure form · INV-1"] });
   assert.deepEqual(approvalFacts(emptyTracker, a), { document: "p1", builtFrom: [] });
+});
+
+test("a long group shows the first six chips and a +N more", () => {
+  const kept = Array.from({ length: 20 }, (_, i) => ({ id: `k${i}`, version: 1, kind: "form", name: `Form ${i}` }));
+  const card = turnCards(run([custom("change.summary", { changes: [], rerun: [], blocked: [], kept, approvals_cancelled: [], counsel_questions: [], recheck_available: true })]))[0];
+  assert.equal(card.type, "change");
+  if (card.type !== "change") return;
+  const chips = card.groups[0].chips;
+  assert.deepEqual([CHIPS_SHOWN, splitChips(chips, false).shown.length, splitChips(chips, false).extra], [6, 6, 14]);
+  assert.deepEqual([splitChips(chips, true).shown.length, splitChips(chips, true).extra], [20, 0]);
+});
+
+test("a ref the backend named keeps its name on the chip", () => {
+  const result = custom("change.result", { summary: "s", shortlist_changed: false, still_blocked: [{ id: "p1", version: 2, kind: "counsel_packet", name: "Counsel packet \u00b7 INV-1" }] });
+  const card = turnCards(run([result]))[0];
+  assert.deepEqual(card.type === "changeResult" ? card.stillBlocked.map((c) => c.name) : null, ["Counsel packet \u00b7 INV-1"]);
+});
+
+test("a recheck result card replaces the reply that says the same", () => {
+  const cards = turnCards(run([custom("change.result", { summary: "s", shortlist_changed: false, still_blocked: [] })]));
+  assert.equal(replacesReply(cards), true);
 });

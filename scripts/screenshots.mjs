@@ -1,68 +1,81 @@
-// Playwright driver for scripts/screenshots.py. Usage: node screenshots.mjs <phase> <outdir> <state.json>
-// phase "run":    login, Research chat, Patent chat, approval card; saves the browser state.
-// phase "change": reload the saved session, type the change command, shoot the stale view.
+// Playwright driver for scripts/screenshots.py. Usage: node screenshots.mjs <outdir>
+// One browser session: login, Research chat, Patent chat, approval card, the change command and
+// the recheck. Every shot is the viewport with the thing in the middle, so the sticky composer
+// never hides a table row or a card.
 import { createRequire } from "node:module";
-import fs from "node:fs";
 const require = createRequire(import.meta.url);
 const { chromium } = require("playwright");
-const [phase, out, stateFile] = process.argv.slice(2);
+const [out] = process.argv.slice(2);
 const base = process.env.WEB_URL ?? "http://127.0.0.1:3000";
-const shot = (page, name) => page.screenshot({ path: `${out}/${name}.png`, fullPage: true });
 const browser = await chromium.launch();
-const ctx = await browser.newContext({
-  viewport: { width: 1280, height: 900 },
-  deviceScaleFactor: 1,
-  ...(phase === "change" ? { storageState: stateFile } : {}),
-});
+const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, deviceScaleFactor: 1 });
 const page = await ctx.newPage();
+const shot = (name) => page.screenshot({ path: `${out}/${name}.png` });
+const center = async (locator) => {
+  await locator.evaluate((el) => el.scrollIntoView({ block: "center" }));
+  await page.waitForTimeout(400);
+};
 const send = async (text) => {
   await page.getByRole("textbox", { name: "Message" }).fill(text);
   await page.getByRole("button", { name: "Send" }).click();
 };
 try {
-  if (phase === "run") {
-    await page.goto(`${base}/sign-in`, { waitUntil: "networkidle" });
-    await page.waitForTimeout(2000);
-    await page.getByLabel("Email").fill("reviewer@example.com");
-    await page.getByLabel("Password").fill("correct-horse-battery");
-    await shot(page, "01-login");
-    await page.getByRole("button", { name: "Sign in" }).click();
-    await page.waitForURL("**/chat");
-    await send("Research who already solves room occupancy sensing and what customers say is missing.");
-    await page.getByRole("table", { name: "Competitors" }).waitFor({ timeout: 90000 });
-    await page.getByText("done").first().waitFor({ timeout: 30000 });
-    await page.waitForTimeout(1500);
-    await page.screenshot({ path: `${out}/02-research-competitor-table.png`, clip: { x: 0, y: 0, width: 1280, height: 640 } });
-    await page.setViewportSize({ width: 1280, height: 2600 }); // the tracker scrolls inside the viewport
-    await page.getByRole("complementary", { name: "Tracker" }).screenshot({ path: `${out}/03-tracker-steps-and-outputs.png` });
-    await page.setViewportSize({ width: 1280, height: 900 });
-    await send("Review our patent disclosures: which inventions deserve counsel review?");
-    await page.getByRole("form", { name: "Question" }).waitFor({ timeout: 120000 });
-    await shot(page, "04-patent-selection-form");
-    const card = page.getByRole("form", { name: "Question" });
-    const selects = card.locator("select");
-    await selects.nth(0).selectOption("INV-1");
-    await selects.nth(1).selectOption("INV-4");
-    await card.getByRole("button", { name: "Answer" }).click();
-    await page.getByLabel("Approval required").waitFor({ timeout: 120000 });
-    await page.waitForTimeout(1000);
-    await shot(page, "05-approval-card");
-    await page.getByRole("button", { name: "Approve" }).click();
-    await page.getByRole("textbox", { name: "Message" }).waitFor({ state: "visible" });
-    await page.waitForTimeout(1500);
-    await ctx.storageState({ path: stateFile });
-  } else {
-    await page.goto(`${base}/chat`);
-    await page.waitForTimeout(3000);
-    await send("apply the change files"); // the app applies CH-1 and CH-2 and marks work stale
-    await page.waitForTimeout(3000);
-    await page.getByText(/stale/i).first().waitFor({ timeout: 60000 }); // the app's reply is in the chat
-    await page.setViewportSize({ width: 1280, height: 2600 }); // show the whole tracker, not its scrolled top
-    await page.waitForTimeout(500);
-    await shot(page, "06-stale-and-blocked-after-change");
-  }
+  await page.goto(`${base}/sign-in`, { waitUntil: "networkidle" });
+  await page.waitForTimeout(2000);
+  await page.getByLabel("Email").fill("reviewer@example.com");
+  await page.getByLabel("Password").fill("correct-horse-battery");
+  await shot("01-login");
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await page.waitForURL("**/chat");
+
+  await send("Research who already solves room occupancy sensing and what customers say is missing.");
+  const table = page.getByRole("table", { name: "Competitors" });
+  await table.waitFor({ timeout: 90000 });
+  await page.getByText("Research finished").waitFor({ timeout: 30000 });
+  await page.waitForTimeout(1500);
+  await center(table);
+  await shot("02-research-competitor-table");
+
+  await page.getByText(/^Worked for/).first().click(); // open the run timeline
+  await page.getByRole("tab", { name: "Outputs" }).click();
+  await page.waitForTimeout(500);
+  await center(page.getByLabel("Steps"));
+  await shot("03-run-timeline-and-outputs");
+
+  await send("Review our patent disclosures: which inventions deserve counsel review?");
+  const card = page.getByRole("form", { name: "Question" });
+  await card.waitFor({ timeout: 120000 });
+  await page.getByRole("tab", { name: "Plan" }).click();
+  await center(card);
+  await shot("04-patent-selection-form");
+  const selects = card.locator("select");
+  await selects.nth(0).selectOption("INV-1");
+  await selects.nth(1).selectOption("INV-4");
+  await card.getByRole("button", { name: "Answer" }).click();
+  const approval = page.getByLabel("Approval required");
+  await approval.waitFor({ timeout: 120000 });
+  await page.waitForTimeout(1000);
+  await center(approval);
+  await shot("05-approval-card");
+  await page.getByRole("button", { name: "Approve" }).click();
+  await page.getByText("Nothing more is waiting for approval").waitFor({ timeout: 60000 });
+
+  await send("apply the change files"); // CH-1 and CH-2: the app marks work stale and blocks what needs counsel
+  const change = page.getByRole("region", { name: "Change" });
+  await change.waitFor({ timeout: 60000 });
+  await page.waitForTimeout(1000);
+  await center(change);
+  await shot("06-stale-and-blocked-after-change");
+
+  await change.getByRole("button", { name: "Recheck affected work" }).click(); // only a person starts it
+  const result = page.getByRole("region", { name: "Recheck result" });
+  await result.waitFor({ timeout: 120000 });
+  await page.getByRole("textbox", { name: "Message" }).waitFor({ state: "visible" });
+  await page.waitForTimeout(1500);
+  await center(result);
+  await shot("07-recheck-result");
 } catch (e) {
-  await shot(page, `error-${phase}`).catch(() => {});
+  await shot("error").catch(() => {});
   console.error(String(e));
   process.exitCode = 1;
 }

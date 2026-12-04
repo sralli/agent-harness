@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { emptyTracker, outputs, reduceTracker, type TrackerEvent, type TrackerState } from "../model";
-import { needsRecheck, phases, stepRows, summaryLine, turnSummary } from "../views";
+import { emptyTracker, kindName, nameOfRef, outputs, reduceTracker, type TrackerEvent, type TrackerState } from "../model";
+import { formatWorked, needsRecheck, phases, stepRows, summaryLine, turnSummary } from "../views";
 import { call, custom, delta, saved, step } from "./fixtures";
 
 const run = (events: TrackerEvent[]): TrackerState => events.reduce(reduceTracker, emptyTracker);
@@ -32,8 +32,17 @@ test("a call made by a glue row counts for the step before it", () => {
 
 test("the run line counts steps, calls and outputs", () => {
   const t = turnSummary(research());
-  assert.deepEqual(t, { seconds: 4, steps: 2, calls: 5, outputs: 1 });
+  assert.deepEqual(t, { ms: 4400, steps: 2, calls: 5, outputs: 1 });
   assert.equal(summaryLine(t), "Worked for 4 s · 2 steps · 5 tool calls · 1 output");
+});
+
+test("worked time reads under 1 s, whole seconds, then minutes", () => {
+  assert.equal(formatWorked(0), "under 1 s");
+  assert.equal(formatWorked(999), "under 1 s");
+  assert.equal(formatWorked(7400), "7 s");
+  assert.equal(formatWorked(59_400), "59 s");
+  assert.equal(formatWorked(65_000), "1 min 5 s");
+  assert.equal(summaryLine({ ms: 300, steps: 1, calls: 0, outputs: 0 }), "Worked for under 1 s · 1 step · 0 tool calls · 0 outputs");
 });
 
 test("a replayed tool call shows once and an unknown outcome is dropped", () => {
@@ -44,7 +53,7 @@ test("a replayed tool call shows once and an unknown outcome is dropped", () => 
 test("phases show step counts and the reason a phase cannot go on", () => {
   const s = reduceTracker(research(), delta(step("s9", 8, "blocked", { phase: "select", skill: null, label: null, blocker: "missing: selection" })));
   const list = phases(s);
-  assert.deepEqual(list.map((p) => [p.phase, p.steps, p.status]), [["discover", 1, "done"], ["check", 1, "done"], ["select", 0, "blocked"]]);
+  assert.deepEqual(list.map((p) => [p.phase, p.steps, p.status]), [["discover", 1, "done"], ["check", 1, "done"], ["select", 0, "waiting"]]);
   assert.equal(list[2].reason, "Waiting for selection");
 });
 
@@ -90,4 +99,32 @@ test("the recheck button goes away once a newer version replaces the stale one",
   ]);
   assert.equal(needsRecheck(stale), true);
   assert.equal(needsRecheck(after), false);
+});
+
+test("a stale kind the app does not recheck does not keep the button alive", () => {
+  const other = run([
+    delta(step("s0", 1, "done", { outputs: [{ id: "c1", version: 1 }] })), saved("c1", 1, "competitor-matrix", "Competitor matrix"),
+    custom("artifact.stale", { artifact_id: "c1", version: 1, reason: "new fact" }),
+  ]);
+  assert.equal(needsRecheck(other), false);
+});
+
+test("waiting for a person is shown as waiting, not as blocked", () => {
+  const wait = delta(step("s9", 8, "blocked", { phase: "select", skill: null, label: null, blocker: "missing: selection" }));
+  const s = reduceTracker(research(), wait);
+  assert.equal(phases(s).find((p) => p.phase === "select")?.status, "waiting");
+  assert.equal(stepRows(s).find((r) => r.id === "s9")?.status, "waiting");
+  const answered = reduceTracker(s, delta(step("s10", 9, "done", { phase: "prepare" })));
+  assert.equal(phases(answered).find((p) => p.phase === "select")?.status, "done"); // the person chose and later steps ran
+  assert.equal(phases(answered).find((p) => p.phase === "select")?.reason, null);
+  const changed = reduceTracker(research(), delta(step("s9", 8, "blocked", { phase: "select", skill: null, label: null, blocker: "contributor P-5 is outside the company" })));
+  assert.equal(phases(changed).find((p) => p.phase === "select")?.status, "blocked"); // red is for blocked work
+});
+
+test("names for kinds follow the backend label map when no name came", () => {
+  assert.equal(kindName("invention-record-inv-1"), "Invention record \u00b7 INV-1");
+  assert.deepEqual(["experiment", "selection", "counsel_packet", "form"].map(kindName), ["Proposed customer test", "Your selection", "Counsel packet", "Form"]);
+  const s = emptyTracker;
+  assert.equal(nameOfRef(s, { id: "x", version: 1, kind: "form", name: "Disclosure form \u00b7 INV-1" }), "Disclosure form \u00b7 INV-1");
+  assert.equal(nameOfRef(s, { id: "x", version: 1, kind: "experiment" }), "Proposed customer test");
 });

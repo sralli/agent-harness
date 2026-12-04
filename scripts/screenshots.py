@@ -1,7 +1,8 @@
 """Take the README screenshots: `make screenshots` (Playwright, Chromium, local Postgres).
 
 Starts the real API (fake model) and the Next.js app, drives the chat in a browser, types the
-change command into the chat (the app applies the two change files itself) and shoots the stale view.
+change command into the chat (the app applies the two change files itself), then clicks the recheck
+button, and shoots each step.
 Run from `backend/` with PYTHONPATH=src:. (the Makefile does that).
 """
 
@@ -12,11 +13,9 @@ import json
 import os
 import subprocess
 import sys
-import tempfile
 import threading
 import time
 import urllib.request
-from pathlib import Path
 
 import uvicorn
 from harness.adapters.postgres import Database, apply_migrations
@@ -99,14 +98,8 @@ def main() -> int:
     )  # fmt: skip
     try:
         wait_for(f"{WEB}/sign-in")
-        state = Path(tempfile.mkdtemp()) / "state.json"
         shots = ROOT / "scripts" / "screenshots.mjs"
-        run = lambda phase: subprocess.run(
-            ["node", str(shots), phase, str(OUT), str(state)], check=False
-        )
-        if run("run").returncode != 0:
-            return 1
-        return run("change").returncode
+        return subprocess.run(["node", str(shots), str(OUT)], check=False).returncode
     finally:
         web.terminate()
         subprocess.run(["pkill", "-f", "next-server"], check=False)

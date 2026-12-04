@@ -1,12 +1,18 @@
+"use client";
+import { useState } from "react";
 import { btnPrimary } from "../ui";
-import type { ChipGroup, NamedChip, TurnCard } from "./scenarios";
+import { CHIPS_SHOWN, splitChips, type ChipGroup, type NamedChip, type TurnCard } from "./scenarios";
 
 const SHELL = "space-y-3 rounded-lg border border-slate-300 bg-white p-4 shadow-sm";
 
 function Chips({ chips }: { chips: NamedChip[] }) {
+  const [all, setAll] = useState(false);
+  const { shown, extra } = splitChips(chips, all);
   return (
     <ul className="flex flex-wrap gap-1.5">
-      {chips.map((c) => <li key={c.key} className="rounded-full border border-slate-300 bg-slate-50 px-2.5 py-0.5 text-xs text-slate-800">{c.name} <span className="text-slate-500">v{c.version}</span></li>)}
+      {shown.map((c) => <li key={c.key} className="rounded-full border border-slate-300 bg-slate-50 px-2.5 py-0.5 text-xs text-slate-800">{c.name} <span className="text-slate-500">v{c.version}</span></li>)}
+      {extra > 0 && <li><button type="button" aria-expanded={false} onClick={() => setAll(true)} className="rounded-full border border-slate-300 bg-white px-2.5 py-0.5 text-xs text-slate-600 hover:bg-slate-50">+{extra} more</button></li>}
+      {all && chips.length > CHIPS_SHOWN && <li><button type="button" aria-expanded onClick={() => setAll(false)} className="px-1 text-xs text-slate-600 underline hover:text-slate-900">Show fewer</button></li>}
     </ul>
   );
 }
@@ -20,6 +26,7 @@ function Group({ group }: { group: ChipGroup }) {
   );
 }
 
+/** `running` is true while a run streams or a question or approval is open: the recheck must not run then. */
 export function ChangeCard({ card, running, onRecheck }: { card: Extract<TurnCard, { type: "change" }>; running: boolean; onRecheck: () => void }) {
   return (
     <section aria-label="Change" className={SHELL}>

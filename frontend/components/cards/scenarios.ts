@@ -14,9 +14,16 @@ export type TurnCard =
   | { type: "resumed"; resumed: number; settled: number }
   | { type: "form"; key: string; name: string; counts: FieldCounts };
 
-// An approval ref carries the approval id, not an artifact id, so it is named by what it is.
-const refName = (s: TrackerState, r: Ref): string => (r.kind === "approval" ? "Approval to send packet" : nameOfRef(s, r));
-const chips = (s: TrackerState, refs: Ref[]): NamedChip[] => refs.map((r) => ({ key: `${r.id}@${r.version}`, name: refName(s, r), version: r.version }));
+// The backend names every ref (labels.py); an approval ref carries the approval id, so it falls back to what it is.
+const chips = (s: TrackerState, refs: Ref[]): NamedChip[] => refs.map((r) => ({ key: `${r.id}@${r.version}`, name: nameOfRef(s, r), version: r.version }));
+
+/** How many chips a group shows before "+N more". */
+export const CHIPS_SHOWN = 6;
+
+export function splitChips(chips: NamedChip[], all: boolean): { shown: NamedChip[]; extra: number } {
+  const shown = all ? chips : chips.slice(0, CHIPS_SHOWN);
+  return { shown, extra: chips.length - shown.length };
+}
 
 /** The cards one run earns, in the order a person needs them. */
 export function turnCards(s: TrackerState): TurnCard[] {
@@ -46,8 +53,8 @@ export function turnCards(s: TrackerState): TurnCard[] {
   return cards;
 }
 
-/** When the change card is shown it carries the whole story, so the long reply is left out. */
-export const replacesReply = (cards: TurnCard[]): boolean => cards.some((c) => c.type === "change");
+/** The change card and the recheck result card carry the whole story, so the reply that says the same is left out. */
+export const replacesReply = (cards: TurnCard[]): boolean => cards.some((c) => c.type === "change" || c.type === "changeResult");
 
 /** The document and the work behind it, named for the approval card. */
 export function approvalFacts(s: TrackerState, a: ApprovalInterrupt): { document: string; builtFrom: string[] } {

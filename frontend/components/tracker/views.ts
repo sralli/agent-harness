@@ -24,6 +24,15 @@ function duration(s: StepView): number | null {
   return Number.isNaN(ms) || ms < 0 ? null : ms;
 }
 
+/**
+ * A step that waits for a person ("missing: selection") is waiting, and done once the person answered
+ * and later steps ran; red is for work that is blocked or failed.
+ */
+export function shownStatus(step: StepView, all: StepView[]): string {
+  if (step.status !== "blocked" || step.blocker === null || !step.blocker.startsWith("missing: ")) return step.status;
+  return all.some((x) => x.seq > step.seq) ? "done" : "waiting";
+}
+
 export function stepRows(s: TrackerState): StepRow[] {
   const steps = stepList(s);
   const owner = new Map<string, string>(); // step id -> the visible row that shows it
@@ -35,7 +44,7 @@ export function stepRows(s: TrackerState): StepRow[] {
   return steps.filter((st) => owner.get(st.step_id) === st.step_id).map((st) => {
     const calls = s.calls.filter((c) => c.stepId !== null && owner.get(c.stepId) === st.step_id);
     return {
-      id: st.step_id, label: st.label ?? humanizeKind(st.phase), status: st.status, agent: st.agent, phase: st.phase, blocker: st.blocker,
+      id: st.step_id, label: st.label ?? humanizeKind(st.phase), status: shownStatus(st, steps), agent: st.agent, phase: st.phase, blocker: st.blocker,
       durationMs: duration(st), groups: groupCalls(calls), problems: calls.filter((c) => c.outcome !== "ok"), callCount: calls.length, outputs: st.outputs,
     };
   });
@@ -45,19 +54,26 @@ export function formatDuration(ms: number | null): string {
   return ms === null ? "" : `${(ms / 1000).toFixed(1)} s`;
 }
 
-export interface TurnSummary { seconds: number | null; steps: number; calls: number; outputs: number }
+/** "under 1 s", "7 s" (whole seconds), "1 min 5 s". */
+export function formatWorked(ms: number): string {
+  if (ms < 1000) return "under 1 s";
+  const total = Math.round(ms / 1000);
+  return total < 60 ? `${total} s` : `${Math.floor(total / 60)} min ${total % 60} s`;
+}
+
+export interface TurnSummary { ms: number | null; steps: number; calls: number; outputs: number }
 
 export function turnSummary(s: TrackerState): TurnSummary {
   const steps = stepList(s);
   const starts = steps.flatMap((x) => (x.started_at ? [Date.parse(x.started_at)] : []));
   const ends = steps.flatMap((x) => (x.finished_at ? [Date.parse(x.finished_at)] : []));
-  const seconds = starts.length > 0 && ends.length > 0 ? Math.max(0, Math.round((Math.max(...ends) - Math.min(...starts)) / 1000)) : null;
-  return { seconds, steps: stepRows(s).length, calls: s.calls.length, outputs: outputs(s).length };
+  const ms = starts.length > 0 && ends.length > 0 ? Math.max(0, Math.max(...ends) - Math.min(...starts)) : null;
+  return { ms, steps: stepRows(s).length, calls: s.calls.length, outputs: outputs(s).length };
 }
 
 export function summaryLine(t: TurnSummary): string {
   const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
-  const worked = t.seconds === null ? "Working" : `Worked for ${t.seconds} s`;
+  const worked = t.ms === null ? "Working" : `Worked for ${formatWorked(t.ms)}`;
   return `${worked} · ${plural(t.steps, "step")} · ${plural(t.calls, "tool call")} · ${plural(t.outputs, "output")}`;
 }
 
@@ -75,11 +91,17 @@ export function phases(s: TrackerState): Phase[] {
   const byPhase = new Map<string, StepView[]>();
   for (const st of stepList(s)) byPhase.set(st.phase, [...(byPhase.get(st.phase) ?? []), st]);
   return [...byPhase].map(([phase, group]) => {
-    const worst = [...group].sort((a, b) => RANK.indexOf(a.status) - RANK.indexOf(b.status))[0];
-    const blocked = group.find((x) => x.blocker !== null);
-    return { phase, label: humanizeKind(phase), steps: group.filter((x) => x.skill !== null).length, status: worst.status, reason: blockerReason(blocked?.blocker ?? null) };
+    const everyStep = stepList(s);
+    const shown = (x: StepView) => shownStatus(x, everyStep);
+    const worst = [...group].sort((a, b) => RANK.indexOf(shown(a)) - RANK.indexOf(shown(b)))[0];
+    const blocked = group.find((x) => x.blocker !== null && shown(x) !== "done");
+    return { phase, label: humanizeKind(phase), steps: group.filter((x) => x.skill !== null).length, status: shown(worst), reason: blockerReason(blocked?.blocker ?? null) };
   });
 }
+
+/** The kinds `/recheck` rebuilds (backend recheck_command.HANDLED). Another stale kind is reported by the
+ * recheck as "not rechecked by the app", so it must not keep the button alive. */
+export const RECHECKED: ReadonlySet<string> = new Set(["feature-matrix", "recommendations", "form", "counsel_packet", "field-validation"]);
 
 /**
  * Offer the recheck button while the newest version of any output is stale, or is blocked by a
@@ -87,7 +109,7 @@ export function phases(s: TrackerState): Phase[] {
  * An output a recheck replaced is current again, so the button goes away.
  */
 export function needsRecheck(s: TrackerState): boolean {
-  return outputs(s).some((g) => g.latest.mark === "stale" || (g.latest.mark === "blocked" && s.steps[g.latest.stepId]?.skill != null));
+  return outputs(s).some((g) => RECHECKED.has(g.kind) && (g.latest.mark === "stale" || (g.latest.mark === "blocked" && s.steps[g.latest.stepId]?.skill != null)));
 }
 
 export interface OutputChip { id: string; name: string; version: number }
