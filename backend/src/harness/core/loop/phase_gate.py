@@ -65,6 +65,7 @@ class PhaseGate:
                         version=rec.version,
                         kind=rec.kind,
                         current=rec.status is ArtifactStatus.CURRENT,
+                        content=rec.content,
                     )
                 )
         return GateInput(phase=ctx.phase, steps=views, artifacts=artifacts)

@@ -25,7 +25,7 @@ class _Reply:
 class _Chat:
     def __init__(self, replies: list[_Reply]) -> None:
         self.replies = replies
-        self.sent: list[list[tuple[str, str]]] = []
+        self.sent: list[list[Any]] = []
         self.structured: dict[str, Any] = {}
         self.bind: dict[str, Any] = {}
         self.other_kwargs: dict[str, Any] = {}
@@ -38,7 +38,7 @@ class _Chat:
         self.bind = {"tools": tools, **kw}
         return self
 
-    async def ainvoke(self, messages: list[tuple[str, str]]) -> Any:
+    async def ainvoke(self, messages: list[Any]) -> Any:
         self.sent.append(messages)
         if self.structured:
             return self.structured["schema"].model_validate({"agent": "a", "reason": "r"})
@@ -74,7 +74,7 @@ async def test_tool_turn_uses_auto_choice_and_strict_tools() -> None:
         assert tool["strict"] is True
         assert tool["input_schema"]["additionalProperties"] is False
         assert "required" in tool["input_schema"]
-    assert "exactly one tool" in chat.sent[0][0][1]
+    assert "exactly one tool" in chat.sent[0][0].content[0]["text"]
     assert len(chat.sent) == 1
 
 
@@ -83,7 +83,8 @@ async def test_no_tool_call_retries_once_with_a_reminder() -> None:
     out = await _model(chat).decide(Purpose.TOOL_CALL, _INPUTS, ToolCallDecision, make_ctx())
     assert out.action.kind == "call_tool"  # type: ignore[union-attr]
     assert len(chat.sent) == 2
-    assert chat.sent[1][-1][0] == "system" and "exactly one tool" in chat.sent[1][-1][1]
+    assert chat.sent[1][-1].type == "human"
+    assert "exactly one tool" in chat.sent[1][-1].content[0]["text"]
 
 
 async def test_two_replies_without_a_tool_call_fail_the_step_as_a_result() -> None:

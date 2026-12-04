@@ -81,6 +81,13 @@ async function beforeRestart() {
   await selects.nth(0).selectOption("INV-1");
   await selects.nth(1).selectOption("INV-4");
   await card.getByRole("button", { name: "Answer" }).click();
+  // INV-4's note leaves out two details, so the chat asks about each before it builds the forms
+  for (const reply of ["interval doubles after each quiet minute", "fast rate above 3 dB over the floor"]) {
+    const gap = page.getByRole("form", { name: "Question" }).last();
+    await gap.getByRole("textbox").fill(reply);
+    await gap.getByRole("button", { name: "Answer" }).click();
+    await page.waitForTimeout(1500);
+  }
   const approval = page.getByLabel("Approval required");
   await approval.waitFor({ timeout: 120000 });
   await center(approval);

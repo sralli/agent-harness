@@ -5,8 +5,10 @@ app object.
 
 Mounted: /auth/register, /auth/login, POST /agui (the real parent loop, router, agents, skills,
 tool door, approvals and tracker events; model by HARNESS_MODEL_MODE: fake, replay or live) and
-GET /runs/{run_id}/history. The chat stack keeps runs, steps and artifacts in memory, so they
-are lost on restart; logins live in Postgres.
+GET /runs/{run_id}/history. The chat stack keeps runs, steps, artifacts, approvals, the send
+ledger, the mock counsel firm and the LangGraph checkpoint in Postgres, so a restart loses
+nothing; the lifespan runs boot recovery before the first request (a send left in `intent` is
+settled by asking the firm by key). Logins live in Postgres too.
 
 Users live in Postgres (FastAPI Users on SQLAlchemy), so a database URL is required; there is
 no in-memory user store to fall back to.

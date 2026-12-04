@@ -131,6 +131,9 @@ class CodeStep:
             if skill_name is not None:
                 resolved = self._d.resolver.resolve(self._m.name, skill_name)
                 skill = resolved.skill
+                if params is None and skill.inputs:  # the loop's inputs, as the skill asked
+                    given = {"request": state["message"], "answers": state.get("qa", [])}
+                    params = {name: given[name] for name in skill.inputs}
                 code, modules = resolved.skill.script, ["harness_sdk"]
                 tools, ref = resolved.allowed_tools, resolved.ref
             else:
@@ -184,11 +187,16 @@ class CodeStep:
             "outputs": [ref_of(r) for r in new_refs],
         }
         if out.status is CodeRunStatus.OK:
-            if skill_name is not None:
-                update["done_skills"] = [*state.get("done_skills", []), skill_name]
             update["retries"] = 0
             raised = _approvals(out)
             question = _question(out.result)
+            reads_answers = skill is not None and "answers" in skill.inputs
+            if question and question["question"] in {q["question"] for q in state.get("qa", [])}:
+                question = None  # asked and answered already: it is not asked again
+            if skill_name is not None and not (question and not raised and reads_answers):
+                # a skill that asked something new and reads the answers runs again once the
+                # person has answered
+                update["done_skills"] = [*state.get("done_skills", []), skill_name]
             if raised:  # the run pauses on the first; the rest wait their turn
                 update["pending"], update["approval_queue"] = raised[0], raised[1:]
             elif question:

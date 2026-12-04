@@ -11,6 +11,7 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import signal
 import subprocess
 import sys
 import threading
@@ -26,7 +27,11 @@ from pydantic import SecretStr
 
 ROOT = BACKEND.parent
 OUT = ROOT / "docs" / "screenshots"
-API, WEB = "http://127.0.0.1:8000", "http://127.0.0.1:3000"
+API_PORT = int(
+    os.environ.get("SHOTS_API_PORT", "8000")
+)  # another port keeps a running demo app alone
+WEB_PORT = int(os.environ.get("SHOTS_WEB_PORT", "3000"))
+API, WEB = f"http://127.0.0.1:{API_PORT}", f"http://127.0.0.1:{WEB_PORT}"
 
 
 def wait_for(url: str, seconds: int = 180) -> None:
@@ -38,6 +43,23 @@ def wait_for(url: str, seconds: int = 180) -> None:
         except OSError:
             time.sleep(1)
     raise RuntimeError(f"{url} did not come up")
+
+
+def start_web(env: dict[str, str]) -> subprocess.Popen[bytes]:
+    """`next start` in its own process group, so it can be stopped without touching any other app."""
+    return subprocess.Popen(
+        ["npx", "next", "start", "-p", str(WEB_PORT)],
+        cwd=ROOT / "frontend",
+        env=env,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        start_new_session=True,
+    )
+
+
+def stop_web(web: subprocess.Popen[bytes]) -> None:
+    os.killpg(web.pid, signal.SIGTERM)
+    web.wait(timeout=30)
 
 
 def fresh_database(name: str = "harness_shots") -> str:
@@ -73,7 +95,7 @@ def main() -> int:
         uvicorn.Config(
             create_app(settings, {}, build_chat("fake", {})),
             host="127.0.0.1",
-            port=8000,
+            port=API_PORT,
             log_level="warning",
         )
     )
@@ -86,23 +108,24 @@ def main() -> int:
         f"{API}/auth/register", body.encode(), {"Content-Type": "application/json"}
     )
     urllib.request.urlopen(req).read()
+    env = {**os.environ, "HARNESS_API_URL": API}  # the rewrites are fixed at build time
     subprocess.run(
         ["npm", "run", "build"],
         cwd=ROOT / "frontend",
         check=True,
         stdout=subprocess.DEVNULL,
+        env=env,
     )
-    web = subprocess.Popen(
-        ["npx", "next", "start", "-p", "3000"], cwd=ROOT / "frontend",
-        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-    )  # fmt: skip
+    web = start_web(env)
     try:
         wait_for(f"{WEB}/sign-in")
         shots = ROOT / "scripts" / "screenshots.mjs"
-        return subprocess.run(["node", str(shots), str(OUT)], check=False).returncode
+        node_env = {**os.environ, "WEB_URL": WEB}
+        return subprocess.run(
+            ["node", str(shots), str(OUT)], check=False, env=node_env
+        ).returncode
     finally:
-        web.terminate()
-        subprocess.run(["pkill", "-f", "next-server"], check=False)
+        stop_web(web)
         server.should_exit = True
 
 

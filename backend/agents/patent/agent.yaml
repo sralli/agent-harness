@@ -3,20 +3,28 @@ description: Turns engineering notes into counsel-ready packets. Recommends a ne
 phases:
   - name: intake
     gate: intake_gate
+    skills: [invention-intake, gap-questions]
   - name: prior_art
     gate: prior_art_gate
+    skills: [prior-art-search]
   - name: compare
     gate: compare_gate
+    skills: [feature-matrix]
   - name: recommend
     gate: recommend_gate
+    skills: [recommend-next-action]
   - name: select
     gate: select_gate
+    skills: []
   - name: prepare
     gate: prepare_gate
+    skills: [fill-disclosure-forms, validate-fields]
   - name: packet
     gate: packet_gate
+    skills: [build-counsel-packet]
   - name: handoff
     gate: handoff_gate
+    skills: [request-handoff]
 tools:
   - docs.list
   - docs.read

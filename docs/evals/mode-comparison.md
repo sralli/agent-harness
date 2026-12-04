@@ -18,34 +18,34 @@ comparison (tokens, quality) needs `ANTHROPIC_API_KEY` and is not part of this r
 
 | metric | code | tools |
 | --- | --- | --- |
-| tool calls (whole story, loop and direct (not a loop step)s) | 270 | 270 |
-| model calls (whole story) | 26 | 371 |
+| tool calls (whole story, loop and direct (not a loop step)s) | 274 | 274 |
+| model calls (whole story) | 26 | 377 |
 |   model calls: next_action | 24 | 24 |
 |   model calls: route | 2 | 2 |
-|   model calls: tool_call | 0 | 345 |
+|   model calls: tool_call | 0 | 351 |
 
 ## Wall-clock per phase (seconds)
 
 | story part | code | tools |
 | --- | --- | --- |
-| 1 agents | 0.69 | 0.53 |
-| 2 selection, approval, send | 0.33 | 0.14 |
-| 3 change, restart, recheck | 0.25 | 0.15 |
+| 1 agents | 0.69 | 0.37 |
+| 2 selection, approval, send | 0.36 | 0.12 |
+| 3 change, restart, recheck | 0.27 | 0.13 |
 
 | loop phase (step records) | code | tools |
 | --- | --- | --- |
 | patent/compare | 0.000 | 0.000 |
-| patent/intake | 0.096 | 0.043 |
+| patent/intake | 0.105 | 0.034 |
 | patent/packet | 0.000 | 0.000 |
-| patent/prior_art | 0.042 | 0.018 |
+| patent/prior_art | 0.046 | 0.012 |
 | patent/recommend | 0.000 | 0.000 |
 | patent/select | 0.000 | 0.000 |
-| research/check | 0.051 | 0.052 |
-| research/discover | 0.081 | 0.038 |
-| research/publish | 0.040 | 0.004 |
-| research/scope | 0.052 | 0.005 |
-| research/synthesize | 0.136 | 0.260 |
-| research/voice | 0.046 | 0.008 |
+| research/check | 0.050 | 0.032 |
+| research/discover | 0.085 | 0.024 |
+| research/publish | 0.043 | 0.003 |
+| research/scope | 0.042 | 0.005 |
+| research/synthesize | 0.138 | 0.168 |
+| research/voice | 0.042 | 0.005 |
 
 ## Tool calls per step
 
@@ -59,11 +59,11 @@ comparison (tokens, quality) needs `ANTHROPIC_API_KEY` and is not part of this r
 | patent-run-s1 | patent/intake | 6 | 6 | yes |
 | patent-run-s3 | patent/prior_art | 11 | 11 | yes |
 | patent-run-s5 | patent/compare | 12 | 12 | yes |
-| patent-run-s7 | patent/recommend | 13 | 13 | yes |
+| patent-run-s7 | patent/recommend | 15 | 15 | yes |
 | prep-build-counsel-packet | direct (not a loop step) | 4 | 4 | yes |
 | prep-feature-matrix | direct (not a loop step) | 12 | 12 | yes |
 | prep-fill-disclosure-forms | direct (not a loop step) | 19 | 19 | yes |
-| prep-recommend-next-action | direct (not a loop step) | 13 | 13 | yes |
+| prep-recommend-next-action | direct (not a loop step) | 15 | 15 | yes |
 | prep-validate-fields | direct (not a loop step) | 5 | 5 | yes |
 | research-run-s0 | research/scope | 2 | 2 | yes |
 | research-run-s10 | research/synthesize | 45 | 45 | yes |
@@ -86,7 +86,7 @@ comparison (tokens, quality) needs `ANTHROPIC_API_KEY` and is not part of this r
 | experiment | 1 | 1 | yes |
 | feature-matrix | 2 | 2 | yes |
 | field-validation | 2 | 2 | yes |
-| form | 5 | 5 | yes |
+| form | 6 | 6 | yes |
 | gap-questions | 1 | 1 | yes |
 | handoff-request | 1 | 1 | yes |
 | invention-record-inv-1 | 1 | 1 | yes |
@@ -109,7 +109,7 @@ comparison (tokens, quality) needs `ANTHROPIC_API_KEY` and is not part of this r
 | claim chart: every golden invention has a row | pass | pass |
 | packet fields: golden readiness (INV-1 needs_counsel, INV-4 draft) | pass | pass |
 | evidence coverage: value cells with an excerpt | 44 of 56 | 44 of 56 |
-| Unknown values (all artifacts) | 10 | 10 |
+| Unknown values (all artifacts) | 5 | 5 |
 | Unverified values (all artifacts) | 11 | 11 |
 
 ## Robustness (offline cases)

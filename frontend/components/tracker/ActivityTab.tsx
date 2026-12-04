@@ -1,7 +1,7 @@
 import { Chip } from "../ui";
 import type { TrackerState } from "./model";
 import { activity } from "./model";
-import { stepRows } from "./views";
+import { compactionLine, stepRows } from "./views";
 
 /** Every call grouped by the step that made it, plus the model and execution mode. */
 export function ActivityTab({ state }: { state: TrackerState }) {
@@ -22,6 +22,11 @@ export function ActivityTab({ state }: { state: TrackerState }) {
           </li>
         ))}
       </ul>
+      {state.compactions.length > 0 && (
+        <ul aria-label="Context" className="space-y-0.5 text-xs text-slate-600">
+          {state.compactions.map((c, i) => <li key={i}>{compactionLine(c)}</li>)}
+        </ul>
+      )}
       {unplaced.length > 0 && <p className="text-xs text-slate-500">{unplaced.length} calls were not tied to a step.</p>}
       <ul aria-label="Sub-agents" className="space-y-0.5 text-xs">{act.lanes.map((l) => <li key={l.subtaskId} className="flex items-center gap-2">{l.label} <Chip status={l.status} /></li>)}</ul>
     </div>

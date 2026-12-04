@@ -27,7 +27,7 @@ from harness.adapters.models.fake_rules.tool_call import plan_next
 from harness.adapters.plugins import PluginSkills, YamlAgentRegistry
 from harness.adapters.stub_gateway import StubGateway
 from harness.adapters.subprocess_sandbox import SubprocessSandbox
-from harness.core.loop import PHASE_SKILLS, LoopDeps, LoopResult, ModuleGates, ParentLoop
+from harness.core.loop import LoopDeps, LoopResult, ModuleGates, ParentLoop
 from harness.core.router import Router
 from harness.core.skills import SkillResolver
 from harness.domain.context import StepContext
@@ -123,12 +123,12 @@ class Rig:
         runs: MemoryRunStore | None = None,
         steps: MemoryStepStore | None = None,
         artifacts: MemoryArtifactStore | None = None,
+        inputs: str = "",
     ) -> None:
         agents, skills = tmp / "agents", tmp / "skills"
         (skills / skill / "scripts").mkdir(parents=True)
-        (skills / skill / "SKILL.md").write_text(
-            f'---\nname: {skill}\ndescription: d.\nversion: "3"\ntools: [artifacts.save]\n---\nb\n'
-        )
+        front = f'name: {skill}\ndescription: d.\nversion: "3"\ntools: [artifacts.save]\n{inputs}'
+        (skills / skill / "SKILL.md").write_text(f"---\n{front}---\nb\n")
         (skills / skill / "scripts" / "run.py").write_text(script)
         (agents / "research").mkdir(parents=True)
         (agents / "research" / "agent.yaml").write_text(
@@ -159,7 +159,7 @@ class Rig:
             events=events,
             clock=clock,
             gates=ModuleGates(agents),
-            phase_skills={**PHASE_SKILLS, "research": {"p1": (skill,), "p2": ()}},
+            phase_skills={"research": {"p1": (skill,), "p2": ()}},
             mode=MODE,
             tools=door,
         )
@@ -247,6 +247,23 @@ async def test_ask_user_pauses_and_resume_continues_the_same_run(tmp_path: Path)
     assert second.status == "done"
     run = await rig.runs.get(ALICE, "run1")
     assert run is not None and run.status is RunStatus.DONE
+
+
+async def test_a_skill_that_reads_answers_and_asks_the_same_question_again_is_done(
+    tmp_path: Path,
+) -> None:
+    runs = {"n": 0}
+
+    def policy(facts: dict[str, Any], _n: int) -> dict[str, Any]:
+        if facts["phase"] == "p1" and "asker" not in facts["done_skills"]:
+            runs["n"] += 1
+            assert runs["n"] < 5, "the skill is run again and again"
+            return run_skill("asker")
+        return {"kind": "finish_phase", "phase": facts["phase"]}
+
+    rig = Rig(tmp_path, policy, "asker", ASKER, inputs="inputs: [request, answers]\n")
+    assert (await rig.loop.start(ALICE, "t1", "run1", "go")).status == "paused"
+    assert (await rig.loop.resume(ALICE, "run1", "A")).status == "done"  # its question is answered
 
 
 async def test_an_unknown_gate_function_is_a_typed_error(tmp_path: Path) -> None:

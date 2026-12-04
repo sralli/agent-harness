@@ -120,11 +120,15 @@ def test_scaffold_refuses_bad_or_existing_names(tmp_path: Path) -> None:
     assert mod.main(["new_agent.py"], root=tmp_path) == 2
 
 
-def test_agent_tool_the_catalog_does_not_grant_is_rejected_at_load(tmp_path: Path) -> None:
+def test_a_manifest_may_list_any_catalog_tool_and_an_unknown_tool_is_rejected(
+    tmp_path: Path,
+) -> None:
     agents, skills = tmp_path / "agents", tmp_path / "skills"
     _write_skill(skills, "saver", "[artifacts.save]")
-    _write_agent(agents, "third", "[artifacts.save]", "[saver]")
-    with pytest.raises(ManifestInvalid, match="not granted to agent 'third'"):
+    _write_agent(agents, "third", "[artifacts.save]", "[saver]")  # the manifest is the grant
+    assert YamlAgentRegistry(agents, skills).get("third").tools == ["artifacts.save"]
+    _write_agent(agents, "fourth", "[no.such_tool]", "[saver]")
+    with pytest.raises(ManifestInvalid, match="unknown tools"):
         YamlAgentRegistry(agents, skills)
 
 

@@ -16,6 +16,7 @@ from harness.domain.records import (
     CollectionVersionRecord,
     ExcerptRecord,
     FindingRecord,
+    ModelActivity,
     ModelCallRecord,
     RunRecord,
     SendRecord,
@@ -173,6 +174,14 @@ class MemoryModelCallStore:
     async def get(self, user_id: UUID, call_key: str) -> ModelCallRecord | None:
         row = self._rows.get(call_key)
         return row if row and row.user_id == user_id else None
+
+    async def activity(self, user_id: UUID, run_id: str, step_id: str) -> ModelActivity:
+        times = [
+            r.created_at
+            for r in self._rows.values()
+            if r.user_id == user_id and r.run_id == run_id and r.step_id == step_id
+        ]
+        return ModelActivity(calls=len(times), last_at=max(times) if times else None)
 
 
 class MemoryArtifactStore:

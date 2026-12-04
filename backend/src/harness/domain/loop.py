@@ -74,6 +74,7 @@ type TurnAction = Annotated[
 class PhaseSpec(Frozen):
     name: str
     gate: str  # name of the gate function in agents/<name>/phases.py
+    skills: tuple[str, ...] = ()  # the skills the model may pick in this phase, in order
 
 
 class AgentManifest(Frozen):

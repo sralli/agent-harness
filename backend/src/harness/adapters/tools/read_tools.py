@@ -15,11 +15,13 @@ from harness.domain.tools import (
     IdIn,
     ItemsOut,
     PageOut,
+    PatentDocOut,
     QueryIn,
     ResolveIn,
     ResolveOut,
     UrlIn,
 )
+from harness.domain.types import Unknown
 
 _LEGAL_SUFFIXES = {"inc", "ltd", "llc", "gmbh", "corp", "co"}
 
@@ -151,6 +153,8 @@ def _summary(world: FixtureWorld, publication_id: str) -> dict[str, str]:
         "status": p.status_wording,
         "title": p.title,
     }
+    if p.source_url:  # a publication with no URL has no key: the skill records it as Unknown
+        item["source_url"] = p.source_url
     records = world.status_records(publication_id)
     if records:  # conflicting registers stay visible
         item["status_records"] = "; ".join(
@@ -165,9 +169,14 @@ class PatentsFetch(ToolHandler[IdIn, DocOut]):
     def __init__(self, world: FixtureWorld) -> None:
         self._world = world
 
-    async def handle(self, ctx: StepContext, args: IdIn) -> DocOut:
+    async def handle(self, ctx: StepContext, args: IdIn) -> PatentDocOut:
         p = self._world.patent(args.id)
-        return DocOut(id=args.id, text=patent_text(p, self._world.status_records(args.id)))
+        url = p.source_url or Unknown(reason="the publication record has no URL")
+        return PatentDocOut(
+            id=args.id,
+            text=patent_text(p, self._world.status_records(args.id)),
+            source_url=url,
+        )
 
 
 class PatentsFamily(ToolHandler[IdIn, ItemsOut]):

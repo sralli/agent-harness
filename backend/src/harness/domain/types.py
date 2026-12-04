@@ -124,6 +124,7 @@ class EventKind(StrEnum):
     RECOVERY_FINISHED = "recovery.finished"
     TOOL_CALL = "tool.call"
     ROUTE_DECIDED = "route.decided"
+    CONTEXT_COMPACTED = "context.compacted"
 
 
 class ToolKind(StrEnum):

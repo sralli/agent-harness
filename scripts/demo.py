@@ -73,7 +73,6 @@ from harness.core.gateway import (
     with_artifact_events,
 )
 from harness.core.loop import (
-    PHASE_SKILLS,
     LoopDeps,
     LoopResult,
     ModuleGates,
@@ -271,6 +270,7 @@ class Process:
         self.approvals = ApprovalService(w.approvals, w.clock, w.ids)
         self.sender = SendOnce(w.approvals, w.artifacts, w.ledger, w.firm, w.clock)
         self.tool_log = MemoryToolCallLog()
+        self.registry = YamlAgentRegistry(w.agents_dir, BACKEND / "skills")
         door = self.door = Gateway(
             with_artifact_events(
                 backend_handlers(build_toolbox(w.fixtures, w.artifacts, w.clock)),
@@ -282,9 +282,9 @@ class Process:
             MemoryEvidenceStore(),
             w.clock,
             approvals=SendApprovalRaiser(self.approvals, w.artifacts),
+            agents=self.registry,
         )
         self.sandbox = SubprocessSandbox(door)
-        self.registry = YamlAgentRegistry(w.agents_dir, BACKEND / "skills")
         self.skills = PluginSkills(BACKEND / "skills", self.registry)
         deps = LoopDeps(
             model=model,
@@ -296,9 +296,9 @@ class Process:
             events=w.events,
             clock=w.clock,
             gates=ModuleGates(w.agents_dir),
-            phase_skills=PHASE_SKILLS,
             mode=w.mode,
             tools=door,
+            model_calls=w.model_calls,
         )
         self.loop = ParentLoop(
             deps,
@@ -322,7 +322,12 @@ class Process:
         for row in await self.world.approvals.list_pending(USER, "t-patent"):
             if row.recipient == recipient and row.packet_id == ref.id:
                 return row
-        raise RuntimeError(f"the door raised no approval for {recipient}")
+        rows = await self.tool_log.list_for_run(USER, run_id)
+        log = "; ".join(f"{r.tool} {r.outcome.value} {r.args_summary}" for r in rows)
+        raise RuntimeError(
+            f"the door raised no approval for {recipient}; tool calls of run {run_id}: "
+            f"{log or 'none'}"
+        )
 
     async def skill(
         self, name: str, params: Json | None = None, run_id: str = "prep"

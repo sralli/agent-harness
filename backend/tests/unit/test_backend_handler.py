@@ -3,7 +3,7 @@
 from typing import Any
 
 import pytest
-from tests.support import ALICE, make_ctx
+from tests.support import ALICE, app_agents, make_ctx
 
 from harness.adapters.memory import MemoryEvidenceStore, MemoryToolCallLog, SystemClock
 from harness.core.gateway import CallBudget, Gateway, RetryPolicy, backend_handlers
@@ -43,8 +43,9 @@ async def run(
         MemoryEvidenceStore(),
         SystemClock(),
         RetryPolicy(max_retries=2, timeout_seconds=1.0),
+        agents=app_agents(),
     )
-    res = await gateway.call(make_ctx(), tool, args)
+    res = await gateway.call(make_ctx(agent="patent"), tool, args)
     return res, log, backend
 
 

@@ -23,7 +23,7 @@ from harness.adapters.memory import (
 from harness.adapters.plugins import PluginSkills, YamlAgentRegistry
 from harness.adapters.stub_gateway import StubGateway
 from harness.adapters.subprocess_sandbox import SubprocessSandbox
-from harness.core.loop import PHASE_SKILLS, LoopDeps, ModuleGates, ParentLoop
+from harness.core.loop import LoopDeps, ModuleGates, ParentLoop
 from harness.core.router import Router
 from harness.core.skills import SkillResolver
 from harness.core.subagents import DoneOutcome, GraphSubagentRunner, MergedChecks, SafeWorker
@@ -102,7 +102,7 @@ async def test_the_parent_loop_spawns_four_parallel_checks_and_records_the_merge
         events=events,
         clock=clock,
         gates=ModuleGates(agents),
-        phase_skills={**PHASE_SKILLS, "research": {"p1": (), "p2": ()}},
+        phase_skills={"research": {"p1": (), "p2": ()}},
         subagents=runner,
     )
     loop = ParentLoop(deps, registry, Router(model, registry), runs, InMemorySaver(), clock)

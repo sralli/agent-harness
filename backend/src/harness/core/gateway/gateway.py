@@ -11,14 +11,14 @@ from pydantic import ValidationError
 from harness.core.gateway.budget import CallBudget
 from harness.core.gateway.handlers import ApprovalRaiser, ToolHandler
 from harness.domain.context import StepContext
-from harness.domain.errors import ToolFailure, ToolTimeout
+from harness.domain.errors import NotFound, ToolFailure, ToolTimeout
 from harness.domain.keys import stable_hash, tool_call_key
 from harness.domain.labels import args_summary
 from harness.domain.records import SourceRecord, ToolCallRecord
 from harness.domain.results import ToolResult
-from harness.domain.tools import CATALOG, PageOut, ToolSpec
+from harness.domain.tools import CATALOG, OPEN_WRITES, PageOut, ToolSpec
 from harness.domain.types import FetchStatus, Known, ToolKind, ToolOutcome, VersionRef
-from harness.ports import Clock, SourceStore, ToolCallLog
+from harness.ports import AgentRegistry, Clock, SourceStore, ToolCallLog
 
 _READ_ONLY_KINDS = (ToolKind.READ, ToolKind.PURE_HELPER)
 
@@ -41,6 +41,8 @@ class Gateway:
         clock: Clock,
         policy: RetryPolicy | None = None,
         approvals: ApprovalRaiser | None = None,
+        *,
+        agents: AgentRegistry,
     ) -> None:
         self._handlers = handlers
         self._log = log
@@ -49,6 +51,7 @@ class Gateway:
         self._clock = clock
         self._policy = policy or RetryPolicy()
         self._approvals = approvals
+        self._agents = agents
         self._seeded: set[str] = set()
 
     async def call(self, ctx: StepContext, tool: str, args: dict[str, Any]) -> ToolResult:
@@ -68,11 +71,21 @@ class Gateway:
             )
         return await self._execute(ctx, spec, key, args)
 
-    @staticmethod
-    def _denial(ctx: StepContext, tool: str, spec: ToolSpec | None) -> str | None:
+    def _granted(self, agent: str, spec: ToolSpec) -> bool:
+        """The agent's own manifest lists the tool, and a tool that writes or sends is also one
+        the catalog allows that agent (so a manifest cannot grant itself the send tool)."""
+        try:
+            listed = spec.name in self._agents.get(agent).tools
+        except NotFound:
+            return False
+        if spec.kind in _READ_ONLY_KINDS or spec.name in OPEN_WRITES:
+            return listed
+        return listed and agent in spec.agents
+
+    def _denial(self, ctx: StepContext, tool: str, spec: ToolSpec | None) -> str | None:
         if spec is None:
             return f"permission denied: unknown tool {tool}"
-        if ctx.agent not in spec.agents:
+        if not self._granted(ctx.agent, spec):
             return f"permission denied: agent {ctx.agent} may not use {tool}"
         if ctx.allowed_tools is not None and tool not in ctx.allowed_tools:
             return f"permission denied: {tool} is not in this step's tool list"

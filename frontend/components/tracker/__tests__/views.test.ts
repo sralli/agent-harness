@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { emptyTracker, kindName, nameOfRef, outputs, reduceTracker, type TrackerEvent, type TrackerState } from "../model";
-import { formatWorked, needsRecheck, phases, stepRows, summaryLine, turnSummary } from "../views";
+import { compactionLine, formatWorked, needsRecheck, phases, stepRows, summaryLine, turnSummary } from "../views";
 import { call, custom, delta, saved, step } from "./fixtures";
 
 const run = (events: TrackerEvent[]): TrackerState => events.reduce(reduceTracker, emptyTracker);
@@ -127,4 +127,13 @@ test("names for kinds follow the backend label map when no name came", () => {
   const s = emptyTracker;
   assert.equal(nameOfRef(s, { id: "x", version: 1, kind: "form", name: "Disclosure form \u00b7 INV-1" }), "Disclosure form \u00b7 INV-1");
   assert.equal(nameOfRef(s, { id: "x", version: 1, kind: "experiment" }), "Proposed customer test");
+});
+
+test("a context.compacted event is one line in the Activity tab", () => {
+  const s = [custom("context.compacted", { step_id: "s1", kind: "trim", before_tokens: 52_300, after_tokens: 18_000 }),
+    custom("context.compacted", { step_id: "s1", kind: "summary_skipped", before_tokens: 80_000, after_tokens: 80_000 }),
+    custom("context.compacted", { step_id: "s1", kind: "trim" })].reduce(reduceTracker, emptyTracker); // the last one is incomplete: ignored
+  assert.equal(s.compactions.length, 2);
+  assert.equal(compactionLine(s.compactions[0]), "Trimmed old tool results: 52k to 18k tokens");
+  assert.match(compactionLine(s.compactions[1]), /^Could not summarise earlier tool calls/);
 });

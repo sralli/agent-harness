@@ -42,6 +42,7 @@ export interface ChangeSummary {
 }
 export interface ChangeResult { summary: string; shortlistChanged: boolean; stillBlocked: Ref[] }
 export interface Route { agent: string; reason: string | null }
+export interface Compaction { stepId: string | null; kind: string; beforeTokens: number; afterTokens: number }
 export interface Lane { subtaskId: string; label: string; status: string }
 
 export interface TrackerState {
@@ -54,6 +55,7 @@ export interface TrackerState {
   changeResult: ChangeResult | null; // the change.result event of a recheck run
   codeStatus: Record<string, string>; // code_hash -> started | finished status
   lanes: Record<string, Lane>;
+  compactions: Compaction[]; // context.compacted events: old tool results trimmed or summarised
   mode: string | null;
   executionMode: string | null; // code or tools, from the run record
   recovery: { running: boolean; resumed: string[]; settled: string[] } | null;
@@ -62,7 +64,7 @@ export interface TrackerState {
 }
 
 export const emptyTracker: TrackerState = {
-  steps: {}, saved: {}, staleRefs: {}, calls: [], route: null, change: null, changeResult: null, codeStatus: {}, lanes: {}, mode: null, executionMode: null, recovery: null, openClaim: null, error: null,
+  steps: {}, saved: {}, staleRefs: {}, calls: [], route: null, change: null, changeResult: null, codeStatus: {}, lanes: {}, compactions: [], mode: null, executionMode: null, recovery: null, openClaim: null, error: null,
 };
 
 export type TrackerEvent =
@@ -72,6 +74,7 @@ export type TrackerEvent =
   | { type: "RUN_STARTED" | "RUN_FINISHED" | "RUN_ERROR" | "TEXT_MESSAGE_START" | "TEXT_MESSAGE_CONTENT" | "TEXT_MESSAGE_END" | "MESSAGES_SNAPSHOT" };
 
 const str = (v: unknown): string | null => (typeof v === "string" ? v : null);
+const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
 const strList = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
 const obj = (v: unknown): Record<string, unknown> => (typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
 
@@ -202,6 +205,13 @@ function custom(state: TrackerState, name: string, value: unknown): TrackerState
       const call = parseCall(p);
       if (call === null || s.calls.some((c) => c.callId === call.callId)) return s; // a replayed call shows once
       return { ...s, calls: [...s.calls, call] };
+    }
+    case "context.compacted": {
+      const kind = str(p.kind);
+      const before = num(p.before_tokens);
+      const after = num(p.after_tokens);
+      if (kind === null || before === null || after === null) return s;
+      return { ...s, compactions: [...s.compactions, { stepId: str(p.step_id), kind, beforeTokens: before, afterTokens: after }] };
     }
     case "route.decided": {
       const agent = str(p.agent);

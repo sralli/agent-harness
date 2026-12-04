@@ -21,6 +21,7 @@ from harness.domain.types import (
     FetchStatus,
     FieldStatus,
     FindingKind,
+    Frozen,
     Maybe,
     Readiness,
     RunStatus,
@@ -124,6 +125,13 @@ class ModelCallRecord(Record):
     model: str
     output: JsonObj
     created_at: datetime
+
+
+class ModelActivity(Frozen):
+    """How often one step asked the model, and when it last did. Read from the model call log."""
+
+    calls: int
+    last_at: datetime | None  # None when the step has not asked yet
 
 
 class ArtifactRecord(Record):

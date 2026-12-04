@@ -123,6 +123,7 @@ class Rig:
         self.door = Gateway(
             handlers, MemoryToolCallLog(), CallBudget(50), MemoryEvidenceStore(), clock,
             approvals=SendApprovalRaiser(self.service, self.artifacts),
+            agents=registry,
         )  # fmt: skip
         events = MemoryEventSink()
         deps = LoopDeps(

@@ -1,6 +1,6 @@
 // View-models over the tracker state: merged step rows, phases, call groups and the facts the
 // scenario cards read. Pure functions; no React, no clock.
-import { humanizeKind, outputs, stepList, type CallView, type FieldCounts, type OutputGroup, type StepView, type TrackerState, type VersionRef } from "./model";
+import { humanizeKind, outputs, stepList, type CallView, type Compaction, type FieldCounts, type OutputGroup, type StepView, type TrackerState, type VersionRef } from "./model";
 
 export interface CallGroup { tool: string; count: number }
 export interface StepRow {
@@ -43,8 +43,10 @@ export function stepRows(s: TrackerState): StepRow[] {
   }
   return steps.filter((st) => owner.get(st.step_id) === st.step_id).map((st) => {
     const calls = s.calls.filter((c) => c.stepId !== null && owner.get(c.stepId) === st.step_id);
+    const status = shownStatus(st, steps);
     return {
-      id: st.step_id, label: st.label ?? humanizeKind(st.phase), status: shownStatus(st, steps), agent: st.agent, phase: st.phase, blocker: st.blocker,
+      // a wait for a person ("missing: selection") is over once the step shows done
+      id: st.step_id, label: st.label ?? humanizeKind(st.phase), status, agent: st.agent, phase: st.phase, blocker: status === "done" ? null : st.blocker,
       durationMs: duration(st), groups: groupCalls(calls), problems: calls.filter((c) => c.outcome !== "ok"), callCount: calls.length, outputs: st.outputs,
     };
   });
@@ -140,4 +142,18 @@ export function partialInfo(s: TrackerState): PartialInfo | null {
   if (!limit && partial.length === 0) return null;
   const reasons = partial.flatMap((x) => (x.blocker ? [x.blocker] : []));
   return { limit, saved: outputs(s).map((g) => g.latest.name), unverified: reasons };
+}
+
+const tokens = (n: number): string => (n >= 1000 ? `${Math.round(n / 1000)}k` : String(n));
+
+/** One line for a context.compacted event, e.g. "Trimmed old tool results: 52k to 18k tokens". */
+export function compactionLine(c: Compaction): string {
+  const sizes = `${tokens(c.beforeTokens)} to ${tokens(c.afterTokens)} tokens`;
+  switch (c.kind) {
+    case "trim": return `Trimmed old tool results: ${sizes}`;
+    case "idle": return `Trimmed old tool results after a pause: ${sizes}`;
+    case "summary": return `Summarised earlier tool calls: ${sizes}`;
+    case "summary_skipped": return `Could not summarise earlier tool calls; kept the trimmed history (${tokens(c.afterTokens)} tokens)`;
+    default: return `Context compacted (${c.kind}): ${sizes}`;
+  }
 }

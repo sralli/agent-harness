@@ -232,7 +232,8 @@ async def test_a_non_json_finish_is_sent_back_then_fails_the_step() -> None:
     assert out.status is CodeRunStatus.OK
     assert out.result == '{"forms": []}'
     assert seen[0].facts["script"].startswith("finish(json.dumps(out))")
-    assert "finish_rejected" in seen[1].facts
+    assert seen[1].facts["history"][-1]["tool"] == "finish_skill"
+    assert "finish_rejected" not in seen[1].facts
 
     out = await run.run(make_ctx(), "", [], Limits(), (), skill, None, None)
     assert out.status is CodeRunStatus.FAILED

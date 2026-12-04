@@ -350,3 +350,18 @@ async def test_new_run_without_a_user_message_is_a_run_error(rig: Rig) -> None:
     assert [e["type"] for e in events] == ["RUN_STARTED", "STATE_SNAPSHOT", "RUN_ERROR"]
     assert events[-1]["code"] == "EmptyRequest"
     assert rig.graph.calls == []
+
+
+async def test_artifact_endpoint_is_user_scoped_and_takes_a_version(rig: Rig) -> None:
+    await rig.artifacts.save(_artifact(ALICE, "a1", content="v1 text"))
+    await rig.artifacts.save(_artifact(ALICE, "a1", version=2, content="v2 text"))
+    await rig.artifacts.save(_artifact(BOB, "b1", content="bobs"))
+    latest = (await rig.client.get("/artifacts/a1")).json()
+    assert (latest["version"], latest["content"], latest["versions"]) == (2, "v2 text", [1, 2])
+    old = (await rig.client.get("/artifacts/a1", params={"version": 1})).json()
+    assert (old["version"], old["content"], old["made_from"]) == (1, "v1 text", [])
+    assert (await rig.client.get("/artifacts/a1", params={"version": 9})).status_code == 404
+    assert (await rig.client.get("/artifacts/b1")).status_code == 404  # Bob's, asked by Alice
+    rig.user = BOB
+    assert (await rig.client.get("/artifacts/b1")).json()["content"] == "bobs"
+    assert (await rig.client.get("/artifacts/a1")).status_code == 404

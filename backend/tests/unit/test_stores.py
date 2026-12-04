@@ -217,6 +217,12 @@ async def test_tool_and_model_logs_keep_the_first_record(stores: Stores) -> None
     await stores.model_calls.put(model.model_copy(update={"output": {"agent": "y"}}))
     stored = await stores.model_calls.get(user, key)
     assert stored and stored.output == {"agent": "x"}
+    quiet = await stores.model_calls.activity(user, "r", "other-step")
+    assert (quiet.calls, quiet.last_at) == (0, None)
+    later = model.model_copy(update={"call_key": key + "2", "created_at": T0 + timedelta(hours=1)})
+    await stores.model_calls.put(later)
+    busy = await stores.model_calls.activity(user, "r", "s")
+    assert (busy.calls, busy.last_at) == (2, T0 + timedelta(hours=1))
 
 
 async def test_artifacts_versions_dependents_and_staleness(stores: Stores) -> None:

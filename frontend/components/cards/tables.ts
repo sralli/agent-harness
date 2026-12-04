@@ -1,5 +1,6 @@
 // View-models for the table cards. A missing value is shown as "Unknown", never blank or 0 (AGENTS.md).
-export type Cell = { state: "known"; text: string; sourceId?: string } | { state: "unknown" } | { state: "unverified" };
+export interface SourceChip { id: string; sourceId: string; label: string; research: boolean } // research: from a research run, not a patent source
+export type Cell = { state: "known"; text: string; sourceId?: string; chips?: SourceChip[]; items?: string[] } | { state: "unknown" } | { state: "unverified" };
 
 export interface TableData {
   columns: string[];
@@ -22,4 +23,24 @@ export function parseTable(v: unknown): TableData | null {
     if (typeof row.key !== "string" || typeof row.label !== "string" || !Array.isArray(row.cells) || row.cells.length !== width) return null;
   }
   return v as TableData;
+}
+
+export type ChipAction = { kind: "artifact"; id: string; version: number | null } | { kind: "why"; ids: string[] };
+export interface ChipView { label: string; action: ChipAction }
+
+/**
+ * What a chip shows and does. A research chip (`id@version`) opens that artifact at that version and
+ * carries the artifact's name when `nameOf` knows it; any other chip opens the Why panel on its source.
+ */
+export function chipView(c: SourceChip, nameOf?: (id: string, version: number) => string | null): ChipView {
+  const at = c.id.lastIndexOf("@");
+  const version = at >= 0 && /^\d+$/.test(c.id.slice(at + 1)) ? Number(c.id.slice(at + 1)) : null;
+  if (!c.research || version === null) return { label: c.label, action: { kind: "why", ids: [c.sourceId] } };
+  const name = nameOf?.(c.sourceId, version) ?? null;
+  return { label: name === null ? c.label : `${name} v${version}`, action: { kind: "artifact", id: c.sourceId, version } };
+}
+
+/** Every source chip in a row, in column order: what the row's recommendation rests on. */
+export function rowChips(row: TableData["rows"][number]): SourceChip[] {
+  return row.cells.flatMap((c) => (c.state === "known" && c.chips ? c.chips : []));
 }

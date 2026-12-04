@@ -21,7 +21,7 @@ def saved(events: MemoryEventSink) -> list[Any]:  # Any: HarnessEvent payload is
 
 async def test_save_emits_one_event_and_a_replay_stays_silent() -> None:
     wired = build(None)
-    ctx = make_ctx(call_site={"code_hash": "h", "position": 0})
+    ctx = make_ctx(agent="patent", call_site={"code_hash": "h", "position": 0})
     first = await wired.gateway.call(ctx, "artifacts.save", SAVE)
     again = await wired.gateway.call(ctx, "artifacts.save", SAVE)
     assert first.outcome is again.outcome is ToolOutcome.OK
@@ -42,7 +42,7 @@ async def test_denied_save_emits_nothing() -> None:
 
 async def test_another_tool_ok_emits_nothing() -> None:
     wired = build(None)
-    res = await wired.gateway.call(make_ctx(), "docs.list", {"query": "calibration"})
+    res = await wired.gateway.call(make_ctx(agent="patent"), "docs.list", {"query": "calibration"})
     assert res.outcome is ToolOutcome.OK
     assert saved(wired.events) == []
 
@@ -68,5 +68,5 @@ async def test_failed_or_malformed_save_raises_a_typed_error_and_emits_nothing(
     events = MemoryEventSink()
     handler = EventingToolHandler(Fixed(data), events, SystemClock())
     with pytest.raises(ToolFailure):
-        await handler(make_ctx(), SAVE)
+        await handler(make_ctx(agent="patent"), SAVE)
     assert events.events == []

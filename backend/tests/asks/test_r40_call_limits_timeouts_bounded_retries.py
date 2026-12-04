@@ -1,6 +1,6 @@
 """R40: Call limits, timeouts, bounded retries  (packages: WP04)"""
 
-from tests.support import make_ctx
+from tests.support import app_agents, make_ctx
 from tests.unit.test_gateway import (
     Counter,
     Sources,
@@ -21,14 +21,20 @@ async def test_r40() -> None:
         Sources(),
         SystemClock(),
         RetryPolicy(timeout_seconds=0.01),
+        agents=app_agents(),
     )
-    res = await gw.call(make_ctx(), "docs.list", {"query": "x"})
+    res = await gw.call(make_ctx(agent="patent"), "docs.list", {"query": "x"})
     assert h.calls == 3 and res.outcome is ToolOutcome.TIMEOUT
     gw2 = Gateway(
-        {"docs.list": Counter()}, MemoryToolCallLog(), CallBudget(0), Sources(), SystemClock()
+        {"docs.list": Counter()},
+        MemoryToolCallLog(),
+        CallBudget(0),
+        Sources(),
+        SystemClock(),
+        agents=app_agents(),
     )
     assert (
-        await gw2.call(make_ctx(), "docs.list", {"query": "x"})
+        await gw2.call(make_ctx(agent="patent"), "docs.list", {"query": "x"})
     ).outcome is ToolOutcome.BUDGET_EXHAUSTED
 
 
