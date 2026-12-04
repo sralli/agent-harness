@@ -9,6 +9,7 @@ import re
 import sys
 from pathlib import Path
 from types import ModuleType
+from typing import Any
 
 import pytest
 from pydantic import BaseModel
@@ -49,12 +50,12 @@ class MockStructured:
     def __init__(self, schema: type[BaseModel], leak: str | None) -> None:
         self._schema, self._leak = schema, leak
 
-    async def ainvoke(self, messages: list[tuple[str, str]]) -> object:
+    async def ainvoke(self, messages: list[Any]) -> object:
         from harness.adapters.models.fake_rules import RULES  # noqa: PLC0415
         from harness.domain.types import Purpose  # noqa: PLC0415
 
         purpose = Purpose(BACKEND_RULES[self._schema])
-        facts = json.loads(messages[1][1])
+        facts = json.loads(messages[1].content)
         answer = RULES[purpose](ModelInputs(facts=facts, instructions=""), CTX)
         if self._leak and "reason" in answer:
             answer["reason"] = self._leak
@@ -69,7 +70,7 @@ class MockClient:
         self._seen.append(f"{self._model}:{schema.__name__}")
         return MockStructured(schema, self._leak)
 
-    async def ainvoke(self, messages: list[tuple[str, str]]) -> object:
+    async def ainvoke(self, messages: list[Any]) -> object:
         raise AssertionError("the story never asks for free text")
 
 

@@ -14,11 +14,13 @@ import json
 import re
 from typing import Any
 
+from harness.core.loop.context_policy import ContextSettings
+from harness.core.loop.context_turns import ContextTurns
 from harness.core.loop.input_summary import required_inputs
 from harness.domain.context import CallSite, StepContext
 from harness.domain.decisions import FinishSkill, ToolCallDecision
 from harness.domain.keys import stable_hash
-from harness.domain.results import CodeRunResult, Limits, ModelInputs, SdkCall, Skill, ToolResult
+from harness.domain.results import CodeRunResult, Limits, SdkCall, Skill, ToolResult
 from harness.domain.types import CodeRunStatus, Purpose
 from harness.ports import ModelPort, ToolPort
 
@@ -63,9 +65,12 @@ def _entry(call: SdkCall) -> dict[str, Any]:  # Any: JSON history row for the mo
 class ToolTurnRunner:
     """Runs one skill (or one piece of glue) as tool turns. Same result type as a sandbox run."""
 
-    def __init__(self, model: ModelPort, tools: ToolPort) -> None:
+    def __init__(
+        self, model: ModelPort, tools: ToolPort, context: ContextTurns | None = None
+    ) -> None:
         self._model = model
         self._tools = tools
+        self._context = context or ContextTurns(ContextSettings(), model)
 
     async def run(
         self,
@@ -137,14 +142,12 @@ class ToolTurnRunner:
         wants_json = bool(_JSON_FINISH.search(facts["script"]))  # callers parse what it hands back
         bad_finishes = 0
         instructions = f"{skill.instructions}\n\n{_RULES}" if skill else _RULES
+        window = self._context.window(facts, instructions)
         while True:
             facts["history"] = [_entry(c) for c in calls]
-            answer = await self._model.decide(
-                Purpose.TOOL_CALL,
-                ModelInputs(facts=facts, instructions=instructions),
-                ToolCallDecision,
-                ctx,
-            )
+            turn = await self._context.begin(window, ctx, facts, instructions)
+            answer = await self._model.decide(Purpose.TOOL_CALL, turn.inputs, ToolCallDecision, ctx)
+            await self._context.finish(window, ctx, turn)
             action = answer.action
             if isinstance(action, FinishSkill):
                 if action.error:

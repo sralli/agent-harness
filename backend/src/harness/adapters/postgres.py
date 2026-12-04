@@ -22,6 +22,7 @@ from harness.domain.records import (
     CollectionVersionRecord,
     ExcerptRecord,
     FindingRecord,
+    ModelActivity,
     ModelCallRecord,
     RunRecord,
     SendRecord,
@@ -257,6 +258,14 @@ class PgModelCallStore:
     async def get(self, user_id: UUID, call_key: str) -> ModelCallRecord | None:
         rows = await self._t.rows("user_id=%(u)s AND call_key=%(k)s", {"u": user_id, "k": call_key})
         return ModelCallRecord.model_validate(rows[0]) if rows else None
+
+    async def activity(self, user_id: UUID, run_id: str, step_id: str) -> ModelActivity:
+        rows = await self._t.exec(
+            "SELECT count(*) AS calls, max(created_at) AS last_at FROM {t}"
+            " WHERE user_id=%(u)s AND run_id=%(r)s AND step_id=%(s)s",
+            {"u": user_id, "r": run_id, "s": step_id},
+        )
+        return ModelActivity(calls=rows[0]["calls"], last_at=rows[0]["last_at"])
 
 
 class PgArtifactStore:

@@ -72,7 +72,7 @@ from harness.core.gateway import (
     backend_handlers,
     with_artifact_events,
 )
-from harness.core.loop import PHASE_SKILLS, LoopDeps, ModuleGates, ParentLoop
+from harness.core.loop import PHASE_SKILLS, ContextSettings, LoopDeps, ModuleGates, ParentLoop
 from harness.core.models import FakeEngine, ModelSwitch, RuleRegistry
 from harness.core.router import Router
 from harness.core.skills import SkillResolver
@@ -310,6 +310,8 @@ def build_chat(
         phase_skills=PHASE_SKILLS,
         mode=execution_mode(env),
         tools=door,
+        context=ContextSettings.from_env(env),
+        model_calls=model_calls,
     )
     saver: BaseCheckpointSaver[Any]  # Any: LangGraph's checkpoint type
     pool: AsyncConnectionPool[Any] | None = None  # Any: psycopg connection type

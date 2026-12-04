@@ -47,9 +47,15 @@ class UsageCounter(BaseCallbackHandler):
 
     def __init__(self) -> None:
         super().__init__()
-        self.input_tokens = 0
+        self.input_tokens = 0  # uncached input: what the API bills at the full rate
+        self.cache_read_tokens = 0
+        self.cache_write_tokens = 0
         self.output_tokens = 0
         self.api_calls = 0
+
+    @property
+    def total_input_tokens(self) -> int:
+        return self.input_tokens + self.cache_read_tokens + self.cache_write_tokens
 
     def on_llm_end(self, response: Any, **_: Any) -> None:  # Any: LangChain LLMResult
         for batch in response.generations:
@@ -58,7 +64,16 @@ class UsageCounter(BaseCallbackHandler):
                 usage = (
                     getattr(getattr(gen, "message", None), "usage_metadata", None) or {}
                 )
-                self.input_tokens += int(usage.get("input_tokens", 0))
+                # LangChain reports input_tokens with the cached parts added in; take them back out
+                detail = usage.get("input_token_details") or {}
+                read = int(detail.get("cache_read", 0))
+                write = int(detail.get("cache_creation", 0)) + sum(
+                    int(detail.get(k, 0))
+                    for k in ("ephemeral_5m_input_tokens", "ephemeral_1h_input_tokens")
+                )
+                self.cache_read_tokens += read
+                self.cache_write_tokens += write
+                self.input_tokens += int(usage.get("input_tokens", 0)) - read - write
                 self.output_tokens += int(usage.get("output_tokens", 0))
 
 
@@ -85,6 +100,7 @@ class LiveRun:
     decisions: Counter[str] = field(default_factory=Counter)
     story: demo.StoryResult | None = None
     error: str | None = None
+    unfinished: list[str] = field(default_factory=list)  # steps that did not end done
     saved: Counter[str] = field(
         default_factory=Counter
     )  # artifact kind -> versions saved
@@ -114,7 +130,21 @@ async def run_mode(mode: ExecutionMode, env: Mapping[str, str]) -> LiveRun:
     run.seconds = time.perf_counter() - started
     if run.story is None and worlds:
         await count_saved(run, worlds[0])
+        run.unfinished = await unfinished_steps(worlds[0])
     return run
+
+
+async def unfinished_steps(w: demo.World) -> list[str]:
+    """Why a story stopped: every step that did not end done, with its blocker."""
+    out: list[str] = []
+    for r in await w.runs.list_all():
+        for s in await w.steps.list_for_run(r.user_id, r.run_id):
+            if s.status.value != "done":
+                why = _one_line(s.blocker or s.next_action or "", 200)
+                out.append(
+                    f"{s.step_id} ({s.skill or s.phase}): {s.status.value}; {why}"
+                )
+    return out
 
 
 async def count_saved(run: LiveRun, w: demo.World) -> None:
@@ -148,7 +178,10 @@ def report(code: LiveRun, tools: LiveRun) -> str:
         row("wall-clock seconds", lambda r: f"{r.seconds:.1f}"),
         row("model decisions (harness calls)", lambda r: sum(r.decisions.values())),
         row("API calls (as reported by the client)", lambda r: r.usage.api_calls),
-        row("input tokens", lambda r: r.usage.input_tokens),
+        row("input tokens (uncached)", lambda r: r.usage.input_tokens),
+        row("cache read tokens", lambda r: r.usage.cache_read_tokens),
+        row("cache write tokens", lambda r: r.usage.cache_write_tokens),
+        row("input tokens (all, cached or not)", lambda r: r.usage.total_input_tokens),
         row("output tokens", lambda r: r.usage.output_tokens),
         row("research status", lambda r: status(r, "research")),
         row("patent status", lambda r: status(r, "patent")),
@@ -181,6 +214,9 @@ def report(code: LiveRun, tools: LiveRun) -> str:
     for r in (code, tools):
         if r.error:
             diffs.append(f"{r.mode.value} mode stopped: {_one_line(r.error)}")
+            diffs += [
+                f"{r.mode.value} mode step not done: {u}" for u in r.unfinished[-8:]
+            ]
     for kind in sorted(set(code.saved) | set(tools.saved)):
         if code.saved[kind] != tools.saved[kind]:
             diffs.append(f"{kind}: code {code.saved[kind]}, tools {tools.saved[kind]}")

@@ -48,11 +48,27 @@ class CodeRunResult(Frozen):
     error: str | None = None
 
 
+class ContextView(Frozen):
+    """What a tool-mode model is shown of its own history after the harness compacted it.
+
+    `history` holds the rows to send, oldest first: a full row (`tool`, `args`, `outcome`, `data`,
+    `error`) or a trimmed stub (`trimmed` true, no data). `first_position` is the call position of
+    `history[0]`, so a row keeps the same call id when older rows are folded into `summary`.
+    """
+
+    history: list[dict[str, Any]]  # Any: JSON rows
+    first_position: int = 0
+    summary: str | None = None  # one message standing in for every row folded away
+
+
 class ModelInputs(BaseModel):
     """Facts given to the model for one decision. Plain JSON."""
 
     facts: dict[str, Any] = Field(default_factory=dict)  # Any: JSON facts, purpose-specific
     instructions: str  # required: say "" on purpose, never by default
+    # How tool mode compacted `facts["history"]`. Left out of the dump, so it is not part of the
+    # reuse key: a rerun after a crash reuses the recorded answer whatever was trimmed since.
+    context: ContextView | None = Field(default=None, exclude=True)
 
 
 class SkillSummary(Frozen):

@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from typing import Any, Protocol
 
 from harness.core.approvals import ApprovalService
+from harness.core.loop.context_policy import ContextSettings
 from harness.core.loop.gates import GateProvider
 from harness.core.skills import SkillResolver
 from harness.domain.context import StepContext
@@ -18,6 +19,7 @@ from harness.ports import (
     Clock,
     CodeRunStore,
     EventSink,
+    ModelCallStore,
     ModelPort,
     SandboxPort,
     StepStore,
@@ -47,6 +49,8 @@ class LoopDeps:
     approvals: ApprovalService | None = None  # decides the approvals a paused run waits on
     mode: ExecutionMode = ExecutionMode.CODE  # how steps do their work
     tools: ToolPort | None = None  # the tool door; tool mode calls it directly
+    context: ContextSettings = ContextSettings()  # tool mode: when to trim, idle-compact, summarise
+    model_calls: ModelCallStore | None = None  # lets tool mode see how long a step sat idle
 
 
 def ref_of(text: str) -> VersionRef:

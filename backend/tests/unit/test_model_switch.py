@@ -138,7 +138,7 @@ class _FakeChat:
         self.schema = schema
         return self
 
-    async def ainvoke(self, messages: list[tuple[str, str]]) -> Any:
+    async def ainvoke(self, messages: list[Any]) -> Any:
         self.log.append(self.model)
         if hasattr(self, "schema"):
             if self.schema is NextActionDecision:

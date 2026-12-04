@@ -14,6 +14,7 @@ from harness.domain.records import (
     CollectionVersionRecord,
     ExcerptRecord,
     FindingRecord,
+    ModelActivity,
     ModelCallRecord,
     RunRecord,
     SendRecord,
@@ -87,6 +88,10 @@ class ModelCallStore(Protocol):
         ...
 
     async def get(self, user_id: UUID, call_key: str) -> ModelCallRecord | None: ...
+
+    async def activity(self, user_id: UUID, run_id: str, step_id: str) -> ModelActivity:
+        """Calls recorded for this step (any attempt, any purpose) and the time of the latest."""
+        ...
 
 
 class ArtifactStore(Protocol):
