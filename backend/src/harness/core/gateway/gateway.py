@@ -10,6 +10,7 @@ from pydantic import ValidationError
 
 from harness.core.gateway.budget import CallBudget
 from harness.core.gateway.handlers import ApprovalRaiser, ToolHandler
+from harness.core.gateway.lineage import SAVES, RunLineage
 from harness.domain.context import StepContext
 from harness.domain.errors import NotFound, ToolFailure, ToolTimeout
 from harness.domain.keys import stable_hash, tool_call_key
@@ -55,8 +56,14 @@ class Gateway:
         self._approvals = approvals
         self._agents = agents
         self._seeded: set[str] = set()
+        self._lineage = RunLineage(log)
 
     async def call(self, ctx: StepContext, tool: str, args: dict[str, Any]) -> ToolResult:
+        result = await self._call(ctx, tool, args)
+        self._lineage.note(ctx, args, result)
+        return result
+
+    async def _call(self, ctx: StepContext, tool: str, args: dict[str, Any]) -> ToolResult:
         key = tool_call_key(ctx, tool, args)
         spec = CATALOG.get(tool)
         denial = self._denial(ctx, tool, spec)
@@ -80,6 +87,8 @@ class Gateway:
                 data=earlier.result,
                 error=earlier.error,
             )
+        if spec.name in SAVES and ctx.auto_lineage:  # the handler saves with what the run read
+            ctx = ctx.model_copy(update={"lineage": await self._lineage.for_save(ctx)})
         return await self._execute(ctx, spec, key, args)
 
     async def _earlier_read(

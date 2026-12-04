@@ -97,8 +97,8 @@ async def test_the_story_runs_offline_on_the_fake_model(mode: ExecutionMode) -> 
     assert len(got.cancelled) == 1
     # the step that built the packet is blocked, and so are the loop steps whose chart and
     # recommendation are now stale; no other step is
-    assert "prep-packet-INV-1" in got.blocked
-    assert all(b.startswith(("patent-run-s", "prep-packet-INV-1")) for b in got.blocked)
+    assert "patent-run-packet" in got.blocked
+    assert all(b.startswith("patent-run-") for b in got.blocked)
     assert got.untouched, "INV-4's packet stays current"
     assert got.old_send is SendState.BLOCKED
     assert got.new_packet.version == 2 and {r.version for r in got.stale} == {1}
