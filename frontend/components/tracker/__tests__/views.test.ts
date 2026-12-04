@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { emptyTracker, kindName, nameOfRef, outputs, reduceTracker, type TrackerEvent, type TrackerState } from "../model";
-import { compactionLine, formatWorked, needsRecheck, phases, stepRows, summaryLine, turnSummary } from "../views";
+import { compactionLine, formatWorked, needsRecheck, phases, STOPPED, stepRows, summaryLine, turnSummary } from "../views";
 import { call, custom, delta, saved, step } from "./fixtures";
 
 const run = (events: TrackerEvent[]): TrackerState => events.reduce(reduceTracker, emptyTracker);
@@ -32,7 +32,7 @@ test("a call made by a glue row counts for the step before it", () => {
 
 test("the run line counts steps, calls and outputs", () => {
   const t = turnSummary(research());
-  assert.deepEqual(t, { ms: 4400, steps: 2, calls: 5, outputs: 1 });
+  assert.deepEqual(t, { ms: 4400, steps: 2, calls: 5, distinct: 5, outputs: 1 });
   assert.equal(summaryLine(t), "Worked for 4 s · 2 steps · 5 tool calls · 1 output");
 });
 
@@ -42,7 +42,8 @@ test("worked time reads under 1 s, whole seconds, then minutes", () => {
   assert.equal(formatWorked(7400), "7 s");
   assert.equal(formatWorked(59_400), "59 s");
   assert.equal(formatWorked(65_000), "1 min 5 s");
-  assert.equal(summaryLine({ ms: 300, steps: 1, calls: 0, outputs: 0 }), "Worked for under 1 s · 1 step · 0 tool calls · 0 outputs");
+  assert.equal(summaryLine({ ms: 300, steps: 1, calls: 0, distinct: 0, outputs: 0 }), "Worked for under 1 s · 1 step · 0 tool calls · 0 outputs");
+  assert.equal(summaryLine({ ms: null, steps: 4, calls: 151, distinct: 52, outputs: 3 }), "Working · 4 steps · 151 tool calls, 52 distinct · 3 outputs");
 });
 
 test("a replayed tool call shows once and an unknown outcome is dropped", () => {
@@ -136,4 +137,11 @@ test("a context.compacted event is one line in the Activity tab", () => {
   assert.equal(s.compactions.length, 2);
   assert.equal(compactionLine(s.compactions[0]), "Trimmed old tool results: 52k to 18k tokens");
   assert.match(compactionLine(s.compactions[1]), /^Could not summarise earlier tool calls/);
+});
+
+test("a step that Stop ended shows as stopped", () => {
+  const step = { step_id: "s1", seq: 1, phase: "work", status: "failed", blocker: STOPPED, agent: "research", skill: "check-pages@1" };
+  const s = run([{ type: "STATE_SNAPSHOT", snapshot: { steps: { s1: step } } }]);
+  assert.equal(phases(s)[0].status, "stopped");
+  assert.equal(stepRows(s)[0].status, "stopped");
 });

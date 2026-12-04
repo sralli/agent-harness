@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { ChevronRight } from "../icons";
 import { badgeClass, chipClass, mutedClass, Tip } from "./primitives";
-import { groupFindings, isUnverified, sourceAction, sourceTip, statItems, UNVERIFIED_LABEL, type Finding, type FindingKind, type Report, type ReportSource, type SourceAction } from "./model";
+import { groupFindings, isUnverified, sourceAction, sourceTip, statsLine, UNVERIFIED_LABEL, type Finding, type FindingKind, type Report, type ReportSource, type SourceAction } from "./model";
 
 interface Actions { onSource: (action: SourceAction, source: ReportSource) => void }
 
@@ -49,7 +49,7 @@ export function ReportCard({ report, showOverview, onSource }: { report: Report;
           {showOverview && <p className="text-sm text-ink">{report.overview}</p>}
           {open && (
             <>
-              <p className={mutedClass}>{statItems(report.stats).map((s) => `${s.value} ${s.label.toLowerCase()}`).join(" · ")}</p>
+              <p className={mutedClass}>{statsLine(report.stats)}</p>
               {groupFindings(report.findings, all).map((g) => (
                 <section key={g.kind} aria-label={g.info.label} className="space-y-2">
                   <h4 className="flex items-center gap-2">

@@ -5,6 +5,7 @@ import remarkGfm from "remark-gfm";
 import { repairMarkdown } from "../../app/(chat)/lib/markdownRepair";
 import { splitCitations, type CitedFinding, type ReportSource, type SourceAction } from "../report/model";
 import { CitationChip } from "./CitationChip";
+import { allowedHref } from "./links";
 
 export interface Cites { byNumber: ReadonlyMap<number, CitedFinding>; onSource: (a: SourceAction, s: ReportSource) => void }
 
@@ -29,7 +30,15 @@ function Words({ text, cites, fade }: { text: string; cites: Cites | null; fade:
   );
 }
 
-const Ctx = createContext<{ cites: Cites | null; fade: boolean }>({ cites: null, fade: false });
+const NO_URLS: ReadonlySet<string> = new Set();
+const Ctx = createContext<{ cites: Cites | null; fade: boolean; urls: ReadonlySet<string> }>({ cites: null, fade: false, urls: NO_URLS });
+
+/** A link only when its address is one of the stored sources' URLs; otherwise the words show without it. */
+function SafeLink({ children, href }: { children?: ReactNode; href?: string }) {
+  const { urls } = useContext(Ctx);
+  const safe = allowedHref(href, urls);
+  return safe === null ? <>{children}</> : <a href={safe} target="_blank" rel="noopener noreferrer nofollow">{children}</a>;
+}
 
 /** Wraps a block element so its text runs get citation badges and the word fade. Defined once: a new component type per render would remount every word. */
 function wrap(Tag: string) {
@@ -45,16 +54,17 @@ function wrap(Tag: string) {
 const COMPONENTS: Components = {
   p: wrap("p"), li: wrap("li"), td: wrap("td"), th: wrap("th"), strong: wrap("strong"), em: wrap("em"),
   h1: wrap("h1"), h2: wrap("h2"), h3: wrap("h3"), h4: wrap("h4"), blockquote: wrap("blockquote"),
-  a: ({ children, href }) => <a href={href} target="_blank" rel="noreferrer noopener">{children}</a>,
+  a: SafeLink,
+  img: () => null, // model text never loads a picture
   table: ({ children }) => <div className="table-wrap"><table>{children}</table></div>,
 };
 
 /** Assistant prose. Half-written syntax is closed before parsing, so a cut-off bold, code span or table row never shows raw. */
-export function Markdown({ text, streaming, cites }: { text: string; streaming: boolean; cites: Cites | null }) {
+export function Markdown({ text, streaming, cites, urls = NO_URLS }: { text: string; streaming: boolean; cites: Cites | null; urls?: ReadonlySet<string> }) {
   return (
     <div className="prose-chat">
-      <Ctx.Provider value={{ cites, fade: streaming }}>
-        <ReactMarkdown remarkPlugins={[remarkGfm]} components={COMPONENTS}>{streaming ? repairMarkdown(text) : text}</ReactMarkdown>
+      <Ctx.Provider value={{ cites, fade: streaming, urls }}>
+        <ReactMarkdown remarkPlugins={[remarkGfm]} components={COMPONENTS} disallowedElements={["img"]}>{streaming ? repairMarkdown(text) : text}</ReactMarkdown>
       </Ctx.Provider>
     </div>
   );

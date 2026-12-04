@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { Check, Square } from "./icons";
 
 // Colour only where it means something: a failed, blocked, stale or waiting thing. Everything else is ink on white.
 const TONES: Record<string, string> = {
@@ -19,9 +20,10 @@ export function Chip({ status, reason, label }: { status: string; reason?: strin
   );
 }
 
-const MARKS: Record<string, { glyph: string; tone: string }> = {
-  done: { glyph: "✓", tone: "text-ink-3" },
-  fresh: { glyph: "✓", tone: "text-ink-3" },
+const MARKS: Record<string, { glyph: ReactNode; tone: string }> = {
+  done: { glyph: <Check width={14} height={14} strokeWidth={2.25} />, tone: "text-ink-3" },
+  fresh: { glyph: <Check width={14} height={14} strokeWidth={2.25} />, tone: "text-ink-3" },
+  stopped: { glyph: <Square width={10} height={10} />, tone: "text-ink-3" },
   running: { glyph: "●", tone: "pulse-dot text-ink" },
   waiting: { glyph: "○", tone: "text-warn" },
   partial: { glyph: "◐", tone: "text-warn" },
@@ -33,7 +35,7 @@ const MARKS: Record<string, { glyph: string; tone: string }> = {
 /** Status by shape and colour together, so it does not rest on colour alone. */
 export function StatusMark({ status }: { status: string }) {
   const m = MARKS[status] ?? { glyph: "?", tone: "text-ink-3" };
-  return <span aria-label={status} role="img" data-status={status} className={`inline-block w-4 text-center text-sm leading-none ${m.tone}`}>{m.glyph}</span>;
+  return <span aria-label={status} role="img" data-status={status} className={`inline-flex h-4 w-4 items-center justify-center text-sm leading-none ${m.tone}`}>{m.glyph}</span>;
 }
 
 /** One surface level: white, a hairline, 16px padding. A card never sits inside another card. */

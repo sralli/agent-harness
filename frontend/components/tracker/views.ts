@@ -1,6 +1,6 @@
 // View-models over the tracker state: merged step rows, phases, call groups and the facts the
 // scenario cards read. Pure functions; no React, no clock.
-import { humanizeKind, outputs, stepList, type CallView, type Compaction, type FieldCounts, type OutputGroup, type StepView, type TrackerState, type VersionRef } from "./model";
+import { answeredAsks, askKey, distinctAsks, humanizeKind, outputs, stepList, type CallView, type Compaction, type FieldCounts, type OutputGroup, type StepView, type TrackerState, type VersionRef } from "./model";
 
 export interface CallGroup { tool: string; count: number }
 export interface StepRow {
@@ -28,13 +28,18 @@ function duration(s: StepView): number | null {
  * A step that waits for a person ("missing: selection") is waiting, and done once the person answered
  * and later steps ran; red is for work that is blocked or failed.
  */
+/** The blocker the server writes on a step that Stop ended. */
+export const STOPPED = "stopped by you";
+
 export function shownStatus(step: StepView, all: StepView[]): string {
+  if (step.status === "failed" && step.blocker === STOPPED) return "stopped"; // the person ended it: not a fault
   if (step.status !== "blocked" || step.blocker === null || !step.blocker.startsWith("missing: ")) return step.status;
   return all.some((x) => x.seq > step.seq) ? "done" : "waiting";
 }
 
 export function stepRows(s: TrackerState): StepRow[] {
   const steps = stepList(s);
+  const answered = answeredAsks(s.calls); // a failed call that a retry answered shows no problem
   const owner = new Map<string, string>(); // step id -> the visible row that shows it
   let last: string | null = null;
   for (const st of steps) {
@@ -47,7 +52,7 @@ export function stepRows(s: TrackerState): StepRow[] {
     return {
       // a wait for a person ("missing: selection") is over once the step shows done
       id: st.step_id, label: st.label ?? humanizeKind(st.phase), status, agent: st.agent, phase: st.phase, blocker: status === "done" ? null : st.blocker,
-      durationMs: duration(st), groups: groupCalls(calls), problems: calls.filter((c) => c.outcome !== "ok"), callCount: calls.length, outputs: st.outputs, calls,
+      durationMs: duration(st), groups: groupCalls(calls), problems: calls.filter((c) => c.outcome !== "ok" && !answered.has(askKey(c))), callCount: calls.length, outputs: st.outputs, calls,
     };
   });
 }
@@ -63,20 +68,20 @@ export function formatWorked(ms: number): string {
   return total < 60 ? `${total} s` : `${Math.floor(total / 60)} min ${total % 60} s`;
 }
 
-export interface TurnSummary { ms: number | null; steps: number; calls: number; outputs: number }
+export interface TurnSummary { ms: number | null; steps: number; calls: number; distinct: number; outputs: number }
 
 export function turnSummary(s: TrackerState): TurnSummary {
   const steps = stepList(s);
   const starts = steps.flatMap((x) => (x.started_at ? [Date.parse(x.started_at)] : []));
   const ends = steps.flatMap((x) => (x.finished_at ? [Date.parse(x.finished_at)] : []));
   const ms = starts.length > 0 && ends.length > 0 ? Math.max(0, Math.max(...ends) - Math.min(...starts)) : null;
-  return { ms, steps: stepRows(s).length, calls: s.calls.length, outputs: outputs(s).length };
+  return { ms, steps: stepRows(s).length, calls: s.calls.length, distinct: distinctAsks(s.calls), outputs: outputs(s).length };
 }
 
 export function summaryLine(t: TurnSummary): string {
   const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
   const worked = t.ms === null ? "Working" : `Worked for ${formatWorked(t.ms)}`;
-  return `${worked} · ${plural(t.steps, "step")} · ${plural(t.calls, "tool call")} · ${plural(t.outputs, "output")}`;
+  return `${worked} · ${plural(t.steps, "step")} · ${plural(t.calls, "tool call")}${t.distinct < t.calls ? `, ${t.distinct} distinct` : ""} · ${plural(t.outputs, "output")}`;
 }
 
 export interface Phase { phase: string; label: string; steps: number; status: string; reason: string | null }
@@ -87,7 +92,7 @@ export function blockerReason(blocker: string | null): string | null {
   return blocker.startsWith("missing: ") ? `Waiting for ${blocker.slice(9)}` : blocker;
 }
 
-const RANK = ["blocked", "failed", "stale", "waiting", "partial", "running", "done"]; // the worst status shows for a phase
+const RANK = ["blocked", "failed", "stopped", "stale", "waiting", "partial", "running", "done"]; // the worst status shows for a phase
 
 export function phases(s: TrackerState): Phase[] {
   const byPhase = new Map<string, StepView[]>();

@@ -5,8 +5,9 @@ import { initialState, reduce } from "../../../app/(chat)/lib/chatState";
 import { ChatController } from "../../../app/(chat)/lib/controller";
 import type { AgUiEvent } from "../../../app/(chat)/lib/contract";
 import { renderBody } from "../../artifacts/render";
+import { allowedHref } from "../../chat/links";
 import {
-  KINDS_INFO, NO_EXCERPT, SHOWN_PER_KIND, groupFindings, isUnverified, parseCapabilities, parseReport, promptOf, sourceAction, sourceTip, statItems,
+  KINDS_INFO, NO_EXCERPT, SHOWN_PER_KIND, groupFindings, isUnverified, parseCapabilities, parseReport, promptOf, sourceAction, sourceTip, sourceUrls, statItems, statsLine,
   type Finding, type ReportSource,
 } from "../model";
 
@@ -19,7 +20,7 @@ const REPORT = {
     finding("F1", "conflict", [src({ id: "src_a", excerpt: "Price: $4" }), src({ id: "src_b", excerpt: "Price: $6" })]),
     finding("F2", "fact"), finding("F3", "vendor_claim"), finding("F4", "unknown", []),
   ],
-  stats: { steps: 14, tool_calls: 151, outputs: 8, unverified: 1 },
+  stats: { steps: 14, tool_calls: 151, distinct_tool_calls: 52, outputs: 8, unverified: 1 },
   follow_ups: [{ label: "Which price is current?", prompt: "Research which price is current" }],
   caveats: ["Vendor claims were not checked independently."],
 };
@@ -82,6 +83,25 @@ test("a source click opens its saved artifact, or the Why panel when it has none
 
 test("the stats row reads the four counts", () => {
   assert.deepEqual(statItems(REPORT.stats).map((s) => [s.label, s.value]), [["Steps", 14], ["Tool calls", 151], ["Outputs", 8], ["Unverified", 1]]);
+});
+
+test("the stats line says how many calls were distinct", () => {
+  const report = parseReport(REPORT);
+  assert.ok(report);
+  assert.equal(statsLine(report.stats), "14 steps · 151 tool calls, 52 distinct · 8 outputs · 1 unverified");
+  assert.equal(statsLine({ ...report.stats, distinct_tool_calls: null }), "14 steps · 151 tool calls · 8 outputs · 1 unverified");
+});
+
+test("a link in model text is kept only when a stored source names it", () => {
+  const urls = new Set(["https://vendor.example/pricing"]);
+  assert.equal(allowedHref("https://vendor.example/pricing", urls), "https://vendor.example/pricing");
+  assert.equal(allowedHref("https://evil.example/", urls), null);
+  assert.equal(allowedHref("javascript:alert(1)", new Set(["javascript:alert(1)"])), null);
+  assert.equal(allowedHref("data:text/html,x", urls), null);
+  assert.equal(allowedHref(undefined, urls), null);
+  const report = parseReport(REPORT);
+  assert.ok(report);
+  assert.ok(sourceUrls(report) instanceof Set);
 });
 
 test("the report and the capabilities card belong to the turn that sent them", () => {

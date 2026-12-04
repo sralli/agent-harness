@@ -1,5 +1,5 @@
 // Plain words for the trace: what the run did, in sentences a person reads, never tool names.
-import { stepList, type CallView, type StepView, type TrackerState } from "../tracker/model";
+import { answeredAsks, askKey, stepList, type CallView, type StepView, type TrackerState } from "../tracker/model";
 import { formatWorked, type StepRow } from "../tracker/views";
 
 // tool -> past-tense verb, singular noun, plural noun, and what a failed call says
@@ -39,12 +39,10 @@ export function problemText(call: CallView): string {
   return call.outcome === "limit" ? `${base} (limit reached)` : base;
 }
 
-const callKey = (c: CallView): string => (c.argsSummary === "" ? c.callId : `${c.tool} ${c.argsSummary}`);
-
-/** The calls of a list that no earlier call repeated. A skill that reads an earlier result asks the tool door again; that is a re-read, not new work, so the trace counts the first ask only. */
+/** The calls of a list that no earlier call repeated. A later step that needs an earlier result asks the tool door again (a known inefficiency, the step is part of the call key); the trace counts the first ask only, and two asks are the same only when the tool and the whole arguments match. */
 export function newCalls(calls: CallView[], seen: Set<string> = new Set()): CallView[] {
   return calls.filter((c) => {
-    const k = callKey(c);
+    const k = askKey(c);
     if (seen.has(k)) return false;
     seen.add(k);
     return true;
@@ -68,7 +66,8 @@ export function phrases(calls: CallView[]): string[] {
 export function pastSummary(s: TrackerState): string {
   const fresh = newCalls(s.calls);
   const said = phrases(fresh).slice(0, 3);
-  const failed = fresh.filter((c) => c.outcome !== "ok").length;
+  const answered = answeredAsks(s.calls);
+  const failed = fresh.filter((c) => c.outcome !== "ok" && !answered.has(askKey(c))).length; // a failed call that a retry answered is recovered
   const head = said.length > 0 ? cap(said.join(", ")) : null;
   const steps = stepList(s);
   const starts = steps.flatMap((x) => (x.started_at ? [Date.parse(x.started_at)] : []));

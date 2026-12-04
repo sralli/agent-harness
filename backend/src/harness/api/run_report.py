@@ -26,6 +26,7 @@ from harness.api.report_text import (
     follow_ups,
     numbered,
     overview,
+    plain,
 )
 from harness.core.evidence.versioning import ArtifactVersioner
 from harness.domain.context import StepContext
@@ -62,7 +63,7 @@ def validated(
 ) -> tuple[str | None, list[FollowUp]]:
     """The model's overview and follow-ups that only name ids from the facts; the rest dropped."""
     known = {f.id for f in findings} | {s.id for f in findings for s in f.sources}
-    text = out.overview.strip()
+    text = plain(out.overview)
     shown = (
         text
         if text and len(text) <= MAX_OVERVIEW and _text_ok(text, out.mentions, known, agent)
@@ -111,9 +112,11 @@ class RunReport:
         findings = (PatentFindings if agent == "patent" else ResearchFindings)(records).build()
         if not findings:
             return []
+        calls = await self._tool_calls.list_for_run(user_id, run_id)
         stats = ReportStats(
             steps=len(await self._steps.list_for_run(user_id, run_id)),
-            tool_calls=len(await self._tool_calls.list_for_run(user_id, run_id)),
+            tool_calls=len(calls),
+            distinct_tool_calls=len({(c.tool, c.args_hash) for c in calls}),
             outputs=len(refs),
             unverified=sum(1 for f in findings if f.unverified),
         )

@@ -185,6 +185,19 @@ _IDS = r"F\d+|src_[0-9a-f]+|exc_[0-9a-f]+|SYN-[A-Z]{2}-\d+"
 _BRACKETED = re.compile(rf"[ \t]*\[\s*((?:{_IDS})(?:\s*,\s*(?:{_IDS}))*)\s*\]")
 _BARE = re.compile(r"[ \t]*\b(F\d+|src_[0-9a-f]+|exc_[0-9a-f]+)\b")
 _ID = re.compile(_IDS)
+_LITERAL_MARK = re.compile(r"[ \t]*\[\d+\]")
+_IMAGE = re.compile(r"!\[[^\]]*\]\([^)]*\)")
+_LINK = re.compile(r"\[([^\]]*)\]\([^)]*\)")
+_BARE_URL = re.compile(r"(?:https?://|www\.)\S+", re.IGNORECASE)
+_TAG = re.compile(r"</?[A-Za-z][^>]*>")
+
+
+def plain(text: str) -> str:
+    """The model's text without markdown images, links, bare URLs and HTML tags: the answer
+    points to sources through the numbered markers and the Details card, never through links the
+    model chose."""
+    out = _TAG.sub("", _BARE_URL.sub("", _LINK.sub(r"\1", _IMAGE.sub("", text))))
+    return re.sub(r"[ \t]{2,}", " ", out).strip()
 
 
 def numbered(text: str, findings: list[ReportFinding]) -> tuple[str, list[ReportCitation]]:
@@ -192,6 +205,7 @@ def numbered(text: str, findings: list[ReportFinding]) -> tuple[str, list[Report
     first use. A source id points at the first finding that rests on it. Only ids of stored
     findings and sources reach here (the model's text is validated first), so every marker
     resolves; an id that does not is dropped rather than shown raw."""
+    text = _LITERAL_MARK.sub("", text)  # only the code writes [n]; one the model typed is not ours
     owner: dict[str, str] = {}
     for f in findings:
         owner.setdefault(f.id, f.id)

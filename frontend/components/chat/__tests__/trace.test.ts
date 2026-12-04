@@ -17,8 +17,17 @@ test("tool calls read as plain sentences with failures counted", () => {
   assert.equal(pastSummary(t), "Searched 8 products, fetched 6 pages · 1 failed");
   assert.equal(toolPhrase("pages.fetch", 1), "fetched 1 page");
   assert.equal(toolPhrase("odd.tool", 2), "used odd tool 2 times");
-  assert.equal(problemText({ callId: "f", tool: "pages.fetch", stepId: null, argsSummary: "", outcome: "failed" }), "A page could not be fetched");
+  assert.equal(problemText({ callId: "f", tool: "pages.fetch", stepId: null, argsSummary: "", argsHash: "", outcome: "failed" }), "A page could not be fetched");
   assert.doesNotMatch(pastSummary(t), /products\.search|×/);
+});
+
+test("a failed call that a retry answered is recovered, not failed", () => {
+  const withHash = (key: string, outcome: string, hash: string, stepId = "s1") => ({ type: "CUSTOM", name: "tool.call", value: { call_key: key, tool: "pages.fetch", outcome, step_id: stepId, args_summary: "", args_hash: hash } }) as TrackerEvent;
+  let t = reduceTracker(emptyTracker, snapshot(step("s1", 1, "done"), step("s2", 2, "done")));
+  t = reduceTracker(t, withHash("k1", "failed", "same"));
+  t = reduceTracker(t, withHash("k2", "ok", "same", "s2"));
+  t = reduceTracker(t, withHash("k3", "failed", "other"));
+  assert.equal(pastSummary(t), "Fetched 2 pages · 1 failed"); // only the ask nothing answered
 });
 
 test("while a step runs the header names it in the present tense", () => {
@@ -43,8 +52,10 @@ test("citation numbers resolve only to findings the report lists", () => {
 test("a repeated ask for the same thing is counted once, and refs read in words", async () => {
   const { newCalls } = await import("../traceWords");
   const { friendlyRef } = await import("../../cards/tables");
-  const c = (id: string, args: string) => ({ callId: id, tool: "products.search", stepId: "s", argsSummary: args, outcome: "ok" as const });
-  assert.equal(newCalls([c("a", "q=radar"), c("b", "q=radar"), c("c", "q=infrared")]).length, 2);
+  const c = (id: string, hash: string, summary = "") => ({ callId: id, tool: "products.search", stepId: "s", argsSummary: summary, argsHash: hash, outcome: "ok" as const });
+  assert.equal(newCalls([c("a", "h1"), c("b", "h1"), c("c", "h2")]).length, 2);
+  // the shortened summary alone does not make two asks the same: the whole arguments differ
+  assert.equal(newCalls([c("a", "h1", "q=radar..."), c("b", "h2", "q=radar...")]).length, 2);
   assert.equal(friendlyRef("notes/INV-1-self-calibration v2"), "INV-1 notes v2");
   assert.equal(friendlyRef("SYN-US-4100001@34e0dd62"), "Publication SYN-US-4100001");
   assert.equal(friendlyRef("Competitor matrix v1"), "Competitor matrix v1");

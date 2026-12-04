@@ -34,14 +34,15 @@ export function UserMessage({ text }: { text: string }) {
   );
 }
 
-/** An assistant reply as full-width prose, revealed word by word while it streams. Copy (and retry on the newest) show on hover or focus. */
-export function AssistantMessage({ text, streamingNow, cites, onRetry }: { text: string; streamingNow: boolean; cites: Cites | null; onRetry: (() => void) | null }) {
-  const shown = useSmoothStreamText(text, true);
+/** An assistant reply as full-width prose, revealed word by word while it streams (a stored reply shows at once). Copy (and retry on the newest) show on hover or focus. */
+export function AssistantMessage({ text, streamingNow, cites, urls, onRetry }: { text: string; streamingNow: boolean; cites: Cites | null; urls: ReadonlySet<string>; onRetry: (() => void) | null }) {
+  const [live] = useState(streamingNow); // only a reply that arrives now is written out; one that is already stored shows whole
+  const shown = useSmoothStreamText(text, live);
   const done = shown.length >= text.length && !streamingNow;
   if (text === "") return null;
   return (
     <div className="group space-y-1">
-      <Markdown text={shown} streaming={!done} cites={cites} />
+      <Markdown text={shown} streaming={live && !done} cites={cites} urls={urls} />
       {done && (
         <div className={HOVER}>
           <CopyAction text={text} />

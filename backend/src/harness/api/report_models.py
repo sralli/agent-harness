@@ -32,6 +32,7 @@ class ReportFinding(BaseModel):
 class ReportStats(BaseModel):
     steps: int
     tool_calls: int
+    distinct_tool_calls: int  # later steps ask for earlier results again, so this is lower
     outputs: int
     unverified: int
 

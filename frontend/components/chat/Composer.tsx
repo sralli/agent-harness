@@ -6,11 +6,11 @@ const MAX_HEIGHT = 200;
 
 /**
  * The pill composer. Enter sends, Shift+Enter adds a line, and a key press that confirms an IME choice never sends.
- * Typing stays open while a run streams; only sending waits. With an empty box and a run going, the round button stops it.
+ * Typing stays open while a run streams; only sending waits. With an empty box and a run going, the round button stops it, except while an approval or answer is being processed.
  */
-export function Composer({ value, onChange, onSend, onStop, running, canSend, placeholder, autoFocus, focusTick }: {
+export function Composer({ value, onChange, onSend, onStop, running, answering, canSend, placeholder, autoFocus, focusTick }: {
   value: string; onChange: (v: string) => void; onSend: (text: string) => void; onStop: () => void;
-  running: boolean; canSend: boolean; placeholder: string; autoFocus: boolean; focusTick: number;
+  running: boolean; answering: boolean; canSend: boolean; placeholder: string; autoFocus: boolean; focusTick: number;
 }) {
   const box = useRef<HTMLTextAreaElement>(null);
   useEffect(() => { // the box grows with its text, up to a cap
@@ -20,15 +20,15 @@ export function Composer({ value, onChange, onSend, onStop, running, canSend, pl
     el.style.height = `${Math.min(el.scrollHeight, MAX_HEIGHT)}px`;
   }, [value]);
   useEffect(() => { if (autoFocus && window.matchMedia?.("(pointer: fine)").matches) box.current?.focus(); }, [autoFocus]);
-  useEffect(() => { if (!running) box.current?.focus({ preventScroll: true }); }, [running]); // back to the box after a run
   useEffect(() => { if (focusTick > 0) box.current?.focus(); }, [focusTick]); // a follow-up filled the box
   const empty = value.trim() === "";
-  const stopping = running && empty;
+  const stopping = running && empty && !answering; // an answer being processed must finish: no Stop
   const submit = (e?: FormEvent) => {
     e?.preventDefault();
     if (stopping) { onStop(); return; }
     if (empty || !canSend) return;
     onSend(value);
+    box.current?.focus({ preventScroll: true }); // after a send the box keeps the cursor; a finished run never takes it
   };
   const onKey = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing) return;

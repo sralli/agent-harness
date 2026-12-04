@@ -31,6 +31,10 @@ export class ChatController {
   private scheduled = false;
   private abort: AbortController | null = null;
   private startedRun: string | null = null; // the run of the request in flight, once the server has named it
+  private terminal = false; // the stream of the request in flight ended with the server's own RUN_FINISHED or RUN_ERROR
+  private inflight: Promise<void> | null = null;
+  /** How long Stop waits for the server's closing events before it asks the server how the run stands. */
+  stopWaitMs = 5000;
 
   /** `frame` runs a callback once per animation frame in the browser; the default runs it at once, which tests rely on. */
   constructor(client: AgUiClient, store: SessionStore, newId: () => string, frame: FrameScheduler = (run) => run()) {
@@ -58,6 +62,7 @@ export class ChatController {
   private apply(event: AgUiEvent): void {
     this.state = reduce(this.state, event);
     if (event.type === "RUN_STARTED") this.startedRun = event.runId;
+    if (event.type === "RUN_FINISHED" || event.type === "RUN_ERROR") this.terminal = true;
     if (event.type === "RUN_STARTED" || event.type === "RUN_FINISHED") {
       const { threadId, runId, pending } = this.state;
       if (threadId !== null && runId !== null) this.store.save({ threadId, runId, pending: pending !== null });
@@ -76,30 +81,44 @@ export class ChatController {
     });
   }
 
-  private async consume(open: (signal: AbortSignal) => Promise<AsyncGenerator<AgUiEvent>>): Promise<void> {
+  private consume(open: (signal: AbortSignal) => Promise<AsyncGenerator<AgUiEvent>>): Promise<void> {
     const abort = new AbortController();
     this.abort = abort;
-    try {
-      for await (const e of await open(abort.signal)) this.apply(e);
-    } catch (err) {
-      if (!abort.signal.aborted) this.apply({ type: "RUN_ERROR", message: err instanceof Error ? err.message : "Connection lost" });
-    } finally {
-      if (this.abort === abort) this.abort = null;
-    }
+    this.terminal = false;
+    const work = (async () => {
+      try {
+        for await (const e of await open(abort.signal)) this.apply(e);
+        // A stream that closes without the server's last event is a lost connection, not a finished run.
+        if (!this.terminal && !abort.signal.aborted) this.apply({ type: "RUN_ERROR", message: "Connection lost" });
+      } catch (err) {
+        if (!abort.signal.aborted) this.apply({ type: "RUN_ERROR", message: err instanceof Error ? err.message : "Connection lost" });
+      } finally {
+        if (this.abort === abort) this.abort = null;
+      }
+    })();
+    this.inflight = work;
+    return work;
   }
 
   /**
-   * Stop: end the stream here and ask the server to cancel the run. The text that arrived stays,
-   * marked stopped; the person can send again at once.
+   * Stop: ask the server to cancel the run, then keep reading. The server ends the stream with the
+   * text so far, `run.stopped` and its own RUN_FINISHED, which carries any card that is still open,
+   * so the page shows what the server holds. Only when that does not arrive in time does the page
+   * leave the stream and ask the server how the run stands.
    */
   async stop(): Promise<void> {
     const { threadId } = this.state;
-    if (!this.state.running || threadId === null) return;
+    if (!this.state.running || this.state.answering || threadId === null) return;
     const runId = this.startedRun;
+    const ending = this.inflight;
+    if (runId !== null) {
+      await this.client.stop(runId).catch(() => undefined); // the closed connection stops the run too
+      await Promise.race([...(ending === null ? [] : [ending]), new Promise<void>((r) => setTimeout(r, this.stopWaitMs))]);
+      if (this.terminal) return;
+    }
     this.abort?.abort();
     if (runId !== null) this.apply({ type: "CUSTOM", name: "run.stopped", value: { run_id: runId } });
-    this.apply({ type: "RUN_FINISHED", threadId, runId: runId ?? "" });
-    if (runId !== null) await this.client.stop(runId).catch(() => undefined); // the closed connection stops the run too
+    await this.consume(() => this.client.reconnect(threadId, runId ?? "")); // the server's closing event, with any open card
   }
 
   async send(text: string): Promise<void> {
@@ -117,6 +136,8 @@ export class ChatController {
   private async resume(payload: ResumePayload): Promise<void> {
     const { threadId, runId } = this.state;
     if (threadId === null || runId === null || this.state.pending === null) return;
+    this.state = { ...this.state, answering: true }; // Stop hides until the server has taken the answer
+    this.notify();
     await this.consume((signal) => this.client.resume(threadId, runId, payload, signal));
   }
 

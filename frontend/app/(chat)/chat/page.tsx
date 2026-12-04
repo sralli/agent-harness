@@ -10,7 +10,7 @@ import { approvalFacts, replacesReply, turnCards } from "../../../components/car
 import { TurnCards } from "../../../components/cards/TurnCards";
 import { CapabilitiesCard } from "../../../components/report/CapabilitiesCard";
 import { ReportCard } from "../../../components/report/ReportCard";
-import { citedFindings, type Capabilities, type ReportSource, type SourceAction } from "../../../components/report/model";
+import { citedFindings, sourceUrls, type Capabilities, type ReportSource, type SourceAction } from "../../../components/report/model";
 import { Composer } from "../../../components/chat/Composer";
 import { FollowUps } from "../../../components/chat/FollowUps";
 import { AssistantMessage, UserMessage } from "../../../components/chat/Message";
@@ -32,6 +32,8 @@ import { exchanges, initialState, recheckOff, type ChatState, type Exchange } fr
 import { btnGhost } from "../../../components/ui";
 import { ChatController } from "../lib/controller";
 import { useStickToBottom } from "../lib/useStickToBottom";
+
+const NO_URLS: ReadonlySet<string> = new Set();
 
 export default function ChatPage() {
   const client = useMemo(() => new AgUiClient(API_BASE, (i, init) => fetch(i, init), getToken), []);
@@ -105,7 +107,7 @@ export default function ChatPage() {
     </>
   );
   const composer = (
-    <Composer value={text} onChange={setText} onSend={submit} onStop={() => void controller.stop()} running={state.running} canSend={!blocked}
+    <Composer value={text} onChange={setText} onSend={submit} onStop={() => void controller.stop()} running={state.running} answering={state.answering} canSend={!blocked}
       placeholder={p !== null ? "Answer the question above first" : "Ask for research or a patent review"} autoFocus focusTick={focusTick} />
   );
   const empty = list.length === 0 && !state.running;
@@ -168,6 +170,7 @@ function ExchangeView({ x, state, last, locked, stale, rechecked, runId, childre
   const route = x.turn?.tracker.route ?? null;
   const report = x.turn?.report ?? null;
   const cites: Cites | null = report && report.citations.length > 0 ? { byNumber: citedFindings(report), onSource } : null;
+  const urls = report ? sourceUrls(report) : NO_URLS;
   const answering = x.replies.some((m) => m.content !== "");
   const shownReplies = replacesReply(cards) ? [] : x.replies;
   const retry = last && !locked && x.user ? () => onSend(x.user?.content ?? "") : null;
@@ -177,9 +180,9 @@ function ExchangeView({ x, state, last, locked, stale, rechecked, runId, childre
       {(x.turn || live) && <RunTimeline tracker={x.turn?.tracker ?? emptyTracker} running={live} answering={answering} stopped={x.turn?.stopped ?? false} agentLine={route ? handledBy(route.agent, route.reason) : null} />}
       {x.turn?.competitors && <CompetitorTable data={x.turn.competitors} />}
       {x.turn?.recommendations && <RecommendationTable data={x.turn.recommendations} onPick={onPick} onArtifact={onArtifact} nameOf={nameOf} />}
-      {shownReplies.map((m) => <AssistantMessage key={m.id} text={m.content} streamingNow={state.streamingId === m.id} cites={cites} onRetry={m === shownReplies[shownReplies.length - 1] ? retry : null} />)}
+      {shownReplies.map((m) => <AssistantMessage key={m.id} text={m.content} streamingNow={state.streamingId === m.id} cites={cites} urls={urls} onRetry={m === shownReplies[shownReplies.length - 1] ? retry : null} />)}
       {x.turn?.stopped && <p className="text-[13px] text-ink-3">Stopped. What was written stays; ask again any time.</p>}
-      {report && <ReportCard report={report} showOverview={!answering} onSource={onSource} />}
+      {report && <ReportCard report={report} showOverview={!answering && !live} onSource={onSource} />}
       {x.turn?.capabilities && <CapabilitiesCard data={x.turn.capabilities} disabled={locked} onSend={onSend} />}
       {x.turn && <OutputChips tracker={x.turn.tracker} onOpen={onOpen} onArtifact={onArtifact} />}
       <TurnCards cards={cards} running={locked} stale={stale} rechecked={rechecked} onRecheck={onRecheck} />

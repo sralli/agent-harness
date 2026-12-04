@@ -165,7 +165,7 @@ class ParentLoop:
         except asyncio.CancelledError:
             # Stop, or the client went away: the checkpoint is kept, so the run is not failed.
             await asyncio.shield(
-                self._runs.set_status(user_id, run_id, RunStatus.CRASHED, self._clock.now())
+                self._runs.set_status(user_id, run_id, RunStatus.STOPPED, self._clock.now())
             )
             raise
         except Exception:

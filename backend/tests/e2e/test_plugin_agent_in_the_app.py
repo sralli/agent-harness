@@ -15,7 +15,7 @@ from tests.support import ALICE
 
 from harness.api.agui.seams import TextReply, TextStream
 from harness.api.wiring import BACKEND, build_chat
-from harness.domain.types import StepStatus, ToolOutcome
+from harness.domain.types import RunStatus, StepStatus, ToolOutcome
 
 AGENT_YAML = """name: scout
 description: Lists the documents on file and saves a one-line report. A plug-in agent.
@@ -115,4 +115,9 @@ async def test_the_built_in_agents_do_not_gain_the_new_agents_tools(tmp_path: Pa
             ALICE, "t-research", "run-research", "Research who already solves occupancy sensing."
         )
     ]
-    assert any(isinstance(s, TextStream) for s in signals)
+    answer = [s for s in signals if isinstance(s, TextStream)]
+    assert len(answer) == 1  # the run finished with its report, written out as the answer
+    assert answer[0].text.startswith("The research run recorded ")  # the report, not a failure line
+    assert not any(isinstance(s, TextReply) and "stopped" in s.text for s in signals)
+    run = await stack.runs.get(ALICE, "run-research")
+    assert run is not None and run.status is RunStatus.DONE

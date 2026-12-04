@@ -7,7 +7,7 @@ export interface Capabilities { agents: AgentCapability[]; note: string }
 export type FindingKind = "fact" | "vendor_claim" | "inference" | "unknown" | "conflict";
 export interface ReportSource { id: string; label: string; excerpt: string | null; url: string | null; date: string | null; artifact: string | null }
 export interface Finding { id: string; text: string; kind: FindingKind; sources: ReportSource[] }
-export interface ReportStats { steps: number; tool_calls: number; outputs: number; unverified: number }
+export interface ReportStats { steps: number; tool_calls: number; distinct_tool_calls: number | null; outputs: number; unverified: number }
 export interface FollowUp { label: string; prompt: string }
 export interface Citation { n: number; finding_id: string }
 export interface Report { title: string; agent: string; overview: string; findings: Finding[]; stats: ReportStats; follow_ups: FollowUp[]; caveats: string[]; citations: Citation[] }
@@ -61,7 +61,7 @@ export function parseReport(v: unknown): Report | null {
   if (findings.some((f) => f === null) || followUps.some((f) => f === null) || !nums.every((n) => typeof n === "number")) return null;
   return {
     title, agent, overview, caveats, findings: findings as Finding[], follow_ups: followUps as FollowUp[], citations: cites as Citation[],
-    stats: { steps: nums[0] as number, tool_calls: nums[1] as number, outputs: nums[2] as number, unverified: nums[3] as number },
+    stats: { steps: nums[0] as number, tool_calls: nums[1] as number, distinct_tool_calls: typeof s.distinct_tool_calls === "number" ? s.distinct_tool_calls : null, outputs: nums[2] as number, unverified: nums[3] as number },
   };
 }
 
@@ -105,6 +105,19 @@ export function statItems(s: ReportStats): StatItem[] {
     { key: "outputs", label: "Outputs", value: s.outputs },
     { key: "unverified", label: "Unverified", value: s.unverified },
   ];
+}
+
+/** "4 steps, 151 tool calls, 52 distinct, 3 outputs, 0 unverified": later steps ask for earlier results again, so both counts show. */
+export function statsLine(s: ReportStats): string {
+  return statItems(s).map((i) => {
+    const word = i.label.toLowerCase();
+    return i.key === "tool_calls" && s.distinct_tool_calls !== null && s.distinct_tool_calls < s.tool_calls ? `${i.value} ${word}, ${s.distinct_tool_calls} distinct` : `${i.value} ${word}`;
+  }).join(" · ");
+}
+
+/** The URLs the report's own sources name: the only addresses an answer may link to. */
+export function sourceUrls(report: Report): Set<string> {
+  return new Set(report.findings.flatMap((f) => f.sources.flatMap((s) => (s.url === null ? [] : [s.url]))));
 }
 
 export interface SourceTip { title: string; lines: string[]; excerpt: string; hasExcerpt: boolean }

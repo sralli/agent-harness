@@ -27,11 +27,12 @@ export interface ChatState {
   error: string | null;
   turns: Turn[];
   streamingId: string | null; // the message whose words are still arriving
+  answering: boolean; // an approval or question answer is being processed: it must finish, so Stop is hidden
 }
 
 export const initialState: ChatState = {
   threadId: null, runId: null, running: false, agent: null,
-  messages: [], steps: {}, pending: null, error: null, turns: [], streamingId: null,
+  messages: [], steps: {}, pending: null, error: null, turns: [], streamingId: null, answering: false,
 };
 
 /** Pure reducer: every AG-UI event maps to the next chat state. */
@@ -71,9 +72,9 @@ function reduceChat(state: ChatState, event: AgUiEvent): ChatState {
     case "RUN_STARTED":
       return { ...state, threadId: event.threadId, runId: event.runId, running: true, pending: null, error: null };
     case "RUN_FINISHED":
-      return { ...finishRun(state, event.outcome), streamingId: null };
+      return { ...finishRun(state, event.outcome), streamingId: null, answering: false };
     case "RUN_ERROR":
-      return { ...state, running: false, error: event.message, streamingId: null };
+      return { ...state, running: false, error: event.message, streamingId: null, answering: false };
     case "TEXT_MESSAGE_START":
       return { ...state, streamingId: event.messageId, messages: [...state.messages, { id: event.messageId, role: event.role, content: "" }] };
     case "TEXT_MESSAGE_CONTENT":

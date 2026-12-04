@@ -137,7 +137,11 @@ try {
   const recs = page.getByRole("table", { name: "Recommendations" });
   await center(recs);
   await shot("09-narrow-recommendations");
-  await recs.getByRole("button", { name: /INV-\d+ notes/ }).first().click();
+  const chip = recs.getByRole("button", { name: /INV-\d+ notes/ }).first();
+  await chip.scrollIntoViewIfNeeded(); // the chip must be on screen and still before the click
+  await chip.waitFor({ state: "visible" });
+  await page.waitForTimeout(400);
+  await chip.click({ timeout: 15000 });
   await page.getByRole("button", { name: "Back to chat" }).waitFor(); // clicking a chip opened the details
   await page.waitForTimeout(500);
   await center(page.getByRole("region", { name: "Why" }));

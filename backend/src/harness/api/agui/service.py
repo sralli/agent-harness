@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 import re
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator, AsyncIterator
 from dataclasses import dataclass
 from uuid import UUID
 
@@ -27,6 +28,7 @@ from pydantic import JsonValue
 from harness.api.agui import mapping
 from harness.api.agui.artifact_view import ArtifactAnnouncer
 from harness.api.agui.buffer import RunEventBuffer
+from harness.api.agui.run_stopper import RunStopper
 from harness.api.agui.seams import (
     AskInterrupt,
     CustomSignal,
@@ -41,9 +43,16 @@ from harness.domain.errors import HarnessError, NotFound
 from harness.domain.records import StepRecord
 from harness.ports import ArtifactStore, IdFactory, StepStore
 
+log = logging.getLogger("harness.agui")
+GENERIC_ERROR = "Something went wrong; the run was stopped. You can try again."
+
 
 class EmptyRequest(HarnessError):
     """A new run was asked for without a user message."""
+
+
+class RunBusy(HarnessError):
+    """Another request is already working on this run."""
 
 
 def _last_user_text(request: RunAgentInput) -> str | None:
@@ -89,6 +98,13 @@ class _Live:
     user_id: UUID
     task: asyncio.Task[None]
     stopped: bool = False
+    protected: bool = False  # an approval or selection answer: Stop waits for it to finish
+
+
+async def _close(signals: AsyncIterator[GraphSignal]) -> None:
+    close = getattr(signals, "aclose", None)
+    if close is not None:
+        await close()
 
 
 async def _produce(
@@ -101,9 +117,7 @@ async def _produce(
             await queue.put(signal)
             await queue.join()
     finally:  # a cancel closes the graph's generator too
-        close = getattr(signals, "aclose", None)
-        if close is not None:
-            await close()
+        await _close(signals)
     await queue.put(None)
 
 
@@ -117,7 +131,9 @@ class AguiService:
         ids: IdFactory,
         artifacts: ArtifactStore,
         word_delay: float = WORD_DELAY,
+        stopper: RunStopper | None = None,
     ) -> None:
+        self._stopper = stopper
         self._announcer = ArtifactAnnouncer(artifacts)
         self._graph = graph
         self._steps = steps
@@ -138,10 +154,12 @@ class AguiService:
         live = self._live.get(run_id)
         if live is None or live.user_id != user_id:
             raise NotFound(f"run {run_id}")  # another user's run looks like a missing one
+        if live.protected:  # half an approval or a selection must not be left behind
+            return
         live.stopped = True
         live.task.cancel()
 
-    async def stream(self, user_id: UUID, request: RunAgentInput) -> AsyncIterator[BaseEvent]:
+    async def stream(self, user_id: UUID, request: RunAgentInput) -> AsyncGenerator[BaseEvent]:
         """Caller has already run `authorize`, so another user's thread is a 404, not a stream."""
         pending = await self._graph.pending_interrupt(user_id, request.thread_id)
         run_id = pending.run_id if pending else self._ids.new_id("run")
@@ -162,13 +180,25 @@ class AguiService:
                 signals = self._graph.resume(user_id, pending, answer)
             else:
                 message = _last_user_text(request)
+                if message is None and not request.messages and not request.resume:
+                    # A reconnect with nothing open (the page lost a stream): the run is over.
+                    yield self._finish(request.thread_id, run_id, None)
+                    return
                 if message is None:
                     raise EmptyRequest("a new run needs a user message")
                 signals = self._graph.start(
                     user_id, request.thread_id, run_id, message, _history(request)
                 )
+            if run_id in self._live:  # a second answer or tab for the same run
+                await _close(signals)
+                raise RunBusy("this run is already being worked on")
             queue: asyncio.Queue[GraphSignal | None] = asyncio.Queue(maxsize=1)
             live = _Live(user_id, asyncio.create_task(_produce(signals, queue)))
+            live.protected = (
+                pending is not None
+                and answer is not None
+                and (pending.reason == "approval" or pending.interrupt_id.startswith("select-"))
+            )
             self._live[run_id] = live
             while True:
                 try:
@@ -195,11 +225,17 @@ class AguiService:
                 queue.task_done()
             await asyncio.wait({live.task})
             if live.task.cancelled():
+                if self._stopper is not None:
+                    await self._stopper.stop(user_id, run_id)
                 events, known = await self._drain(user_id, run_id, known, announced)
                 for event in events:
                     yield event
                 yield AgCustom(name="run.stopped", value={"run_id": run_id})
-                yield self._finish(request.thread_id, run_id, None)
+                # A card that was open before Stop is still open: the page must keep showing it.
+                still = await self._graph.pending_interrupt(user_id, request.thread_id)
+                yield self._finish(
+                    request.thread_id, run_id, AskInterrupt(interrupt=still) if still else None
+                )
                 return
             live.task.result()  # a failure of the graph is raised here
             # Whatever the graph wrote after its last signal (final step row, last events).
@@ -213,13 +249,29 @@ class AguiService:
                 yield event
             yield RunErrorEvent(message=str(error), code=type(error).__name__)
             return
+        except Exception:
+            # Anything else must still end the stream: a hung page is worse than a plain message.
+            log.exception("the run %s failed", run_id)
+            events, known = await self._drain(user_id, run_id, known, announced)
+            for event in events:
+                yield event
+            yield RunErrorEvent(message=GENERIC_ERROR, code="InternalError")
+            return
         finally:
             if live is not None:
-                self._live.pop(run_id, None)
+                if self._live.get(run_id) is live:
+                    del self._live[run_id]
                 if not live.task.done():  # the client went away: stop the work, keep the run
                     live.task.cancel()
-                await asyncio.gather(live.task, return_exceptions=True)
+                # A closing connection cancels this code again and again; the clean-up runs on
+                # its own task so the run is still marked stopped and its steps closed.
+                await asyncio.shield(asyncio.ensure_future(self._settle(user_id, run_id, live)))
             self._buffer.take(run_id)  # nothing may leak into the next request on this run
+
+    async def _settle(self, user_id: UUID, run_id: str, live: _Live) -> None:
+        await asyncio.gather(live.task, return_exceptions=True)
+        if live.task.cancelled() and self._stopper is not None:
+            await self._stopper.stop(user_id, run_id)
 
     async def _drain(
         self, user_id: UUID, run_id: str, before: list[StepRecord], announced: set[tuple[str, int]]

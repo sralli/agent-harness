@@ -239,7 +239,14 @@ async def test_history_adds_this_runs_tool_calls_artifacts_and_unknown_mode(rig:
     await rig.artifacts.mark_stale(ALICE, VersionRef(id="a1", version=1), "source changed")
     body = (await rig.client.get(f"/runs/{run_id}/history")).json()
     assert body["tool_calls"] == [
-        {"call_key": "k1", "tool": "web.fetch", "step_id": "s", "args_summary": "", "outcome": "ok"}
+        {
+            "call_key": "k1",
+            "tool": "web.fetch",
+            "step_id": "s",
+            "args_summary": "",
+            "args_hash": "h",
+            "outcome": "ok",
+        }
     ]
     assert body["artifacts"] == [
         {

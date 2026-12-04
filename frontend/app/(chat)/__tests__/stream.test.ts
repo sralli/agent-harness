@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { AgUiClient } from "../lib/client";
-import { ChatController, type SessionStore } from "../lib/controller";
+import { ChatController, type SavedSession, type SessionStore } from "../lib/controller";
 import type { AgUiEvent } from "../lib/contract";
 import { initialState, reduce, type ChatState } from "../lib/chatState";
 import { repairMarkdown } from "../lib/markdownRepair";
@@ -51,11 +51,12 @@ test("the report event carries the citations and follow-ups the page draws", () 
 });
 
 // A fetch whose stream sends its first frames and then waits until the request is aborted.
-function hangingFetch(first: AgUiEvent[]) {
+function hangingFetch(first: AgUiEvent[], reconnect: AgUiEvent[] = []) {
   const calls: { url: string; method: string }[] = [];
   const fetchFn = async (url: string, init?: RequestInit): Promise<Response> => {
     calls.push({ url, method: init?.method ?? "GET" });
     if (url.endsWith("/stop")) return new Response(null, { status: 204 });
+    if (calls.filter((c) => c.url.endsWith("/agui")).length > 1) return new Response(frame([STARTED, ...reconnect]), { status: 200, headers: { "Content-Type": "text/event-stream" } });
     const signal = init?.signal;
     const body = new ReadableStream<Uint8Array>({
       start(c) {
@@ -67,23 +68,110 @@ function hangingFetch(first: AgUiEvent[]) {
   };
   return { fetchFn, calls };
 }
-const memoryStore = (): SessionStore => ({ load: () => null, save: () => undefined });
 
-test("Stop aborts the stream, tells the server, and keeps the partial text", async () => {
-  const { fetchFn, calls } = hangingFetch([STARTED, { type: "TEXT_MESSAGE_START", messageId: "m1", role: "assistant" }, { type: "TEXT_MESSAGE_CONTENT", messageId: "m1", delta: "Working on" }]);
+const SELECTION: AgUiEvent = {
+  type: "RUN_FINISHED", threadId: "t", runId: "r1",
+  outcome: { type: "interrupt", interrupts: [{ id: "select-r1", reason: "question", message: "Pick one", metadata: { run_id: "r1", response_schema: { type: "object", properties: { first: { type: "string", enum: ["INV-1"] } } } } }] },
+};
+
+// A server that streams `first`, keeps the stream open until /stop is called, then sends `closing` and ends it.
+function stoppableFetch(first: AgUiEvent[], closing: AgUiEvent[]) {
+  const calls: { url: string; method: string; body: string }[] = [];
+  let finish: () => void = () => undefined;
+  const fetchFn = async (url: string, init?: RequestInit): Promise<Response> => {
+    calls.push({ url, method: init?.method ?? "GET", body: String(init?.body ?? "") });
+    if (url.endsWith("/stop")) { finish(); return new Response(null, { status: 204 }); }
+    if (calls.filter((c) => c.url.endsWith("/agui")).length > 1) { // a reconnect after the first request
+      return new Response(frame([STARTED, ...closing]), { status: 200, headers: { "Content-Type": "text/event-stream" } });
+    }
+    const body = new ReadableStream<Uint8Array>({
+      start(c) {
+        c.enqueue(new TextEncoder().encode(frame(first)));
+        finish = () => { c.enqueue(new TextEncoder().encode(frame(closing))); c.close(); };
+        init?.signal?.addEventListener("abort", () => c.error(new DOMException("aborted", "AbortError")));
+      },
+    });
+    return new Response(body, { status: 200, headers: { "Content-Type": "text/event-stream" } });
+  };
+  return { fetchFn, calls };
+}
+const memoryStore = (): SessionStore & { saved: SavedSession[] } => {
+  const saved: SavedSession[] = [];
+  return { saved, load: () => null, save: (v) => { saved.push(v); } };
+};
+const newController = (fetchFn: (url: string, init?: RequestInit) => Promise<Response>, store: SessionStore = memoryStore()) => {
   let n = 0;
-  const controller = new ChatController(new AgUiClient("http://api.test", fetchFn, () => "tok"), memoryStore(), () => `id${++n}`);
+  const controller = new ChatController(new AgUiClient("http://api.test", fetchFn, () => "tok"), store, () => `id${++n}`);
+  controller.stopWaitMs = 40;
+  return controller;
+};
+const waitFor = async (ok: () => boolean) => { for (let i = 0; i < 100 && !ok(); i++) await new Promise((r) => setTimeout(r, 5)); };
+const WORKING: AgUiEvent[] = [STARTED, { type: "TEXT_MESSAGE_START", messageId: "m1", role: "assistant" }, { type: "TEXT_MESSAGE_CONTENT", messageId: "m1", delta: "Working on" }];
+
+test("Stop tells the server and takes the server's own closing events, keeping the partial text", async () => {
+  const { fetchFn, calls } = stoppableFetch(WORKING, [{ type: "CUSTOM", name: "run.stopped", value: { run_id: "r1" } }, { type: "RUN_FINISHED", threadId: "t", runId: "r1", outcome: { type: "success" } }]);
+  const controller = newController(fetchFn);
   const sending = controller.send("research");
-  for (let i = 0; i < 50 && controller.snapshot.messages.at(-1)?.content !== "Working on"; i++) await new Promise((r) => setTimeout(r, 5));
+  await waitFor(() => controller.snapshot.messages.at(-1)?.content === "Working on");
   assert.equal(controller.snapshot.running, true);
   await controller.stop();
-  await sending; // the aborted read ends the send
+  await sending;
   const s = controller.snapshot;
   assert.equal(s.running, false);
-  assert.equal(s.error, null); // our own abort is not an error
+  assert.equal(s.error, null);
   assert.equal(s.turns[0].stopped, true);
   assert.equal(s.messages.at(-1)?.content, "Working on");
   assert.ok(calls.some((c) => c.method === "POST" && c.url.endsWith("/agui/runs/r1/stop")));
+  assert.equal(calls.filter((c) => c.url.endsWith("/agui")).length, 1); // nothing was invented: no second request was needed
+});
+
+test("Stop while a selection card is waiting on the server keeps the card, saved as pending, and typed text is not its answer", async () => {
+  const store = memoryStore();
+  const { fetchFn, calls } = stoppableFetch(WORKING, [{ type: "CUSTOM", name: "run.stopped", value: { run_id: "r1" } }, SELECTION]);
+  const controller = newController(fetchFn, store);
+  const sending = controller.send("Review our patent disclosures");
+  await waitFor(() => controller.snapshot.messages.at(-1)?.content === "Working on");
+  await controller.stop();
+  await sending;
+  const s = controller.snapshot;
+  assert.equal(s.running, false);
+  assert.equal(s.pending?.id, "select-r1"); // the card the server still holds is shown
+  assert.equal(store.saved.at(-1)?.pending, true); // and a reload reconnects to it
+  assert.equal(calls.filter((c) => c.url.endsWith("/agui")).length, 1);
+  // the page passes canSend = !blocked, and `blocked` holds while a card is open, so the box cannot send text as an answer
+});
+
+test("when the server does not close the stream after Stop, the page asks the server how the run stands", async () => {
+  const { fetchFn, calls } = hangingFetch(WORKING, [SELECTION]);
+  const controller = newController(fetchFn);
+  const sending = controller.send("research");
+  await waitFor(() => controller.snapshot.messages.at(-1)?.content === "Working on");
+  await controller.stop();
+  await sending;
+  assert.equal(controller.snapshot.pending?.id, "select-r1"); // taken from the server's reconnect answer
+  assert.equal(controller.snapshot.running, false);
+  assert.equal(calls.filter((c) => c.url.endsWith("/agui")).length, 2);
+});
+
+test("a stream that ends with no closing event becomes Connection lost and unlocks the composer", async () => {
+  const fetchFn = async (): Promise<Response> => new Response(frame(WORKING), { status: 200, headers: { "Content-Type": "text/event-stream" } });
+  const controller = newController(fetchFn);
+  await controller.send("research");
+  assert.equal(controller.snapshot.running, false);
+  assert.equal(controller.snapshot.error, "Connection lost");
+});
+
+test("Stop does nothing while an answer is being processed", async () => {
+  const { fetchFn, calls } = stoppableFetch(WORKING, [{ type: "RUN_FINISHED", threadId: "t", runId: "r1", outcome: { type: "success" } }]);
+  const controller = newController(fetchFn);
+  const sending = controller.send("research");
+  await waitFor(() => controller.snapshot.messages.at(-1)?.content === "Working on");
+  (controller as unknown as { state: ChatState }).state = { ...controller.snapshot, answering: true };
+  await controller.stop();
+  assert.ok(!calls.some((c) => c.url.endsWith("/stop")));
+  (controller as unknown as { state: ChatState }).state = { ...controller.snapshot, answering: false };
+  await controller.stop();
+  await sending;
 });
 
 test("the page redraws once per frame however many words arrived", () => {

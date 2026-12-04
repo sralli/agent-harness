@@ -334,9 +334,9 @@ async def test_the_chat_turn_streams_its_answer_before_the_report() -> None:
     text = "".join(e["delta"] for e in contents)
     ready = next(e for e in events if e.get("name") == "report.ready")["value"]
     assert text == ready["overview"] and "[1]" in text and "F1" not in text
-    assert [e["type"] for e in events].index("TEXT_MESSAGE_END") < events.index(
-        next(e for e in events if e.get("name") == "report.ready")
-    )
+    assert events.index(next(e for e in events if e.get("name") == "report.ready")) < [
+        e["type"] for e in events
+    ].index("TEXT_MESSAGE_START")  # the details come first, so every [n] has its target
     assert set(ready) == {
         "title",
         "agent",

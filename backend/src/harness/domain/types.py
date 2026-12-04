@@ -67,6 +67,7 @@ class RunStatus(StrEnum):
     RUNNING = "running"
     PAUSED = "paused"  # waiting for a person
     CRASHED = "crashed"  # found unfinished at boot; recovery resumes it
+    STOPPED = "stopped"  # the person pressed Stop or closed the page; recovery leaves it alone
     DONE = "done"
     FAILED = "failed"
 

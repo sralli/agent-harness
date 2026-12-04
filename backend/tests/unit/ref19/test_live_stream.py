@@ -4,14 +4,15 @@ a closed connection end the work and keep the run."""
 from __future__ import annotations
 
 import asyncio
+import json
 import time
 from collections.abc import AsyncGenerator, AsyncIterator
+from contextlib import aclosing
 from types import SimpleNamespace
 from typing import Any, cast
 from uuid import UUID
 
 import httpx
-import pytest
 from ag_ui.core import BaseEvent, RunAgentInput
 from fastapi import FastAPI
 from tests.support import ALICE, T0
@@ -20,8 +21,10 @@ from tests.unit.test_chat_endpoint import Chat
 
 from harness.adapters.memory import MemoryArtifactStore, MemoryRunStore, MemoryStepStore, UuidIds
 from harness.api.agui import AguiService, RunEventBuffer, build_router
+from harness.api.agui.run_stopper import RunStopper
 from harness.api.agui.seams import GraphSignal, TextStream
 from harness.api.agui.sse import with_heartbeat
+from harness.domain.records import RunRecord
 from harness.domain.results import HarnessEvent
 from harness.domain.types import EventKind, RunStatus, StepStatus
 
@@ -83,11 +86,13 @@ def rig() -> tuple[AguiService, SlowGraph]:
 async def test_the_first_steps_events_arrive_before_the_second_step_starts() -> None:
     service, graph = rig()
     seen: list[tuple[str, float]] = []
-    async for event in service.stream(ALICE, _request()):
-        name = getattr(event, "name", "") or event.type.value
-        seen.append((name, time.monotonic()))
-        if len(seen) >= 4 and graph.second_started is not None:
-            break
+    async with aclosing(service.stream(ALICE, _request())) as stream:  # leaving cancels the work
+        async for event in stream:
+            name = getattr(event, "name", "") or event.type.value
+            seen.append((name, time.monotonic()))
+            if len(seen) >= 4 and graph.second_started is not None:
+                break
+    assert graph.closed
     by_name = dict(seen)
     assert graph.second_started is not None
     assert by_name["STATE_DELTA"] < graph.second_started  # the row of step 1 came while it paused
@@ -122,12 +127,63 @@ async def test_a_closed_connection_stops_the_work() -> None:
             break
     await stream.aclose()
     assert graph.closed
+    assert not service._live  # pyright: ignore[reportPrivateUsage]
 
 
-async def test_stop_of_another_users_run_looks_missing() -> None:
-    service, _ = rig()
-    with pytest.raises(Exception, match="run nothing"):
-        service.stop(ALICE, "nothing")
+async def test_an_http_disconnect_cancels_the_work_and_marks_the_run_stopped() -> None:
+    """The ASGI call itself: the client sends `http.disconnect` while the run works."""
+    steps, buffer, runs = MemoryStepStore(), RunEventBuffer(), MemoryRunStore()
+    graph = SlowGraph(steps, buffer)
+    stopper = RunStopper(runs, steps, SimpleNamespace(now=lambda: T0))  # type: ignore[arg-type]
+    service = AguiService(
+        graph, steps, Owners(), buffer, UuidIds(), MemoryArtifactStore(), 0.0, stopper=stopper
+    )
+    app = FastAPI()
+    app.include_router(build_router(service, steps, runs, None, None, lambda: ALICE))  # type: ignore[arg-type]
+    body = json.dumps(_request().model_dump(by_alias=True)).encode()
+    gone = asyncio.Event()
+    sent: list[dict[str, Any]] = []
+    delivered = False
+
+    async def receive() -> dict[str, Any]:  # Any: ASGI message
+        nonlocal delivered
+        if not delivered:
+            delivered = True
+            return {"type": "http.request", "body": body, "more_body": False}
+        await gone.wait()
+        return {"type": "http.disconnect"}
+
+    async def send(message: dict[str, Any]) -> None:  # Any: ASGI message
+        sent.append(message)
+
+    scope = {
+        "type": "http", "asgi": {"version": "3.0"}, "http_version": "1.1", "method": "POST",
+        "path": "/agui", "raw_path": b"/agui", "query_string": b"", "scheme": "http",
+        "headers": [(b"content-type", b"application/json"), (b"accept", b"text/event-stream")],
+        "server": ("t", 80), "client": ("c", 1),
+    }  # fmt: skip
+    call = asyncio.create_task(app(scope, receive, send))  # type: ignore[arg-type]
+    for _ in range(100):
+        await asyncio.sleep(0.02)
+        if service._live:  # pyright: ignore[reportPrivateUsage]
+            break
+    run_id = next(iter(service._live))  # pyright: ignore[reportPrivateUsage]
+    await runs.put(
+        RunRecord(
+            run_id=run_id, thread_id="t1", user_id=ALICE, agent="research",
+            status=RunStatus.RUNNING, created_at=T0, updated_at=T0,
+        )
+    )  # fmt: skip
+    gone.set()  # the page closes
+    await asyncio.wait_for(call, 5)
+    stored = None
+    for _ in range(100):  # the server finishes its clean-up just after the response ends
+        stored = await runs.get(ALICE, run_id)
+        if stored is not None and stored.status is RunStatus.STOPPED:
+            break
+        await asyncio.sleep(0.02)
+    assert graph.closed and not service._live  # pyright: ignore[reportPrivateUsage]
+    assert stored is not None and stored.status is RunStatus.STOPPED
 
 
 async def test_the_stop_route_and_the_stream_headers() -> None:
@@ -163,7 +219,7 @@ async def test_a_quiet_stream_gets_a_comment_frame() -> None:
     assert frames[0] == ": keep-alive\n\n" and frames[-1] == "data: x\n\n"
 
 
-async def test_stopping_a_real_run_marks_it_crashed_and_keeps_it() -> None:
+async def test_stopping_a_real_run_marks_it_stopped_and_keeps_it() -> None:
     chat = Chat()
     started = asyncio.Event()
 
@@ -193,7 +249,7 @@ async def test_stopping_a_real_run_marks_it_crashed_and_keeps_it() -> None:
     service.stop(ALICE, run_id)
     await asyncio.wait_for(task, 5)
     run = await chat.stack.runs.get(ALICE, run_id)
-    assert run is not None and run.status is RunStatus.CRASHED
+    assert run is not None and run.status is RunStatus.STOPPED
     assert seen[-1].type.value == "RUN_FINISHED"
 
 

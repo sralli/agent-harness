@@ -26,6 +26,7 @@ from harness.adapters.auth.ownership import PgThreadOwners
 from harness.adapters.auth.users import UserSessions
 from harness.adapters.postgres import Database
 from harness.api.agui import AguiService, build_router
+from harness.api.agui.run_stopper import RunStopper
 from harness.api.auth_routes import Auth
 from harness.api.settings import Settings
 from harness.api.wiring import ChatStack, build_chat
@@ -61,6 +62,7 @@ def create_app(
                 stack.buffer,
                 stack.ids,
                 stack.artifacts,
+                stopper=RunStopper(stack.runs, stack.steps, stack.clock),
             ),
             stack.steps,
             stack.runs,
