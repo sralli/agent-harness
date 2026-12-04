@@ -42,7 +42,7 @@ def test_the_default_mode_is_code_and_a_bad_value_is_refused() -> None:
     assert execution_mode({"HARNESS_EXECUTION_MODE": "tools"}) is ExecutionMode.TOOLS
     with pytest.raises(MissingSetting):
         execution_mode({"HARNESS_EXECUTION_MODE": "both"})
-    env = {"HARNESS_JWT_SECRET": "s", "HARNESS_DATABASE_URL": "postgresql://x"}
+    env = {"HARNESS_JWT_SECRET": "s" * 32, "HARNESS_DATABASE_URL": "postgresql://x"}
     assert Settings.from_env(env).execution_mode is ExecutionMode.CODE
     assert Settings.from_env({**env, "HARNESS_EXECUTION_MODE": "tools"}).execution_mode is (
         ExecutionMode.TOOLS

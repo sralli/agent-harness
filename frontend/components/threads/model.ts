@@ -57,4 +57,7 @@ export const STATUS_WORDS: Record<ThreadStatus, string> = {
   failed: "Failed",
 };
 
+/** The chats the list shows: an empty chat is listed only while it is the open one. */
+export const listed = (threads: ThreadSummary[], activeId: string | null): ThreadSummary[] => threads.filter((t) => t.status !== "new" || t.id === activeId);
+
 export const hasDot = (s: ThreadStatus): boolean => s === "running" || s === "waiting";

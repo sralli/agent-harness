@@ -33,9 +33,10 @@ def build_history_router(
     artifacts: ArtifactStore,
     current_user: Callable[..., UUID | Awaitable[UUID]],
     mode: str | Unknown = MODE_UNKNOWN,
+    capabilities: Capabilities | None = None,
 ) -> APIRouter:
     """GET /runs/{run_id}/history on its own, for an app that has no root graph yet."""
-    reader = RunHistoryReader(steps, tool_calls, artifacts, runs, mode)
+    reader = RunHistoryReader(steps, tool_calls, artifacts, runs, mode, capabilities)
     artifact_reader = ArtifactReader(artifacts)
     downloads = DocumentDownload(artifacts)
     router = APIRouter()
@@ -129,7 +130,7 @@ def build_router(
             raise HTTPException(status_code=404, detail="run not found") from error
 
     router.include_router(
-        build_history_router(steps, runs, tool_calls, artifacts, current_user, mode)
+        build_history_router(steps, runs, tool_calls, artifacts, current_user, mode, capabilities)
     )
 
     if capabilities is not None:

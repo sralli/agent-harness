@@ -56,7 +56,7 @@ CLOSE = 0.25  # the overlap the recommendation rules call close (skills/recommen
 STATES = {
     "disclosed": "disclosed in the text reviewed",
     "unclear": "unclear in the text reviewed",
-    "not_found_in_text_reviewed": "not found in the text reviewed (not evidence of absence)",
+    "not_found_in_text_reviewed": "not found in the text reviewed (this cannot show it is absent)",
     "unverified": "not checked: the publication was not fetched",
 }
 TO_WORDS = {

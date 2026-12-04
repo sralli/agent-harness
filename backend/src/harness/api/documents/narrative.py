@@ -16,7 +16,7 @@ from harness.api.report_models import ReportFinding
 from harness.api.report_text import ID_LIKE, LEGAL_WORDS, plain
 from harness.domain.decisions import ReportOut
 
-MAX_PARAGRAPH = 700
+MAX_PARAGRAPH = 1000
 TYPED_MARK = re.compile(r"[ \t]*\[\d+\]")  # only the code writes [n]
 
 

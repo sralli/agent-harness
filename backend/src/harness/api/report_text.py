@@ -7,31 +7,16 @@ or its answer does not validate, these are the report's text, so a report always
 from __future__ import annotations
 
 import re
-from collections import Counter
 
 from harness.api.report_models import FollowUp, ReportCitation, ReportFinding
 from harness.api.report_patent import ACTIONS
+from harness.domain.plain_answer import AWAITING, STATUS_WORDS, answer
 
 MAX_FOLLOW_UPS = 4
-AWAITING = "awaiting selection"  # a Patent run stopped at the person's choice, not at a fault
-STATUS_WORDS = {
-    "done": "finished",
-    "partial": "stopped with a partial result",
-    "blocked": "is blocked",
-    "failed": "failed",
-    AWAITING: "is waiting for your selection",
-}
 PATENT_CAVEAT = (
     "No legal opinion: this is a work summary for counsel review, and it says nothing about "
     "whether any invention is patentable."
 )
-KIND_WORDS = {
-    "fact": "fact",
-    "vendor_claim": "vendor claim",
-    "inference": "inference",
-    "unknown": "unknown",
-    "conflict": "conflict",
-}
 
 
 def caveats(agent: str, findings: list[ReportFinding], status: str) -> list[str]:
@@ -42,7 +27,7 @@ def caveats(agent: str, findings: list[ReportFinding], status: str) -> list[str]
     if "vendor_claim" in kinds:
         out.append(
             "Vendor claims are stated by the vendors on their own pages. "
-            "They were not checked independently."
+            "Nobody has checked them independently."
         )
     if any("Reviewers raise" in f.text for f in findings):
         out.append(
@@ -161,24 +146,21 @@ def follow_ups(agent: str, findings: list[ReportFinding]) -> list[FollowUp]:
     return found[:MAX_FOLLOW_UPS]
 
 
-def overview(agent: str, findings: list[ReportFinding], status: str) -> str:
-    counts = Counter(f.kind for f in findings)
-    parts = [f"{n} {KIND_WORDS[k]}{'s' if n != 1 else ''}" for k, n in counts.items()]
-    words = STATUS_WORDS.get(status, status)
-    first = (
-        f"The {agent} run {words}. It recorded {len(findings)} findings: " + ", ".join(parts) + "."
-        if findings
-        else f"The {agent} run {words}. It recorded no findings."
-    )
-    gaps = sum(1 for f in findings if f.unverified)
-    return f"{first} Unverified, with no excerpt behind them: {gaps}." if gaps else first
+def overview(
+    agent: str, findings: list[ReportFinding], status: str, proposed_test: str | None = None
+) -> str:
+    """The rule-based answer, used when the model's text cannot be shown."""
+    return answer(agent, status, [f.model_dump() for f in findings], proposed_test)
 
 
 # Ids the model may mention are the findings' F-numbers and the sources' ids.
 ID_LIKE = re.compile(r"\b(?:F\d+|src_[0-9a-f]+|exc_[0-9a-f]+|SYN-[A-Z]{2}-\d+)\b")
+# Phrases that give a legal view. Ordinary words such as "claim" (a vendor claim, the independent
+# claims of a publication that were reviewed) are not on the list.
 LEGAL_WORDS = re.compile(
-    r"patentab|infring|freedom to operate|legal opinion|novel|obvious|inventive step|deadline"
-    r"|grace period|file by|file before|\bclaims?\b|priority date",
+    r"patentab|infring|freedom[- ]to[- ]operate|legal opinion|\b(?:is|are) (?:not )?novel\b"
+    r"|non-obvious|\b(?:is|are) (?:not )?obvious\b|inventive step|deadline is|grace period"
+    r"|file by|file before|priority date",
     re.IGNORECASE,
 )
 

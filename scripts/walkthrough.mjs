@@ -2,6 +2,7 @@
 // phase "before-restart": sign in, Research, Patent, select, approve, apply the change files.
 // phase "after-restart": reopen the chat on the restarted API and press Recheck affected work.
 // Each phase records one video; a caption bar says what the viewer is looking at.
+import { writeFileSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
 const { chromium } = require("playwright");
@@ -107,11 +108,11 @@ async function beforeRestart() {
   await caption("Affected work is marked stale and blocked for counsel; unrelated research and INV-4 are kept.");
   await caption("Next the API process is stopped and started again on the same database.");
   await ctx.storageState({ path: state });
+  writeFileSync(`${state}.url`, page.url()); // the chat to reopen: the walkthrough never opens a blank chat
 }
 
 async function afterRestart() {
-  await page.goto(`${base}/chat`, { waitUntil: "networkidle" });
-  await page.getByRole("link", { name: /^Research who already/ }).click(); // the chat is in the sidebar, whole
+  await page.goto(readFileSync(`${state}.url`, "utf8"), { waitUntil: "networkidle" }); // the same chat, whole
   await pause(1500);
   await caption("4. The API was restarted. The blocked steps and the recheck button come back from the database.");
   const button = page.getByRole("button", { name: "Recheck affected work" }).first();

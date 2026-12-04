@@ -1,9 +1,9 @@
-# make setup | check | test | test-fast | coverage | demo | record | eval-routing | compare-modes | compare-modes-live
+# make setup | app | check | test | test-fast | coverage | demo | record | eval-routing | compare-modes | compare-modes-live
 SHELL := /bin/bash
 UV := uv --project backend
 ADMIN_URL = $(shell scripts/ensure_postgres.sh)
 
-.PHONY: walkthrough compare-modes compare-modes-live screenshots setup check test test-fast coverage demo record demo-crash lint types imports secrets frontend-check eval-routing
+.PHONY: app walkthrough compare-modes compare-modes-live screenshots setup check test test-fast coverage demo record demo-crash lint types imports secrets frontend-check eval-routing
 
 setup:
 	$(UV) sync
@@ -38,6 +38,9 @@ coverage:
 	@HARNESS_DB_ADMIN_URL="$(ADMIN_URL)" $(UV) run pytest backend/tests/asks -q \
 	  --junitxml=coverage-junit.xml -p no:cacheprovider >/dev/null || true
 	@$(UV) run python scripts/coverage_report.py coverage-junit.xml
+
+app:  # the chat app: Postgres, migrations, API on :8000 and web on :3000 (APP_API_PORT, APP_WEB_PORT); Ctrl-C stops both
+	@scripts/run_app.sh
 
 demo:  # the whole story on the fake model: offline, no database, a few seconds
 	cd backend && PYTHONPATH=src:. uv run python ../scripts/demo.py

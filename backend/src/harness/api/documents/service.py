@@ -25,6 +25,7 @@ from harness.api.documents.models import (
 from harness.api.documents.narrative import Narrative
 from harness.api.documents.packet_doc import PacketDocBuilder
 from harness.api.documents.records import AdviceDoc, CounselQuestion, FormDoc, Selection
+from harness.api.legal_boundary import LegalBoundary
 from harness.api.report_records import RunRecords
 from harness.core.evidence.versioning import ArtifactVersioner
 from harness.domain.keys import stable_hash
@@ -52,7 +53,9 @@ class DocumentService:
         steps: StepStore,
         clock: Clock,
         writer: OutputWriter,
+        boundary: LegalBoundary,
     ) -> None:
+        self._boundary = boundary
         self._artifacts = artifacts
         self._runs = runs
         self._steps = steps
@@ -187,6 +190,7 @@ class DocumentService:
         extra: list[VersionRef | EntityRef],
         stale_only: bool = False,
     ) -> DocumentCard:
+        built = Built(built.header, self._boundary.clean_markdown(built.markdown))
         inputs: list[VersionRef | EntityRef] = []
         for ref in built.header.sources:
             ident, _, version = ref.rpartition("@")

@@ -53,5 +53,15 @@ class Capabilities:
             note=NOTE,
         )
 
+    def phase_order(self, agent_names: list[str]) -> list[str]:
+        """The phase names of the given agents, each agent's in manifest order, the agents in the
+        order given (the order their work first appears), for the tracker's Plan tab."""
+        order: list[str] = list()
+        known = set(self._agents.names())
+        for name in agent_names:
+            if name in known:
+                order.extend(p.name for p in self._agents.get(name).phases if p.name not in order)
+        return order
+
     def value(self) -> dict[str, Any]:  # Any: event JSON
         return self.card().model_dump(mode="json")

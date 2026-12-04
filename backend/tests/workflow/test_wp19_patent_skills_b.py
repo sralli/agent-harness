@@ -235,7 +235,7 @@ async def test_jurisdictions_come_from_the_venture_overview(door: DoorStub) -> N
     filled = await run(door, "fill-disclosure-forms", {"selected": ["INV-1"]})
     sheet = await saved(door, filled["forms"][0]["form_ids"][1])
     value = sheet["fields"]["jurisdictions_to_consider"]
-    assert "office buildings in the US and the UK" in value and "counsel to confirm" in value
+    assert "office buildings in the US and the UK" in value and "counsel confirms this" in value
 
 
 @pytest.mark.parametrize(

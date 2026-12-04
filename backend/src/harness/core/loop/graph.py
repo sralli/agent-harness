@@ -182,6 +182,7 @@ class ParentLoop:
                 approval=_approval_of(value),
                 agent=out.get("agent"),
                 refs=await self._saved_refs(user_id, run_id),
+                request=str(out.get("message", "")),
             )
         await self._runs.set_status(user_id, run_id, RunStatus.DONE, self._clock.now())
         return LoopResult(
@@ -190,4 +191,5 @@ class ParentLoop:
             agent=out.get("agent"),
             gate=out.get("gate"),
             refs=list(dict.fromkeys(out.get("refs", []))),
+            request=str(out.get("message", "")),
         )

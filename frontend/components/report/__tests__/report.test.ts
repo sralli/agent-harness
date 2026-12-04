@@ -46,7 +46,7 @@ test("a report is accepted whole or not at all", () => {
 test("findings group by kind in a fixed order and each badge explains its kind", () => {
   const groups = groupFindings(REPORT.findings as Finding[]);
   assert.deepEqual(groups.map((g) => g.kind), ["conflict", "fact", "vendor_claim", "unknown"]);
-  assert.equal(groups.find((g) => g.kind === "vendor_claim")?.info.tip, "Vendor claim: stated by the vendor on its own page; not checked independently.");
+  assert.equal(groups.find((g) => g.kind === "vendor_claim")?.info.tip, "Vendor claim: stated by the vendor on its own page; nobody has checked it independently.");
   for (const k of Object.values(KINDS_INFO)) assert.ok(k.tip.startsWith(k.label));
 });
 

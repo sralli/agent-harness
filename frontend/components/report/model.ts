@@ -73,8 +73,8 @@ export const KIND_ORDER: FindingKind[] = ["conflict", "fact", "vendor_claim", "i
 export const KINDS_INFO: Record<FindingKind, KindInfo> = {
   conflict: { label: "Conflict", tip: "Conflict: two sources disagree. Both values are shown, and neither is picked for you." },
   fact: { label: "Fact", tip: "Fact: read from a source the tools returned, with the excerpt it came from." },
-  vendor_claim: { label: "Vendor claim", tip: "Vendor claim: stated by the vendor on its own page; not checked independently." },
-  inference: { label: "Inference", tip: "Inference: drawn from the evidence, not stated in it. Treat it as a lead to check." },
+  vendor_claim: { label: "Vendor claim", tip: "Vendor claim: stated by the vendor on its own page; nobody has checked it independently." },
+  inference: { label: "Inference", tip: "Inference: drawn from the evidence; no source states it outright. Treat it as a lead to check." },
   unknown: { label: "Unknown", tip: "Unknown: the evidence does not say, or a source could not be checked. Nothing is filled in." },
 };
 
@@ -107,7 +107,7 @@ export function statItems(s: ReportStats): StatItem[] {
   ];
 }
 
-/** "4 steps, 151 tool calls, 52 distinct, 3 outputs, 0 unverified": later steps ask for earlier results again, so both counts show. */
+/** "4 steps, 151 tool calls, 52 distinct, 3 outputs, 0 unverified"; the distinct count shows only when the two differ. */
 export function statsLine(s: ReportStats): string {
   return statItems(s).map((i) => {
     const word = i.label.toLowerCase();

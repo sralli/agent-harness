@@ -246,6 +246,7 @@ async def test_history_adds_this_runs_tool_calls_artifacts_and_unknown_mode(rig:
             "args_summary": "",
             "args_hash": "h",
             "outcome": "ok",
+            "reason": None,
         }
     ]
     assert body["artifacts"] == [

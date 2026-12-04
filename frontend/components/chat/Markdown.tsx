@@ -4,6 +4,7 @@ import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { repairMarkdown } from "../../app/(chat)/lib/markdownRepair";
 import { splitCitations, type CitedFinding, type ReportSource, type SourceAction } from "../report/model";
+import { Ids } from "../Ids";
 import { CitationChip } from "./CitationChip";
 import { allowedHref } from "./links";
 
@@ -19,10 +20,10 @@ function Words({ text, cites, fade }: { text: string; cites: Cites | null; fade:
           const cite = cites?.byNumber.get(run.cite);
           return cite && cites ? <CitationChip key={`c${i}`} cite={cite} onSource={cites.onSource} /> : null;
         }
-        if (!fade) return <Fragment key={`t${i}`}>{run.text}</Fragment>;
+        if (!fade) return <Ids key={`t${i}`} text={run.text} />;
         return (
           <Fragment key={`t${i}`}>
-            {run.text.split(/(\s+)/).map((w, j) => (w === "" || /^\s+$/.test(w) ? w : <span key={j} className="word-in">{w}</span>))}
+            {run.text.split(/(\s+)/).map((w, j) => (w === "" || /^\s+$/.test(w) ? w : <span key={j} className="word-in whitespace-nowrap"><Ids text={w} /></span>))}
           </Fragment>
         );
       })}

@@ -67,6 +67,7 @@ from harness.api.chat_graph import ChatGraph
 from harness.api.documents.files import OutputWriter
 from harness.api.documents.service import DocumentService
 from harness.api.gap_questions import GapQuestions
+from harness.api.legal_boundary import LegalBoundary
 from harness.api.mode_events import ModeStamped
 from harness.api.open_questions import OpenQuestions
 from harness.api.patent_handoff import PatentHandoff
@@ -367,11 +368,12 @@ def build_chat(
     gaps = GapQuestions(handoff, artifacts, steps, clock)
     capabilities = Capabilities(registry)
     writer = OutputWriter(Path(env.get("HARNESS_OUTPUT_DIR") or DEFAULT_OUTPUT_DIR))
-    documents = DocumentService(artifacts, runs, steps, clock, writer)
+    boundary = LegalBoundary(BACKEND / "skills")  # the built-in check, whichever skills are loaded
+    documents = DocumentService(artifacts, runs, steps, clock, writer, boundary)
     graph = ChatGraph(
         loop, handoff, flow, artifacts, runs, ids, change, recheck,
         OpenQuestions(runs, steps), gaps, ReadinessCommand(artifacts, gaps),
-        RunReport(artifacts, steps, tool_calls, model, registry, clock, documents),
+        RunReport(artifacts, steps, tool_calls, model, registry, clock, documents, boundary),
         capabilities, documents,
     )  # fmt: skip
     lock = BootLock(database_url or None)

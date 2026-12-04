@@ -2,6 +2,8 @@
 import { useMemo } from "react";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
+import { Children, type ReactNode } from "react";
+import { Ids } from "../Ids";
 import { documentTarget, linkMarkers, sourceTarget, splitDocument } from "./model";
 
 function jump(n: number) {
@@ -9,6 +11,9 @@ function jump(n: number) {
   el?.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "center" });
   el?.focus({ preventScroll: true });
 }
+
+/** Text children of a table cell, with each record id kept whole. */
+const ids = (children: ReactNode) => Children.map(children, (c) => (typeof c === "string" ? <Ids text={c} /> : c));
 
 function components(onOpenDocument: ((id: string, version: number) => void) | undefined): Components {
   return {
@@ -23,6 +28,8 @@ function components(onOpenDocument: ((id: string, version: number) => void) | un
     return <a href={href} onClick={(e) => { e.preventDefault(); jump(n); }} className="mx-0.5 inline-flex h-[18px] min-w-[18px] translate-y-[-1px] items-center justify-center rounded-full bg-pressed px-1 align-middle text-[11px] font-medium tabular-nums leading-none text-ink-2 no-underline hover:bg-line-strong">{n}</a>;
   },
   img: () => null,
+  td: ({ children }) => <td>{ids(children)}</td>,
+  th: ({ children }) => <th>{ids(children)}</th>,
   table: ({ children }) => <div className="table-wrap"><table>{children}</table></div>,
   };
 }

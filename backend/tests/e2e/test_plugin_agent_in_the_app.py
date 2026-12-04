@@ -117,7 +117,7 @@ async def test_the_built_in_agents_do_not_gain_the_new_agents_tools(tmp_path: Pa
     ]
     answer = [s for s in signals if isinstance(s, TextStream)]
     assert len(answer) == 1  # the run finished with its report, written out as the answer
-    assert answer[0].text.startswith("The research run recorded ")  # the report, not a failure line
+    assert answer[0].text.startswith("Companies already selling it")  # the report
     assert not any(isinstance(s, TextReply) and "stopped" in s.text for s in signals)
     run = await stack.runs.get(ALICE, "run-research")
     assert run is not None and run.status is RunStatus.DONE

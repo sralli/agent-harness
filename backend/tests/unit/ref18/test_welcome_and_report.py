@@ -16,6 +16,7 @@ from harness.adapters.memory import SystemClock
 from harness.adapters.plugins.agents import YamlAgentRegistry
 from harness.api.agui.seams import CustomSignal
 from harness.api.capabilities import Capabilities
+from harness.api.legal_boundary import LegalBoundary
 from harness.api.report_models import RunReportBody
 from harness.api.run_report import RunReport
 from harness.api.wiring import BACKEND
@@ -56,6 +57,7 @@ def reporter(chat: Chat, model: FixedModel) -> RunReport:
         app_agents(),
         SystemClock(),
         stack.documents,
+        LegalBoundary(BACKEND / "skills"),
     )
 
 
@@ -261,7 +263,7 @@ async def test_a_patent_overview_that_gives_a_view_on_patentability_is_replaced(
 async def test_a_failing_model_falls_back_to_rule_based_text() -> None:
     chat = await research_chat()
     body, signals = await report(chat, FixedModel(None), "research")
-    assert body.overview.startswith("The research run finished.")
+    assert body.overview.startswith("Companies already selling it")
     assert 1 <= len(body.follow_ups) <= 4
     assert any("Compare" in f.label and "pricing" in f.label for f in body.follow_ups)
     assert [s.name for s in signals] == ["report.ready", "artifact.saved"]
@@ -274,7 +276,7 @@ async def test_the_fake_model_writes_the_overview_and_keeps_the_suggestions() ->
         ALICE, "t-r", "r-fake", "research", "done", await refs_of(chat)
     )
     body = RunReportBody.model_validate(signals[0].value)
-    assert body.overview.startswith("The research run recorded")
+    assert body.overview.startswith("Companies already selling it")
     assert body.follow_ups
 
 

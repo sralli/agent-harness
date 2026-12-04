@@ -35,11 +35,18 @@ export function toolPhrase(tool: string, count: number): string {
 /** What one problem call says, in words: "A page could not be fetched (limit reached)". */
 export function problemText(call: CallView): string {
   const base = TOOLS[call.tool]?.[3] ?? `${cap(humanTool(call.tool))} failed`;
-  if (call.outcome === "denied") return `${cap(humanTool(call.tool))} was not allowed`;
+  if (call.outcome === "denied") return cap(deniedReason(call));
   return call.outcome === "limit" ? `${base} (limit reached)` : base;
 }
 
-/** The calls of a list that no earlier call repeated. A later step that needs an earlier result asks the tool door again (a known inefficiency, the step is part of the call key); the trace counts the first ask only, and two asks are the same only when the tool and the whole arguments match. */
+/** Why a call was denied, in words: "research cannot call packets.request_send". */
+export function deniedReason(call: CallView): string {
+  const m = /agent (\S+) may not use (\S+)/.exec(call.reason ?? "");
+  if (m !== null) return `${m[1]} cannot call ${m[2]}`;
+  return (call.reason ?? "").replace(/^permission denied: /, "") || `${call.tool} was not allowed`;
+}
+
+/** The calls of a list that no earlier call repeated. The tool door answers a repeated read from the run's log, so a later step normally adds no row; the trace still counts a repeated ask once, and two asks are the same only when the tool and the whole arguments match. */
 export function newCalls(calls: CallView[], seen: Set<string> = new Set()): CallView[] {
   return calls.filter((c) => {
     const k = askKey(c);
@@ -87,14 +94,21 @@ export function pastSummary(s: TrackerState): string {
   const fresh = newCalls(s.calls);
   const said = phrases(fresh, s.saved).slice(0, 3);
   const answered = answeredAsks(s.calls);
-  const failed = fresh.filter((c) => c.outcome !== "ok" && !answered.has(askKey(c))).length; // a failed call that a retry answered is recovered
+  const failed = fresh.filter((c) => c.outcome === "failed" && !answered.has(askKey(c))).length; // a failed call that a retry answered is recovered; a denied or limited call is not a failure
+  const denied = [...new Set(fresh.filter((c) => c.outcome === "denied").map(deniedReason))];
+  const limited = fresh.filter((c) => c.outcome === "limit").length;
   const head = said.length > 0 ? cap(said.join(", ")) : null;
   const steps = stepList(s);
   const starts = steps.flatMap((x) => (x.started_at ? [Date.parse(x.started_at)] : []));
   const ends = steps.flatMap((x) => (x.finished_at ? [Date.parse(x.finished_at)] : []));
   const ms = starts.length > 0 && ends.length > 0 ? Math.max(0, Math.max(...ends) - Math.min(...starts)) : null;
   const base = head ?? (ms === null ? "Worked on it" : `Worked for ${formatWorked(ms)}`);
-  return failed > 0 ? `${base} · ${failed} failed` : base;
+  const notes = [
+    ...(failed > 0 ? [`${failed} failed`] : []),
+    ...(denied.length > 0 ? [`${denied.length} denied: ${denied.join("; ")}`] : []),
+    ...(limited > 0 ? [`${limited} stopped at the call limit`] : []),
+  ];
+  return [base, ...notes].join(" · ");
 }
 
 /** The step the run is on, in the present tense; null before the first step row arrives. */

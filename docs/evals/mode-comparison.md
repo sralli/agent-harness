@@ -18,7 +18,7 @@ comparison (tokens, quality) needs `ANTHROPIC_API_KEY` and is not part of this r
 
 | metric | code | tools |
 | --- | --- | --- |
-| tool calls (whole story, loop and direct (not a loop step)s) | 275 | 275 |
+| tool calls (whole story, loop steps and direct steps) | 179 | 179 |
 | model calls (whole story) | 26 | 378 |
 |   model calls: next_action | 24 | 24 |
 |   model calls: route | 2 | 2 |
@@ -28,51 +28,51 @@ comparison (tokens, quality) needs `ANTHROPIC_API_KEY` and is not part of this r
 
 | story part | code | tools |
 | --- | --- | --- |
-| 1 agents | 0.49 | 0.31 |
-| 2 selection, approval, send | 0.25 | 0.09 |
-| 3 change, restart, recheck | 0.18 | 0.09 |
+| 1 agents | 0.65 | 0.41 |
+| 2 selection, approval, send | 0.35 | 0.11 |
+| 3 change, restart, recheck | 0.25 | 0.11 |
 
 | loop phase (step records) | code | tools |
 | --- | --- | --- |
 | patent/compare | 0.000 | 0.000 |
-| patent/intake | 0.070 | 0.027 |
+| patent/intake | 0.094 | 0.031 |
 | patent/packet | 0.000 | 0.000 |
-| patent/prior_art | 0.031 | 0.010 |
+| patent/prior_art | 0.044 | 0.014 |
 | patent/recommend | 0.000 | 0.000 |
 | patent/select | 0.000 | 0.000 |
-| research/check | 0.037 | 0.027 |
-| research/discover | 0.064 | 0.019 |
-| research/publish | 0.027 | 0.002 |
-| research/scope | 0.041 | 0.004 |
-| research/synthesize | 0.086 | 0.145 |
-| research/voice | 0.029 | 0.004 |
+| research/check | 0.049 | 0.035 |
+| research/discover | 0.087 | 0.026 |
+| research/publish | 0.042 | 0.003 |
+| research/scope | 0.045 | 0.005 |
+| research/synthesize | 0.122 | 0.212 |
+| research/voice | 0.044 | 0.006 |
 
 ## Tool calls per step
 
 | step | phase | code | tools | same calls in the same order |
 | --- | --- | --- | --- | --- |
-| ask1-request-handoff | direct (not a loop step) | 4 | 4 | yes |
-| ask2-request-handoff | direct (not a loop step) | 4 | 4 | yes |
-| ask3-request-handoff | direct (not a loop step) | 4 | 4 | yes |
-| handoff-late | direct (not a loop step) | 1 | 1 | yes |
+| ask1-request-handoff | direct (outside the loop) | 4 | 4 | yes |
+| ask2-request-handoff | direct (outside the loop) | 4 | 4 | yes |
+| ask3-request-handoff | direct (outside the loop) | 4 | 4 | yes |
+| handoff-late | direct (outside the loop) | 1 | 1 | yes |
 | patent-run-s0 | patent/intake | 12 | 12 | yes |
-| patent-run-s1 | patent/intake | 6 | 6 | yes |
+| patent-run-s1 | patent/intake | 1 | 1 | yes |
 | patent-run-s3 | patent/prior_art | 11 | 11 | yes |
-| patent-run-s5 | patent/compare | 12 | 12 | yes |
-| patent-run-s7 | patent/recommend | 15 | 15 | yes |
-| prep-build-counsel-packet | direct (not a loop step) | 4 | 4 | yes |
-| prep-feature-matrix | direct (not a loop step) | 12 | 12 | yes |
-| prep-fill-disclosure-forms | direct (not a loop step) | 19 | 19 | yes |
-| prep-recommend-next-action | direct (not a loop step) | 15 | 15 | yes |
-| prep-validate-fields | direct (not a loop step) | 5 | 5 | yes |
+| patent-run-s5 | patent/compare | 1 | 1 | yes |
+| patent-run-s7 | patent/recommend | 3 | 3 | yes |
+| prep-build-counsel-packet | direct (outside the loop) | 4 | 4 | yes |
+| prep-feature-matrix | direct (outside the loop) | 1 | 1 | yes |
+| prep-fill-disclosure-forms | direct (outside the loop) | 19 | 19 | yes |
+| prep-recommend-next-action | direct (outside the loop) | 3 | 3 | yes |
+| prep-validate-fields | direct (outside the loop) | 5 | 5 | yes |
 | research-run-s0 | research/scope | 2 | 2 | yes |
-| research-run-s10 | research/synthesize | 45 | 45 | yes |
-| research-run-s12 | research/publish | 2 | 2 | yes |
+| research-run-s10 | research/synthesize | 31 | 31 | yes |
+| research-run-s12 | research/publish | 1 | 1 | yes |
 | research-run-s2 | research/discover | 9 | 9 | yes |
-| research-run-s3 | research/discover | 19 | 19 | yes |
-| research-run-s5 | research/check | 25 | 25 | yes |
+| research-run-s3 | research/discover | 11 | 11 | yes |
+| research-run-s5 | research/check | 17 | 17 | yes |
 | research-run-s7 | research/voice | 3 | 3 | yes |
-| research-run-s9 | research/synthesize | 46 | 46 | yes |
+| research-run-s9 | research/synthesize | 32 | 32 | yes |
 
 ## Artifacts saved
 

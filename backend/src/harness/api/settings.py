@@ -14,6 +14,7 @@ JWT_SECRET_VAR = "HARNESS_JWT_SECRET"
 DATABASE_URL_VAR = "HARNESS_DATABASE_URL"
 MODEL_MODE_VAR = "HARNESS_MODEL_MODE"
 EXECUTION_MODE_VAR = "HARNESS_EXECUTION_MODE"
+MIN_JWT_SECRET_BYTES = 32
 
 
 def execution_mode(environ: Mapping[str, str]) -> ExecutionMode:
@@ -39,6 +40,11 @@ class Settings(BaseModel):
         secret = environ.get(JWT_SECRET_VAR, "").strip()
         if not secret:
             raise MissingSetting(f"{JWT_SECRET_VAR} is not set")
+        if len(secret.encode()) < MIN_JWT_SECRET_BYTES:
+            raise MissingSetting(
+                f"{JWT_SECRET_VAR} must be at least {MIN_JWT_SECRET_BYTES} bytes "
+                "(for example: openssl rand -hex 32)"
+            )
         url = environ.get(DATABASE_URL_VAR, "").strip()
         if not url:
             raise MissingSetting(f"{DATABASE_URL_VAR} is not set")

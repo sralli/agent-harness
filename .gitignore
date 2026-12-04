@@ -17,3 +17,4 @@ recordings/walkthrough/state.json
 recordings/walkthrough/error-*.png
 docs/screenshots/error*.png
 backend/var/
+recordings/walkthrough/state.json.url

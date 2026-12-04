@@ -5,7 +5,7 @@ import { exchanges } from "../../../app/(chat)/lib/chatState";
 import { ChatController } from "../../../app/(chat)/lib/controller";
 import { ROUTES, type RawThread, type StoredTurn, type ThreadMessages } from "../../../app/(chat)/lib/contract";
 import { ThreadsController } from "../controller";
-import { parseThread, relativeTime, threadIdOf, threadPath } from "../model";
+import { listed, parseThread, relativeTime, threadIdOf, threadPath } from "../model";
 
 const NOW = Date.parse("2026-12-04T12:00:00Z");
 const row = (id: string, title: string, status: RawThread["status"] = "done", minutesAgo = 5): RawThread => ({
@@ -217,4 +217,10 @@ test("an item the page does not know is skipped, not drawn", async () => {
   const chat = new ChatController(clientOf(fetch), () => "id");
   await chat.open("t4");
   assert.deepEqual(chat.snapshot.messages.map((m) => m.content), ["hi", "ok"]);
+});
+
+test("an empty chat is listed only while it is open", () => {
+  const rows = [row("a", "New chat", "new", 0), row("b", "Research who already solves occupancy sensing"), row("c", "New chat", "new", 1)].map(parseThread);
+  assert.deepEqual(listed(rows, "b").map((t) => t.id), ["b"]);
+  assert.deepEqual(listed(rows, "c").map((t) => t.id), ["b", "c"]);
 });

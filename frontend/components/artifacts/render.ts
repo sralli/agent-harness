@@ -93,7 +93,7 @@ function fieldValidation(d: Obj): ArtifactBody | null {
 function experiment(d: Obj): ArtifactBody | null {
   if (typeof d.design !== "string") return null;
   const thresholds = isObj(d.thresholds) ? Object.entries(d.thresholds).map(([k, v]): FieldRow => ({ name: `${humanKey(k)} (proposed)`, value: show(v), status: null })) : [];
-  return { type: "sections", banner: "A proposal. These thresholds are suggestions to test, not measured results.",
+  return { type: "sections", banner: "A proposal. These thresholds are suggestions to test; nothing here is measured.",
     sections: [{ title: "Design", fields: [{ name: "Test", value: d.design, status: null }] }, ...(thresholds.length > 0 ? [{ title: "Thresholds", fields: thresholds }] : [])] };
 }
 
