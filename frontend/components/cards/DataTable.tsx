@@ -1,3 +1,4 @@
+import { Ids } from "../Ids";
 import type { WhyPick } from "../tracker/why";
 import type { ArtifactTarget } from "../artifacts/open";
 import { cellText, chipView, rowChips, type Cell, type SourceChip, type TableData } from "./tables";
@@ -35,7 +36,7 @@ function CellView({ c, ...actions }: { c: Cell } & Actions) {
   if (c.state === "known" && c.items) return <ul className="list-disc space-y-0.5 pl-4">{c.items.map((t) => <li key={t}>{t}</li>)}</ul>;
   return (
     <>
-      {cellText(c)}
+      <Ids text={cellText(c)} />
     </>
   );
 }

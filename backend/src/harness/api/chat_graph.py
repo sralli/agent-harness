@@ -311,7 +311,13 @@ class ChatGraph:
         self, user_id: UUID, thread_id: str, run_id: str, result: LoopResult, status: str = ""
     ) -> list[GraphSignal]:
         signals = await self._reports.signals(
-            user_id, thread_id, run_id, result.agent, status or result.status, result.refs
+            user_id,
+            thread_id,
+            run_id,
+            result.agent,
+            status or result.status,
+            result.refs,
+            result.request,
         )
         ready = next((s for s in signals if s.name == "report.ready"), None)
         if ready is None:

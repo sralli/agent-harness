@@ -89,7 +89,7 @@ def main() -> int:
     os.environ["ANTHROPIC_API_KEY"] = ""
     url = fresh_database()
     settings = Settings(
-        jwt_secret=SecretStr("screenshots-only-secret"), database_url=url
+        jwt_secret=SecretStr("screenshots-only-secret-0123456789ab"), database_url=url
     )
     server = uvicorn.Server(
         uvicorn.Config(

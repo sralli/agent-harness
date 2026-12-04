@@ -240,7 +240,7 @@ async def test_matrix_never_uses_a_search_snippet(tmp_path: Path) -> None:
 async def test_experiment_is_one_proposal_with_labelled_thresholds() -> None:
     result = await run_skill("propose-experiment")
     assert result["label"] == "proposal"
-    assert result["thresholds_are"] == "proposed, not measured"
+    assert result["thresholds_are"] == "a proposal; nothing measured yet"
     assert set(result["thresholds"]) == {"proposed_min_responses"}
     store: MemoryArtifactStore = result["_store"]
     assert len([r for r in await store.list_for_user(ALICE) if r.kind == "experiment"]) == 1

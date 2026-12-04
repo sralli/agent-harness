@@ -135,7 +135,7 @@ def cell(feature: str, refs: list[tuple[str, list[str]]], failed: list[str]) -> 
     return {
         "state": "not_found_in_text_reviewed",
         "excerpt": sample,
-        "excerpt_role": "sample of text reviewed, not evidence of absence",
+        "excerpt_role": "a sample of the text reviewed; it cannot show that something is absent",
         "excerpt_source": sample_id,
         "overlap": round(best_score, 2),
         "scope": scope,
@@ -178,7 +178,7 @@ for note_id in note_ids:
                     "state": "unclear",
                     "excerpt": missing_line,
                     "excerpt_source": note_id,
-                    "reason": "the invention's own detail is missing; not compared",
+                    "reason": "the invention's own detail is missing, so it was not compared",
                 }
         rows.append({"invention_id": inv, "feature": feat["feature"], "cells": cells})
 

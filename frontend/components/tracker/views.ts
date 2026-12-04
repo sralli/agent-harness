@@ -97,7 +97,9 @@ const RANK = ["blocked", "failed", "stopped", "stale", "waiting", "partial", "ru
 export function phases(s: TrackerState): Phase[] {
   const byPhase = new Map<string, StepView[]>();
   for (const st of stepList(s)) byPhase.set(st.phase, [...(byPhase.get(st.phase) ?? []), st]);
-  return [...byPhase].map(([phase, group]) => {
+  const rank = (phase: string): number => { const i = s.phaseOrder.indexOf(phase); return i < 0 ? s.phaseOrder.length : i; };
+  const ordered = [...byPhase].sort((a, b) => rank(a[0]) - rank(b[0])); // the sort is stable: phases the manifest does not list keep their order
+  return ordered.map(([phase, group]) => {
     const everyStep = stepList(s);
     const shown = (x: StepView) => shownStatus(x, everyStep);
     const worst = [...group].sort((a, b) => RANK.indexOf(shown(a)) - RANK.indexOf(shown(b)))[0];

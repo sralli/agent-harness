@@ -20,7 +20,7 @@ export function StepList({ rows, saved = {} }: { rows: StepRow[]; saved?: Record
           {r.blocker && <p className="pl-6 text-ink-2">{r.blocker}</p>}
           {phrases(calls, saved).length > 0 && <p className="pl-6 text-ink-2">{phrases(calls, saved).join(", ")}</p>}
           {calls.filter((c) => c.outcome !== "ok").map((c) => (
-            <p key={c.callId} className="pl-6 text-bad">{problemText(c)}{c.argsSummary && <span className="text-ink-3"> ({c.argsSummary})</span>}</p>
+            <p key={c.callId} className={c.outcome === "denied" ? "pl-6 text-ink-2" : "pl-6 text-bad"}>{problemText(c)}{c.argsSummary && <span className="text-ink-3"> ({c.argsSummary})</span>}</p>
           ))}
         </li>
         );

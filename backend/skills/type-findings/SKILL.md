@@ -12,7 +12,7 @@ excerpt (`excerpt_id`, `source_id`, `result_id`):
 * `fact`: what the page states as its own listing (product, region, price).
 * `vendor_claim`: what the vendor says about itself (claims, sensing). Never promoted to a fact.
 * `inference`: a reading of reviews against a claim. It cites review ids and says it is one review,
-  not a measurement.
+  says nothing about how common the theme is.
 * `unknown`: the pages reviewed do not say. Never filled with a guess or a 0.
 * `unverified`: the page failed to fetch; the reason is kept and nothing is cited from it.
 

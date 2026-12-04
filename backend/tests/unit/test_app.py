@@ -21,6 +21,13 @@ def test_settings_fail_without_the_secret() -> None:
         Settings.from_env({"HARNESS_DATABASE_URL": "postgresql://localhost/x"})
 
 
+def test_settings_reject_a_short_secret() -> None:
+    with pytest.raises(MissingSetting, match="at least 32 bytes"):
+        Settings.from_env(
+            {"HARNESS_JWT_SECRET": "short", "HARNESS_DATABASE_URL": "postgresql://localhost/x"}
+        )
+
+
 def test_settings_fail_without_the_database_url() -> None:
     with pytest.raises(MissingSetting, match="HARNESS_DATABASE_URL"):
         Settings.from_env({"HARNESS_JWT_SECRET": uuid.uuid4().hex})

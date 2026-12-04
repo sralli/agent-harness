@@ -17,7 +17,7 @@ test("tool calls read as plain sentences with failures counted", () => {
   assert.equal(pastSummary(t), "Searched 8 products, fetched 6 pages · 1 failed");
   assert.equal(toolPhrase("pages.fetch", 1), "fetched 1 page");
   assert.equal(toolPhrase("odd.tool", 2), "used odd tool 2 times");
-  assert.equal(problemText({ callId: "f", tool: "pages.fetch", stepId: null, argsSummary: "", argsHash: "", outcome: "failed" }), "A page could not be fetched");
+  assert.equal(problemText({ callId: "f", tool: "pages.fetch", stepId: null, argsSummary: "", argsHash: "", outcome: "failed", reason: null }), "A page could not be fetched");
   assert.doesNotMatch(pastSummary(t), /products\.search|×/);
 });
 
@@ -28,6 +28,17 @@ test("a failed call that a retry answered is recovered, not failed", () => {
   t = reduceTracker(t, withHash("k2", "ok", "same", "s2"));
   t = reduceTracker(t, withHash("k3", "failed", "other"));
   assert.equal(pastSummary(t), "Fetched 2 pages · 1 failed"); // only the ask nothing answered
+});
+
+test("only failed calls count as failed; a denied call says why and an approval is no failure", () => {
+  const raw = (key: string, outcome: string, extra: Record<string, unknown> = {}) => ({ type: "CUSTOM", name: "tool.call", value: { call_key: key, tool: "pages.fetch", outcome, step_id: "s1", args_summary: "", args_hash: key, ...extra } }) as TrackerEvent;
+  let t = reduceTracker(emptyTracker, snapshot(step("s1", 1, "done")));
+  t = reduceTracker(t, raw("a", "ok"));
+  t = reduceTracker(t, raw("b", "denied", { tool: "packets.request_send", reason: "permission denied: agent research may not use packets.request_send" }));
+  t = reduceTracker(t, raw("c", "limit"));
+  assert.equal(pastSummary(t), "Fetched 2 pages, requested 1 send · 1 denied: research cannot call packets.request_send · 1 stopped at the call limit");
+  const failed = reduceTracker(t, raw("d", "failed"));
+  assert.match(pastSummary(failed), /· 1 failed · 1 denied/);
 });
 
 test("while a step runs the header names it in the present tense", () => {
@@ -52,7 +63,7 @@ test("citation numbers resolve only to findings the report lists", () => {
 test("a repeated ask for the same thing is counted once, and refs read in words", async () => {
   const { newCalls } = await import("../traceWords");
   const { friendlyRef } = await import("../../cards/tables");
-  const c = (id: string, hash: string, summary = "") => ({ callId: id, tool: "products.search", stepId: "s", argsSummary: summary, argsHash: hash, outcome: "ok" as const });
+  const c = (id: string, hash: string, summary = "") => ({ callId: id, tool: "products.search", stepId: "s", argsSummary: summary, argsHash: hash, outcome: "ok" as const, reason: null });
   assert.equal(newCalls([c("a", "h1"), c("b", "h1"), c("c", "h2")]).length, 2);
   // the shortened summary alone does not make two asks the same: the whole arguments differ
   assert.equal(newCalls([c("a", "h1", "q=radar..."), c("b", "h2", "q=radar...")]).length, 2);

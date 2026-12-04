@@ -74,3 +74,4 @@ class LoopResult(Frozen):
     agent: str | None = None
     gate: str | None = None  # the gate that blocked or parted the run, else None
     refs: list[str] = []  # noqa: RUF012
+    request: str = ""  # the person's message that started the run

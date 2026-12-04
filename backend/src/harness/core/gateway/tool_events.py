@@ -8,7 +8,7 @@ from harness.domain.context import StepContext
 from harness.domain.keys import stable_hash
 from harness.domain.labels import args_summary, call_outcome
 from harness.domain.results import HarnessEvent, ToolResult
-from harness.domain.types import EventKind
+from harness.domain.types import EventKind, ToolOutcome
 from harness.ports import Clock, EventSink, ToolPort
 
 
@@ -42,6 +42,7 @@ class EventingGateway:
                     "args_summary": args_summary(args),
                     "args_hash": stable_hash(args),
                     "outcome": call_outcome(result.outcome),
+                    **({"reason": result.error} if result.outcome is ToolOutcome.DENIED else {}),
                 },
             )
         )

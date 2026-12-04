@@ -2,7 +2,7 @@
 
 ## Summary
 
-The research run recorded 19 findings from saved evidence: 1 conflict, 3 facts, 7 vendor claims, 5 inferences, 3 unknowns. NimbleRoom Analytics shows two different prices: $4 per sensor per month on the product page versus $6 per sensor per month, minimum 20 sensors [3] [4]. Veltrix Sensing price: $5 per sensor per month, billed annually [1]. Veltrix Sensing claim: counts within 5 percent in open offices [1].
+Companies already selling it, with the price their pages state: NimbleRoom Analytics shows two prices ($4 per sensor per month on the product page versus $6 per sensor per month, minimum 20 sensors) [3] [4]; Veltrix Sensing at $5 per sensor per month, billed annually [1]; Orbiq Spaces Inc at $7 per sensor per month [2]; Harrowgate Occupancy Ltd at GBP 6 per sensor per month [5]. The page of Quillon Presence could not be checked. Customers complain about install effort (3 of 19 unique reviews) [6] [7] [8], double counting in overlaps (1 of 19 unique reviews) [9], price rise after renewal (1 of 19 unique reviews) [10]. That is a small sample; it says nothing about how common each complaint is. The proposed test: ask 10 facility managers to rank install time against price. It is a proposal; nothing measured yet. In all, 19 findings: 1 conflict, 3 facts, 7 vendor claims, 5 inferences, 3 unknowns.
 
 ## Scope
 
@@ -42,7 +42,7 @@ Sample: 19 unique reviews read (20 collected, duplicates removed). It shows what
 
 ### Install effort
 
-3 of 19 unique reviews. Small sample, not market prevalence.
+3 of 19 unique reviews. Small sample; says nothing about how common this is.
 
 > “Install took a full day, the sensor was 12 ft from the far wall and kept missing people.”
 >
@@ -58,7 +58,7 @@ Sample: 19 unique reviews read (20 collected, duplicates removed). It shows what
 
 ### Double counting in overlaps
 
-1 of 19 unique reviews. Small sample, not market prevalence.
+1 of 19 unique reviews. Small sample; says nothing about how common this is.
 
 > “Counts double in the open-plan area where two sensors overlap.”
 >
@@ -74,7 +74,7 @@ Sample: 19 unique reviews read (20 collected, duplicates removed). It shows what
 
 ### Battery life
 
-2 of 19 unique reviews. Small sample, not market prevalence.
+2 of 19 unique reviews. Small sample; says nothing about how common this is.
 
 > “Battery lasted 8 months, not the 3 years promised.”
 >
@@ -105,7 +105,7 @@ Note: search interest does not prove demand.
 
 These are inferences from the findings above. Check them before relying on them.
 
-- A customer review points the other way on Harrowgate Occupancy Ltd's claim (one review, not a measurement; not market prevalence). [5] [11]
+- A customer review points the other way on Harrowgate Occupancy Ltd's claim (one review; says nothing about how common this is). [5] [11]
 
 ## Proposed customer test
 

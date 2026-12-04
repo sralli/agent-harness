@@ -58,6 +58,19 @@ test("phases show step counts and the reason a phase cannot go on", () => {
   assert.equal(list[2].reason, "Waiting for selection");
 });
 
+test("phases follow the manifest order even when a change re-runs an earlier phase later", () => {
+  const s0 = run([
+    delta(step("s1", 1, "done", { phase: "select", skill: null, label: null })),
+    delta(step("s2", 2, "done", { phase: "prepare" })),
+    delta(step("s3", 3, "done", { phase: "compare" })),
+    delta(step("s4", 4, "done", { phase: "recommend" })),
+    delta(step("s5", 5, "done", { phase: "packet" })),
+  ]);
+  assert.deepEqual(phases(s0).map((p) => p.phase), ["select", "prepare", "compare", "recommend", "packet"]); // no manifest yet: first seen
+  const s = { ...s0, phaseOrder: ["intake", "prior_art", "compare", "recommend", "select", "prepare", "packet", "handoff"] };
+  assert.deepEqual(phases(s).map((p) => p.phase), ["compare", "recommend", "select", "prepare", "packet"]);
+});
+
 test("outputs carry names and say what they were made from", () => {
   const s = run([
     delta(step("s0", 1, "done", { outputs: [{ id: "a1", version: 1 }] })),

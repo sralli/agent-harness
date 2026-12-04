@@ -10,12 +10,15 @@ rule-based text, so the report never blocks the run. The report is saved as a ve
 from __future__ import annotations
 
 import logging
+from dataclasses import replace
 from uuid import UUID
 
 from harness.api.agui.artifact_view import ArtifactDescriber
 from harness.api.agui.seams import CustomSignal
 from harness.api.documents.narrative import Narrative, validated_narrative
+from harness.api.documents.records import Experiment
 from harness.api.documents.service import DocumentService
+from harness.api.legal_boundary import LegalBoundary
 from harness.api.report_models import FollowUp, ReportFinding, ReportStats, RunReportBody
 from harness.api.report_patent import PatentFindings
 from harness.api.report_records import RunRecords
@@ -41,12 +44,18 @@ from harness.ports import AgentRegistry, ArtifactStore, Clock, ModelPort, StepSt
 log = logging.getLogger("harness.report")
 KIND = "run-report"  # in SNAPSHOT_KINDS: a change does not mark it stale
 REPORTED = ("research", "patent")
-MAX_OVERVIEW, MAX_LABEL, MAX_PROMPT, EXCERPT_IN_FACTS = 700, 120, 240, 160
+MAX_OVERVIEW, MAX_LABEL, MAX_PROMPT, EXCERPT_IN_FACTS = 1000, 120, 240, 160
 INSTRUCTIONS = (
     "Write the overview and the follow-up questions for a finished run. `overview`: the answer "
-    "a person reads first, two to four plain sentences that only restate the given findings; add "
-    "no fact, number or name that is not in them. After each claim put the id of the finding it "
-    "restates in square brackets, like [F2]; use no other id and never print a source id. "
+    "a person reads first. It answers the person's `request` in plain words, one short sentence "
+    "for each part the request asks about: who already sells it, with the prices their pages "
+    "state; what customers complain about, with the review count of each theme and that it is a "
+    "small sample; and the `proposed_test` when one is given, marked as a proposal. For a "
+    "patent run, lead with the suggested next step for each invention. Use only the given "
+    "findings and `proposed_test`: add no fact, number or name that is not in them. Put the "
+    "counts of findings in one short last sentence, never first. After each claim put the id "
+    "of the finding it restates in square brackets, like [F2]; use no other id and never "
+    "print a source id. "
     "`follow_ups`: three or four next research or review questions, each a short `label` "
     "and the `prompt` a person would send, inside the scope of the listed agents. You may reword "
     "`suggested_follow_ups`. Put the finding ids (F1...) and source ids you rely on in "
@@ -93,7 +102,9 @@ class RunReport:
         agents: AgentRegistry,
         clock: Clock,
         documents: DocumentService,
+        boundary: LegalBoundary,
     ) -> None:
+        self._boundary = boundary
         self._documents = documents
         self._artifacts = artifacts
         self._steps = steps
@@ -111,6 +122,7 @@ class RunReport:
         agent: str | None,
         status: str,
         refs: list[str],
+        request: str = "",
     ) -> list[CustomSignal]:
         """`report.ready` and `artifact.saved`; empty when there is nothing to report."""
         if agent not in REPORTED:
@@ -127,6 +139,8 @@ class RunReport:
             outputs=len(refs),
             unverified=sum(1 for f in findings if f.unverified),
         )
+        experiment = records.get("experiment", Experiment)
+        test = (experiment.design or None) if experiment else None
         ctx = StepContext(
             user_id=user_id,
             run_id=run_id,
@@ -135,8 +149,11 @@ class RunReport:
             agent=agent,
             phase="report",
         )
-        said, asked, narrative = await self.words(ctx, agent, status, findings, stats)
-        shown, cited = numbered(said or overview(agent, findings, status), findings)
+        said, asked, narrative = await self.words(
+            ctx, agent, status, findings, stats, request, test
+        )
+        written = self._boundary.clean(said or overview(agent, findings, status, test))
+        shown, cited = numbered(written, findings)
         body = RunReportBody(
             title=f"{agent.capitalize()} run report",
             agent=agent,
@@ -176,12 +193,16 @@ class RunReport:
         status: str,
         findings: list[ReportFinding],
         stats: ReportStats,
+        request: str = "",
+        proposed_test: str | None = None,
     ) -> tuple[str | None, list[FollowUp], Narrative]:
         """The model's overview, follow-ups and document paragraphs after validation; the
         first two are (None, []) and the paragraphs empty when the call cannot help."""
         facts: dict[str, object] = {
             "agent": agent,
             "status": status,
+            "request": request,
+            "proposed_test": proposed_test,
             "agents": [
                 {"name": n, "purpose": self._agents.get(n).purpose} for n in self._agents.names()
             ],
@@ -208,4 +229,13 @@ class RunReport:
             log.warning("the report model call failed; using the rule-based text", exc_info=True)
             return None, [], Narrative()
         shown, kept = validated(out, findings, agent)
-        return shown, kept, validated_narrative(out, findings, agent)
+        narrative = validated_narrative(out, findings, agent)
+        return (
+            shown,
+            kept,
+            replace(
+                narrative,
+                summary=narrative.summary and self._boundary.clean(narrative.summary),
+                meaning=narrative.meaning and self._boundary.clean(narrative.meaning),
+            ),
+        )

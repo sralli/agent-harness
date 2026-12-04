@@ -106,7 +106,7 @@ else:
             ),
             "jurisdictions_to_consider": "the venture's stated market: "
             + market
-            + " (counsel to confirm; not a choice)",
+            + " (counsel confirms this)",
             "earliest_public_disclosure": public[0] if public else "none recorded",
         }
         if affiliations:

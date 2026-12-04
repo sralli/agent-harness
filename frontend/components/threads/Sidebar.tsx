@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import Link from "next/link";
 import { LogOut, More, Pencil, PanelLeft, Plus, Trash } from "../icons";
-import { hasDot, relativeTime, STATUS_WORDS, threadPath, type ThreadSummary } from "./model";
+import { hasDot, listed, relativeTime, STATUS_WORDS, threadPath, type ThreadSummary } from "./model";
 
 export interface SidebarProps {
   threads: ThreadSummary[];
@@ -77,7 +77,7 @@ function Item({ t, active, now, onRename, onDelete, onNavigate }: { t: ThreadSum
   return (
     <li className="group relative flex items-center">
       <Link href={threadPath(t.id)} data-thread-link aria-current={active ? "page" : undefined} onClick={onNavigate}
-        className={`${ROW} ${active ? "bg-pressed text-ink" : "text-ink-2 hover:bg-hover hover:text-ink"} group-hover:pr-9 group-has-[button:focus-visible]:pr-9`}>
+        className={`${ROW} ${active ? "bg-pressed text-ink" : "text-ink-2 hover:bg-hover hover:text-ink"} pr-9`}>
         <span className="min-w-0 flex-1 truncate">{t.title}</span>
         <Dot status={t.status} />
         <span className="shrink-0 text-xs text-ink-3 group-hover:hidden group-has-[button:focus-visible]:hidden max-lg:hidden">{t.status === "new" ? "" : relativeTime(t.updatedAt, now)}</span>
@@ -103,6 +103,7 @@ export function Sidebar(p: SidebarProps) {
   const list = useRef<HTMLUListElement>(null);
   const [account, setAccount] = useState(false);
   const hidden = p.overlay ? !p.open : p.collapsed;
+  const shown = listed(p.threads, p.activeId);
 
   useEffect(() => { // a slide-over takes focus when it opens
     if (p.overlay && p.open) panel.current?.querySelector<HTMLElement>("[data-new-chat]")?.focus();
@@ -139,9 +140,9 @@ export function Sidebar(p: SidebarProps) {
       </div>
       <nav aria-label="Your chats" className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
         {p.error && <p role="alert" className="px-2.5 py-2 text-xs text-bad">Your chats could not load.</p>}
-        {p.loaded && p.threads.length === 0 && !p.error && <p className="px-2.5 py-2 text-sm text-ink-3">No chats yet.</p>}
+        {p.loaded && shown.length === 0 && !p.error && <p className="px-2.5 py-2 text-sm text-ink-3">No chats yet.</p>}
         <ul ref={list} onKeyDown={arrows} className="space-y-0.5">
-          {p.threads.map((t) => <Item key={t.id} t={t} active={t.id === p.activeId} now={p.now} onRename={p.onRename} onDelete={p.onDelete} onNavigate={p.onNavigate} />)}
+          {shown.map((t) => <Item key={t.id} t={t} active={t.id === p.activeId} now={p.now} onRename={p.onRename} onDelete={p.onDelete} onNavigate={p.onNavigate} />)}
         </ul>
       </nav>
       <div className="relative border-t border-line p-2">

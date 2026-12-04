@@ -207,7 +207,7 @@ def review_inferences(row: Row, claims: list[Row]) -> list[Row]:
                         "kind": "inference",
                         "review_ids": [r["review_id"]],
                         "against_excerpt_id": claim["excerpt_id"],
-                        "note": "one review, not a measurement; not market prevalence",
+                        "note": "one review; says nothing about how common this is",
                     }
                 )
     return out

@@ -4,13 +4,14 @@ from __future__ import annotations
 
 from uuid import UUID
 
-from pydantic import BaseModel, JsonValue
+from pydantic import BaseModel, Field, JsonValue
 
 from harness.api.agui.artifact_view import ArtifactDescriber, ArtifactSummary
 from harness.api.agui.mapping import step_view
+from harness.api.capabilities import Capabilities
 from harness.domain.errors import NotFound
 from harness.domain.labels import call_outcome
-from harness.domain.types import Unknown, VersionRef
+from harness.domain.types import ToolOutcome, Unknown, VersionRef
 from harness.ports import ArtifactStore, RunStore, StepStore, ToolCallLog
 
 MODE_UNKNOWN = Unknown(reason="the model mode is not recorded per run")
@@ -25,6 +26,7 @@ class ToolCallView(BaseModel):
     args_summary: str
     args_hash: str  # the whole arguments, hashed: the same hash and tool is the same ask
     outcome: str  # ok, denied, failed or limit
+    reason: str | None = None  # why a call was denied; empty for every other outcome
 
 
 class ArtifactView(ArtifactSummary):
@@ -43,6 +45,7 @@ class RunHistory(BaseModel):
     mode: str | Unknown
     execution_mode: str | Unknown  # code or tools: how this run did its work
     run_status: str | Unknown = RUN_STATUS_UNKNOWN  # "stopped" when the person ended the run
+    phase_order: list[str] = Field(default_factory=lambda: [])  # manifest order of the phases
     # There is no `recovery` field: boot recovery runs at app startup (`api/boot.py`) and its
     # effects are in the stores (the send ledger, the status of a run), which this view reads.
 
@@ -57,7 +60,9 @@ class RunHistoryReader:
         artifacts: ArtifactStore,
         runs: RunStore,
         mode: str | Unknown = MODE_UNKNOWN,
+        capabilities: Capabilities | None = None,
     ) -> None:
+        self._capabilities = capabilities
         self._mode = mode
         self._steps = steps
         self._runs = runs
@@ -83,7 +88,13 @@ class RunHistoryReader:
             artifacts=artifacts,
             mode=self._mode,
             execution_mode=parts[0].execution_mode if parts else EXECUTION_MODE_UNKNOWN,
+            phase_order=self.phase_order(
+                list(dict.fromkeys(str(v["agent"]) for p in parts for v in p.steps.values()))
+            ),
         )
+
+    def phase_order(self, agents: list[str]) -> list[str]:
+        return self._capabilities.phase_order(agents) if self._capabilities is not None else list()
 
     async def read(self, user_id: UUID, run_id: str) -> RunHistory:
         rows = await self._steps.list_for_run(user_id, run_id)
@@ -112,6 +123,7 @@ class RunHistoryReader:
                     args_summary=c.args_summary,
                     args_hash=c.args_hash,
                     outcome=call_outcome(c.outcome),
+                    reason=c.error if c.outcome is ToolOutcome.DENIED else None,
                 )
                 for c in calls
             ],
@@ -119,6 +131,7 @@ class RunHistoryReader:
             mode=self._mode,
             execution_mode=run.mode.value if run is not None else EXECUTION_MODE_UNKNOWN,
             run_status=run.status.value if run is not None else RUN_STATUS_UNKNOWN,
+            phase_order=self.phase_order(list(dict.fromkeys(s.agent for s in rows))),
         )
 
 

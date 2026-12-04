@@ -108,7 +108,7 @@
         "R-15"
       ],
       "kind": "inference",
-      "note": "3 of 19 unique reviews; small sample, not market prevalence"
+      "note": "3 of 19 unique reviews; small sample; says nothing about how common this is"
     },
     {
       "theme": "double counting in overlaps",
@@ -160,7 +160,7 @@
     "thresholds": {
       "proposed_min_responses": 10
     },
-    "thresholds_are": "proposed, not measured",
+    "thresholds_are": "a proposal; nothing measured yet",
     "hypothesis": "Facility managers weigh install time above price when they pick a sensor.",
     "measure": "The rank each facility manager gives install time and price (1 is highest).",
     "support_if": "More than half of the responses rank install time above price.",

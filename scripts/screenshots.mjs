@@ -41,6 +41,10 @@ try {
   await center(welcome);
   await shot("11-welcome-capabilities");
 
+  // The greeting stays in its own chat, so the long run below is titled by its research request.
+  const newChat = page.getByRole("button", { name: "New chat", exact: true });
+  await newChat.click();
+  await page.getByRole("heading", { name: "What should we look into?" }).waitFor({ timeout: 30000 });
   await send("Research who already solves room occupancy sensing and what customers say is missing.");
   const table = page.getByRole("table", { name: "Competitors" });
   await table.waitFor({ timeout: 90000 });
@@ -98,16 +102,15 @@ try {
   await page.waitForTimeout(600);
   await shot("16-patent-memo");
   await memoView.getByRole("button", { name: "Close" }).click();
-  // The chat list: two more chats while this one waits for the selection, then back to it.
-  const newChat = page.getByRole("button", { name: "New chat", exact: true });
-  for (const text of ["What can you help me with?", "Is this tool free to use?"]) {
+  // The chat list: one more chat while this one waits for the selection, then back to it.
+  for (const text of ["Is this tool free to use?"]) {
     await newChat.click();
     await page.getByRole("heading", { name: "What should we look into?" }).waitFor({ timeout: 30000 }); // an empty chat is the welcome state
     await send(text);
     await page.getByRole("region", { name: "What I can do" }).waitFor({ timeout: 60000 });
     await settled();
   }
-  await page.getByRole("navigation", { name: "Your chats" }).getByRole("link").last().click(); // the oldest chat: the one that is waiting
+  await page.getByRole("navigation", { name: "Your chats" }).getByRole("link", { name: /^Research who already/ }).click(); // the long chat: the one that is waiting
   await card.waitFor({ timeout: 60000 }); // the open question came back with it, still answerable
   await settled();
   await page.waitForTimeout(800);

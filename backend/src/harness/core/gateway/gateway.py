@@ -21,6 +21,8 @@ from harness.domain.types import FetchStatus, Known, ToolKind, ToolOutcome, Vers
 from harness.ports import AgentRegistry, Clock, SourceStore, ToolCallLog
 
 _READ_ONLY_KINDS = (ToolKind.READ, ToolKind.PURE_HELPER)
+_OWN_STORE_READS = frozenset({"artifacts.get"})  # a step may have just saved a newer version
+_REUSABLE = (ToolOutcome.OK, ToolOutcome.FAILED)  # a failed fetch is also asked once per run
 
 
 class RetryPolicy:
@@ -69,7 +71,29 @@ class Gateway:
                 data=logged.result,
                 error=logged.error,
             )
+        earlier = await self._earlier_read(ctx, spec, args)
+        if earlier is not None:  # a read some step of this run already made: nothing runs again
+            return ToolResult(
+                tool=tool,
+                outcome=earlier.outcome,
+                call_key=earlier.call_key,  # the first call's key, so the trace shows it once
+                data=earlier.result,
+                error=earlier.error,
+            )
         return await self._execute(ctx, spec, key, args)
+
+    async def _earlier_read(
+        self, ctx: StepContext, spec: ToolSpec, args: dict[str, Any]
+    ) -> ToolCallRecord | None:
+        """The first logged answer to this read in this run, from any step. Writes, sends and
+        approvals keep their per-step keys; another run or another user never matches."""
+        if spec.kind is not ToolKind.READ or spec.name in _OWN_STORE_READS:
+            return None
+        digest = stable_hash(args)
+        for row in await self._log.list_for_run(ctx.user_id, ctx.run_id):
+            if row.tool == spec.name and row.args_hash == digest and row.outcome in _REUSABLE:
+                return row
+        return None
 
     def _granted(self, agent: str, spec: ToolSpec) -> bool:
         """The agent's own manifest lists the tool, and a tool that writes or sends is also one

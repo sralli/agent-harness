@@ -20,6 +20,8 @@ import demo  # pyright: ignore[reportMissingImports]  # next to this script
 from harness.adapters.models.fake_rules import register_fake_rules
 from harness.api.documents.files import OutputWriter
 from harness.api.documents.service import DocumentService
+from harness.api.legal_boundary import LegalBoundary
+from harness.api.wiring import BACKEND
 from harness.core.models import FakeEngine, ModelSwitch, RuleRegistry
 from harness.domain.context import StepContext
 from harness.domain.records import ToolCallRecord
@@ -208,7 +210,14 @@ async def measure(mode: ExecutionMode) -> Measured:
                     m.phases[key] = m.phases.get(key, 0.0) + secs
         # the documents are built from the stored records, so both modes must write the same ones
         writer = OutputWriter(Path(tempfile.mkdtemp(prefix="harness-docs-")))
-        docs = DocumentService(w.artifacts, w.runs, w.steps, w.clock, writer)
+        docs = DocumentService(
+            w.artifacts,
+            w.runs,
+            w.steps,
+            w.clock,
+            writer,
+            LegalBoundary(BACKEND / "skills"),
+        )
         for thread in dict.fromkeys(w.threads):
             m.documents += [c.filename for c in await docs.sync(demo.USER, thread)]
         for row in await w.artifacts.list_for_user(demo.USER):
@@ -318,7 +327,7 @@ def report(code: Measured, tools: Measured) -> str:
             ["metric", "code", "tools"],
             [
                 [
-                    "tool calls (whole story, loop and direct (not a loop step)s)",
+                    "tool calls (whole story, loop steps and direct steps)",
                     code.tool_calls,
                     tools.tool_calls,
                 ],
@@ -358,7 +367,7 @@ def report(code: Measured, tools: Measured) -> str:
             [
                 [
                     s,
-                    code.step_label.get(s, "direct (not a loop step)"),
+                    code.step_label.get(s, "direct (outside the loop)"),
                     len(code.step_calls.get(s, [])),
                     len(tools.step_calls.get(s, [])),
                     "yes"

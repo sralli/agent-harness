@@ -124,7 +124,7 @@ test("activity shows running skill and code, SDK calls, sub-agent lanes and the 
   s = reduceTracker(s, { type: "CUSTOM", name: "subagent.started", value: { subtask_id: "t1", label: "check acme" } });
   const a = activity(s);
   assert.deepEqual([a.currentSkill, a.currentCodeHash, a.mode], ["check-pages@1", "h1", "fake"]);
-  assert.deepEqual(a.calls, [{ callId: "c1", tool: "pages.fetch", stepId: "a", argsSummary: "url=https://a.example", argsHash: "", outcome: "ok" }]);
+  assert.deepEqual(a.calls, [{ callId: "c1", tool: "pages.fetch", stepId: "a", argsSummary: "url=https://a.example", argsHash: "", outcome: "ok", reason: null }]);
   assert.deepEqual(a.lanes, [{ subtaskId: "t1", label: "check acme", status: "running" }]);
 });
 
@@ -148,7 +148,7 @@ test("a failed history load is reported and live events still arrive", async () 
   // The view needs a new state object, or React skips the re-render and the alert never shows.
   assert.equal(seen[0].error, "history failed (500)");
   assert.notEqual(seen[0], emptyTracker);
-  assert.equal(c.snapshot.error, "history failed (500)");
+  assert.equal(c.snapshot.error, null); // the live event shows the run is there
   assert.equal(c.snapshot.steps.x.status, "running");
 });
 

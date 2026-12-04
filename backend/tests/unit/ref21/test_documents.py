@@ -278,7 +278,7 @@ async def test_without_model_words_the_document_uses_its_own_text() -> None:
     said = LandscapeBuilder(records, Narrative(summary="Model words [F1].", cites={"F1": []}))
     assert "Model words." in said.build().markdown
     saved = text_of((await documents(chat))["competitor-landscape"][-1])
-    assert "recorded 19 findings" in saved  # the fake model's checked paragraph, as saved
+    assert "Companies already selling it" in saved  # the fake model's checked paragraph, as saved
 
 
 async def written_in(mode: str, monkeypatch: pytest.MonkeyPatch) -> dict[str, str]:

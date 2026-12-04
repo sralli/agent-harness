@@ -7,5 +7,5 @@ tools: [reviews.query, artifacts.save]
 ---
 
 Saves one `experiment` artifact with `label: "proposal"`. The design pairs the most-cited review
-theme with price. Thresholds are in `thresholds` and `thresholds_are` says "proposed, not measured":
+theme with price. Thresholds are in `thresholds` and `thresholds_are` says "a proposal; nothing measured yet":
 they are starting points for the owner to change, not results. Nothing in it claims the test was run.

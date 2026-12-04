@@ -13,7 +13,7 @@ THEMES: list[tuple[str, tuple[str, ...]]] = [
     ("price rise after renewal", ("price crept",)),
     ("battery life", ("battery",)),
 ]
-NOTE = "small sample, not market prevalence"
+NOTE = "small sample; says nothing about how common this is"
 NOT_REPORTED: Row = {"kind": "unknown", "reason": "not reported for this row"}
 
 

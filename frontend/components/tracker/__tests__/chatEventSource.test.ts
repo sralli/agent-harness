@@ -85,3 +85,52 @@ test("events of another run are dropped", () => {
   emit({ type: "RUN_FINISHED" });
   assert.deepEqual(seen, ["RUN_STARTED", "TEXT_MESSAGE_START", "RUN_STARTED", "RUN_FINISHED"]);
 });
+
+const notYet = Object.assign(new Error("history failed (404)"), { status: 404 });
+
+test("history waits for the run row: a 404 while the stream is live is retried, with no error shown", async () => {
+  let calls = 0;
+  const waits: number[] = [];
+  const source = new ChatEventSource(
+    async () => { calls += 1; if (calls < 3) throw notYet; return { steps: {}, mode: "fake" }; },
+    () => () => undefined,
+    async (ms) => { waits.push(ms); },
+  );
+  const tracker = new TrackerController(source);
+  await tracker.start("r1");
+  assert.equal(calls, 3);
+  assert.deepEqual(waits, [200, 400]);
+  assert.equal(tracker.snapshot.error, null);
+  assert.equal(tracker.snapshot.mode, "fake");
+  tracker.stop();
+});
+
+test("a history that never appears reads as empty, and other failures still show", async () => {
+  const gone = new ChatEventSource(async () => { throw notYet; }, () => () => undefined, async () => undefined);
+  const a = new TrackerController(gone);
+  await a.start("r1");
+  assert.equal(a.snapshot.error, null);
+  a.stop();
+  const broken = new ChatEventSource(async () => { throw Object.assign(new Error("history failed (500)"), { status: 500 }); }, () => () => undefined, async () => undefined);
+  const b = new TrackerController(broken);
+  await b.start("r1");
+  assert.equal(b.snapshot.error, "history failed (500)");
+  b.stop();
+});
+
+test("an earlier error is cleared by the next load or live event, and the earlier run stays until then", async () => {
+  const src: { n: number } = { n: 0 };
+  const listeners: ((e: TrackerEvent) => void)[] = [];
+  const source = new ChatEventSource(
+    async () => { src.n += 1; if (src.n === 1) throw Object.assign(new Error("history failed (500)"), { status: 500 }); return { steps: { s1: { step_id: "s1", seq: 1, status: "done" } } }; },
+    (fn) => { listeners.push(fn); return () => undefined; },
+    async () => undefined,
+  );
+  const tracker = new TrackerController(source);
+  await tracker.start("r1");
+  assert.equal(tracker.snapshot.error, "history failed (500)");
+  await tracker.start("r2");
+  assert.equal(tracker.snapshot.error, null);
+  assert.deepEqual(stepList(tracker.snapshot).map((s) => s.step_id), ["s1"]);
+  tracker.stop();
+});

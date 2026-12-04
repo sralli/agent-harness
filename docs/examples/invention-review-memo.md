@@ -10,8 +10,8 @@
 
 ## Your selection
 
-- [Counsel packet INV-1](#document-doc_fd773f1240b1e150@1) (file counsel-packet-INV-1-v1.md)
-- [Counsel packet INV-4](#document-doc_47261425d51c079b@1) (file counsel-packet-INV-4-v1.md)
+- [Counsel packet INV-1](#document-doc_0823ab99596a6083@1) (file counsel-packet-INV-1-v1.md)
+- [Counsel packet INV-4](#document-doc_abbe96356ec66344@1) (file counsel-packet-INV-4-v1.md)
 
 ## Recommendations
 
@@ -48,11 +48,11 @@ Why: counsel reads the idea while it still looks distinct from SYN-FAM-D.
 
 | Feature | Against SYN-FAM-D | Word overlap |
 | --- | --- | --- |
-| During the first 48 hours the sensor builds a per-cell histogram of Doppler energy on its 32x32 range-angle grid | not found in the text reviewed (not evidence of absence) | 0.08 |
-| Cells that stay below an energy floor but return stable static reflections are labelled "boundary" | not found in the text reviewed (not evidence of absence) | 0.00 |
-| The convex hull of boundary cells gives the room outline | not found in the text reviewed (not evidence of absence) | 0.00 |
-| Cells with periodic micro-motion (fans, blinds) are masked using a 0.2 to 2 Hz spectral test | not found in the text reviewed (not evidence of absence) | 0.22 |
-| The mask and outline are stored as the calibration and refreshed weekly | not found in the text reviewed (not evidence of absence) | 0.00 |
+| During the first 48 hours the sensor builds a per-cell histogram of Doppler energy on its 32x32 range-angle grid | not found in the text reviewed (this cannot show it is absent) | 0.08 |
+| Cells that stay below an energy floor but return stable static reflections are labelled "boundary" | not found in the text reviewed (this cannot show it is absent) | 0.00 |
+| The convex hull of boundary cells gives the room outline | not found in the text reviewed (this cannot show it is absent) | 0.00 |
+| Cells with periodic micro-motion (fans, blinds) are masked using a 0.2 to 2 Hz spectral test | not found in the text reviewed (this cannot show it is absent) | 0.22 |
+| The mask and outline are stored as the calibration and refreshed weekly | not found in the text reviewed (this cannot show it is absent) | 0.00 |
 
 Text reviewed: abstract and independent claims. The score is a word overlap and carries no legal reading.
 
@@ -121,7 +121,7 @@ Why: counsel receives a complete picture (a public conference talk is recorded a
 | --- | --- | --- |
 | Each sensor publishes only a coarse occupancy bitmap of 1 m cells, XOR-masked with a rotating per-day key shared through the building gateway | Overlaps | 0.33 |
 | The gateway sums masked bitmaps across sensors and subtracts overlap-cell duplicates, so it learns counts per cell group but no individual track | Overlaps | 0.27 |
-| Keys rotate at 00:00 local time and are never stored with counts | not found in the text reviewed (not evidence of absence) | 0.00 |
+| Keys rotate at 00:00 local time and are never stored with counts | not found in the text reviewed (this cannot show it is absent) | 0.00 |
 
 Text reviewed: abstract and independent claims. The score is a word overlap and carries no legal reading.
 
@@ -156,8 +156,8 @@ Why: counsel receives a complete picture (detail not written down: interval step
 | --- | --- | --- |
 | The radar runs a cheap low-rate motion check | Overlaps | 0.33 |
 | When motion is absent it lengthens the sampling interval in steps | Overlaps | 0.50 |
-| When motion is seen it drops back to the fast rate and runs a full presence measurement | not found in the text reviewed (not evidence of absence) | 0.20 |
-| The step rule for lengthening the interval is described only as "adaptive" | not found in the text reviewed (not evidence of absence) | 0.17 |
+| When motion is seen it drops back to the fast rate and runs a full presence measurement | not found in the text reviewed (this cannot show it is absent) | 0.20 |
+| The step rule for lengthening the interval is described only as "adaptive" | not found in the text reviewed (this cannot show it is absent) | 0.17 |
 
 Text reviewed: abstract and independent claims. The score is a word overlap and carries no legal reading.
 

@@ -168,20 +168,30 @@ def test_the_models_paragraph_cannot_change_the_documents_structure() -> None:
 
 def test_a_model_paragraph_with_a_legal_reading_is_rejected_for_patent() -> None:
     for text in (
-        "This looks novel.",
+        "This design is novel.",
         "The idea is not obvious.",
         "There is an inventive step.",
-        "Counsel must meet the deadline.",
+        "The deadline is in March.",
         "Mind the grace period.",
         "File by March.",
         "File before the talk.",
-        "The claims are narrow.",
+        "The invention is patentable.",
+        "It would infringe the family.",
+        "We have freedom to operate.",
         "The priority date matters.",
     ):
         assert LEGAL_WORDS.search(text), text
         assert checked(text, [], set(), "patent") is None, text
         assert checked(text, [], set(), "research") == text
     assert checked("INV-1 ranks first on business value.", [], set(), "patent") is not None
+    for ordinary in (  # words a good overview uses: a vendor claim, the independent claims reviewed
+        "Veltrix makes a vendor claim about accuracy.",
+        "Only the independent claims of each publication were reviewed.",
+        "The claims chart lists five features.",
+        "There is an obvious gap in the notes.",
+        "A novel sensor layout is described in the note.",
+    ):
+        assert not LEGAL_WORDS.search(ordinary), ordinary
 
 
 def test_only_the_first_letter_is_raised() -> None:

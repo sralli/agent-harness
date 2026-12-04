@@ -42,7 +42,7 @@ def main() -> None:
         "label": "proposal",
         "design": design,
         "thresholds": {"proposed_min_responses": PROPOSED_MIN_RESPONSES},
-        "thresholds_are": "proposed, not measured",
+        "thresholds_are": "a proposal; nothing measured yet",
     }
     if theme is not None:  # the test's reading rules, all proposals: nothing was measured
         experiment |= {

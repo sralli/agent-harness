@@ -1,6 +1,8 @@
 import type { RunHistoryView, TrackerEvent } from "./model";
 import type { TrackerSource } from "./controller";
 
+const RETRIES = 8;
+
 /**
  * Feeds the tracker from the chat's own AG-UI stream: history comes from GET /runs/{id}/history,
  * live events from whatever `observe` watches (the chat controller). The chat already holds the one
@@ -16,14 +18,36 @@ export class ChatEventSource implements TrackerSource {
   private sink: ((e: TrackerEvent) => void) | null = null;
   private inRun = true;
 
-  constructor(load: (runId: string) => Promise<RunHistoryView>, observe: (fn: (e: TrackerEvent) => void) => () => void) {
+  private readonly wait: (ms: number) => Promise<void>;
+
+  constructor(
+    load: (runId: string) => Promise<RunHistoryView>,
+    observe: (fn: (e: TrackerEvent) => void) => () => void,
+    wait: (ms: number) => Promise<void> = (ms) => new Promise((r) => setTimeout(r, ms)),
+  ) {
     this.load = load;
     this.observe = observe;
+    this.wait = wait;
   }
 
-  history(runId: string): Promise<RunHistoryView> {
+  /**
+   * The client asks for history at RUN_STARTED, before the server has written the run row, so a
+   * 404 while the stream is still live means "not yet": retry with a short backoff. When the
+   * attempts run out (a reply that made no run) the last 404 reads as an empty history.
+   */
+  async history(runId: string): Promise<RunHistoryView> {
     this.watch(runId);
-    return this.load(runId);
+    const mine = this.off;
+    for (let attempt = 0; ; attempt += 1) {
+      try {
+        return await this.load(runId);
+      } catch (err) {
+        const missing = typeof err === "object" && err !== null && (err as { status?: unknown }).status === 404;
+        if (!missing) throw err;
+        if (mine !== this.off || attempt >= RETRIES) return { steps: {} };
+        await this.wait(Math.min(200 * 2 ** attempt, 1500));
+      }
+    }
   }
 
   subscribe(runId: string, onEvent: (e: TrackerEvent) => void): () => void {

@@ -35,7 +35,7 @@ export interface SavedInfo {
   content: Record<string, string> | null; claims: Claim[];
 }
 export type CallOutcome = "ok" | "denied" | "failed" | "limit";
-export interface CallView { callId: string; tool: string; stepId: string | null; argsSummary: string; argsHash: string; outcome: CallOutcome }
+export interface CallView { callId: string; tool: string; stepId: string | null; argsSummary: string; argsHash: string; outcome: CallOutcome; reason: string | null }
 
 /** The same ask: the same tool with the same whole arguments (their hash, never the shortened summary). A call with no hash is its own ask. */
 export const askKey = (c: CallView): string => (c.argsHash === "" ? c.callId : `${c.tool} ${c.argsHash}`);
@@ -69,12 +69,13 @@ export interface TrackerState {
   mode: string | null;
   executionMode: string | null; // code or tools, from the run record
   recovery: { running: boolean; resumed: string[]; settled: string[] } | null;
+  phaseOrder: string[]; // the agent manifest's phase names, in order (from the history); empty until it loads
   openClaim: string | null;
   error: string | null; // a failed history load; part of the state so the view re-renders
 }
 
 export const emptyTracker: TrackerState = {
-  steps: {}, saved: {}, staleRefs: {}, calls: [], route: null, change: null, changeResult: null, codeStatus: {}, lanes: {}, compactions: [], mode: null, executionMode: null, recovery: null, openClaim: null, error: null,
+  steps: {}, saved: {}, staleRefs: {}, calls: [], route: null, change: null, changeResult: null, codeStatus: {}, lanes: {}, compactions: [], mode: null, executionMode: null, recovery: null, phaseOrder: [], openClaim: null, error: null,
 };
 
 export type TrackerEvent =
@@ -142,7 +143,7 @@ const OUTCOMES = new Set(["ok", "denied", "failed", "limit"]);
 function parseCall(o: Record<string, unknown>): CallView | null {
   const callId = str(o.call_key ?? o.call_id), tool = str(o.tool), outcome = str(o.outcome);
   if (callId === null || tool === null || outcome === null || !OUTCOMES.has(outcome)) return null; // an unknown outcome is not shown as ok
-  return { callId, tool, stepId: str(o.step_id), argsSummary: str(o.args_summary) ?? "", argsHash: str(o.args_hash) ?? "", outcome: outcome as CallOutcome };
+  return { callId, tool, stepId: str(o.step_id), argsSummary: str(o.args_summary) ?? "", argsHash: str(o.args_hash) ?? "", outcome: outcome as CallOutcome, reason: str(o.reason) };
 }
 
 function parseChange(p: Record<string, unknown>): ChangeSummary | null {
@@ -279,6 +280,7 @@ export interface RunHistoryView {
   artifacts?: unknown[]; // [{ artifact_id, version, kind, name, detail, made_from, content, status, stale_reason }]
   mode?: string | null;
   execution_mode?: string | null;
+  phase_order?: string[];
   recovery?: { resumed?: unknown; settled?: unknown } | null;
 }
 
@@ -293,6 +295,7 @@ export function fromHistory(h: RunHistoryView): TrackerState {
   for (const c of h.tool_calls ?? []) s = custom(s, "tool.call", obj(c));
   if (typeof h.mode === "string") s = { ...s, mode: h.mode };
   if (typeof h.execution_mode === "string") s = { ...s, executionMode: h.execution_mode };
+  if (Array.isArray(h.phase_order)) s = { ...s, phaseOrder: strList(h.phase_order) };
   if (h.recovery) s = custom(s, "recovery.finished", h.recovery);
   return s;
 }
