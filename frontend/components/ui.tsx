@@ -12,13 +12,30 @@ const TONES: Record<string, string> = {
 };
 
 /** Status or freshness chip. An unknown status gets the neutral tone and is shown as it came. */
-export function Chip({ status, reason }: { status: string; reason?: string | null }) {
+export function Chip({ status, reason, label }: { status: string; reason?: string | null; label?: string }) {
   const tone = TONES[status] ?? "bg-slate-100 text-slate-700 ring-slate-200";
   return (
     <span data-mark={status} title={reason ?? undefined} className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ring-1 ring-inset ${tone}`}>
-      {status}
+      {label ?? status}
     </span>
   );
+}
+
+const MARKS: Record<string, { glyph: string; tone: string }> = {
+  done: { glyph: "\u2713", tone: "text-emerald-700" },
+  fresh: { glyph: "\u2713", tone: "text-emerald-700" },
+  running: { glyph: "\u25cf", tone: "animate-pulse text-blue-600" },
+  waiting: { glyph: "\u25cb", tone: "text-amber-600" },
+  partial: { glyph: "\u25d0", tone: "text-amber-600" },
+  blocked: { glyph: "\u25a0", tone: "text-red-600" },
+  failed: { glyph: "\u2715", tone: "text-red-600" },
+  stale: { glyph: "\u25c6", tone: "text-orange-600" },
+};
+
+/** Status by shape and colour together, so it does not rest on colour alone. */
+export function StatusMark({ status }: { status: string }) {
+  const m = MARKS[status] ?? { glyph: "?", tone: "text-slate-500" };
+  return <span aria-label={status} role="img" data-status={status} className={`inline-block w-4 text-center text-sm leading-none ${m.tone}`}>{m.glyph}</span>;
 }
 
 export function Card({ label, title, children, tone = "border-slate-200" }: { label?: string; title: string; children: ReactNode; tone?: string }) {
