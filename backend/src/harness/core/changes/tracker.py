@@ -14,6 +14,7 @@ from harness.core.changes.models import (
 )
 from harness.core.changes.ports import RecheckStarter, WorkIndex
 from harness.core.evidence.versioning import ArtifactVersioner
+from harness.domain.keys import stable_hash
 from harness.domain.records import RunRecord, StepRecord
 from harness.domain.results import HarnessEvent
 from harness.domain.types import ArtifactStatus, EventKind, StepStatus, VersionRef
@@ -26,6 +27,12 @@ from harness.ports import (
 )
 
 QUESTIONS_KIND = "counsel-questions"
+
+
+def questions_id(user_id: UUID, input_id: str) -> str:
+    """Per user: artifact ids are unique across all users, so a shared id would let only the
+    first user who applies a change get the question."""
+    return f"{QUESTIONS_KIND}-{input_id}-{stable_hash([str(user_id)])[:8]}"
 
 
 class ChangeTracker:
@@ -110,7 +117,7 @@ class ChangeTracker:
                 {"subject": impact.input_id, "question": impact.counsel_question}, sort_keys=True
             )
             await self._versioner.save(
-                user_id, f"{QUESTIONS_KIND}-{impact.input_id}", QUESTIONS_KIND, body
+                user_id, questions_id(user_id, impact.input_id), QUESTIONS_KIND, body
             )
 
     async def _reopen_steps(

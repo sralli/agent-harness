@@ -289,3 +289,27 @@ async def test_change_by_one_user_marks_the_other_stale_without_leaking() -> Non
     assert "artifact.stale" not in text
     rows = await chat.stack.artifacts.list_for_user(BOB)
     assert any(a.status is ArtifactStatus.STALE for a in rows)
+
+
+async def test_every_affected_user_gets_the_counsel_question() -> None:
+    """Artifact ids are unique across users; one shared question id kept only the first user's."""
+    chat = Chat()
+    for user, thread in ((BOB, "t-b2"), (ALICE, "t-a2")):
+        chat.user = user
+        card = interrupt_of(
+            await chat.say(thread, "Review our patent disclosures: which deserve review?")
+        )
+        await chat.resume(
+            thread,
+            card,
+            {"kind": "answer", "interruptId": card["id"], "answer": {"first": "INV-1"}},
+        )
+    await chat.say("t-a2", "apply the change files")
+    for user in (ALICE, BOB):
+        questions = [
+            a
+            for a in await chat.stack.artifacts.list_for_user(user)
+            if a.kind == "counsel-questions" and a.status is ArtifactStatus.CURRENT
+        ]
+        assert len(questions) == 1, user
+        assert "P-5" in json.loads(questions[0].content)["question"]
