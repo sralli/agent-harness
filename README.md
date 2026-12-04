@@ -24,7 +24,7 @@ make app         # the chat app: Postgres, API on :8000, web on :3000; Ctrl-C st
 **Try the chat.** Run `make app` and open http://localhost:3000/sign-up. Sign up with any email and a password of 8 characters or more (there is no seeded user). Then type:
 
 1. `Research who already solves room occupancy sensing`. A competitor table, a short answer with numbered sources and a Competitor landscape document appear.
-2. `Which of our inventions should we take to a patent attorney, and why?`. The Patent agent stops at a selection form. Pick INV-1 and INV-4.
+2. `Which of our inventions should we take to a patent attorney, and why?`. The Patent agent stops at a selection form. Pick INV-1 and INV-4, then answer the two questions about details missing from INV-4's notes ("Unknown" is a fine answer; the forms keep it missing).
 3. Approve the send to counsel on the approval card. Open the Outputs tab to read the counsel packets.
 4. `apply the change files`. Two new facts arrive (closer prior art, an outside contributor). The chat shows what went stale and what is blocked.
 5. Press **Recheck affected work**. INV-1 is rebuilt as version 2, INV-4 is untouched.
@@ -158,7 +158,7 @@ Fixtures are fictional and labelled SYNTHETIC: [backend/fixtures](backend/fixtur
 * **Basic sign-in.** The token is kept in `localStorage`, and login attempts have no rate limit.
 * **Old chats.** Chats made before the threads change have no stored messages. They read "New chat" until renamed, and their runs show only in the inspector.
 * **The legal check is pattern based.** It flags phrases about patentability, freedom to operate, claim drafting and deadlines. It can miss a new wording.
-* **No fresh approval in the change demo.** The recheck moves INV-1 to "more evidence first", and counsel's answer on the outside contributor (P-5) is not recorded in the app. So the packet is rebuilt, but no send is requested. With a recorded answer, the next recheck would move INV-1 back to counsel review and raise a new approval card.
+* **No fresh approval in the change demo.** The recheck moves INV-1 to "more evidence first", and counsel's answer on the outside contributor (P-5) is not recorded in the app. So the packet is rebuilt as version 2 and no send is requested; the old approval stays void. The app has no way yet to record counsel's answer, which is the step that would let INV-1 go back to counsel review with a fresh approval.
 * **Lineage is per artifact.** The claim chart, recommendation and competitor matrix are each one artifact for all inventions, so a change reruns the whole artifact.
 * **Tool mode costs more.** About 43 times the input tokens and 27 times the time of code mode in the live comparison, even with prompt caching.
 * **The fake model checks the harness only.** It follows rules over the facts it is given and shows no judgement. One live run is recorded.
