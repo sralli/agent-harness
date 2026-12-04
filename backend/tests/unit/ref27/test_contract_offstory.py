@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 from tests.support import ALICE, make_ctx
-from tests.unit.ref27.support import LEGAL, SKILLS
+from tests.unit.ref27.support import LEGAL, NOBODY, SKILLS
 from tests.workflow.test_wp19_patent_skills_b import DoorStub
 
 from harness.adapters.memory import MemoryArtifactStore, MemoryEvidenceStore, SystemClock
@@ -45,7 +45,7 @@ class Rig:
         return out
 
     async def check(self, name: str, run: CodeRunResult) -> list[CheckFailure]:
-        checker = ContractChecker(self.store, MemoryEvidenceStore(), LEGAL)
+        checker = ContractChecker(self.store, MemoryEvidenceStore(), LEGAL, NOBODY)
         return await checker.check(CTX, SKILLS.load(name), run)
 
 

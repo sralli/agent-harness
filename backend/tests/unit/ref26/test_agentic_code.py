@@ -81,7 +81,13 @@ class Spy:
     def outputs_brief(self, skill: Skill) -> str:  # noqa: ARG002
         return "Declared outputs: one artifact of kind k."
 
-    async def check(self, ctx: StepContext, skill: Skill, run: CodeRunResult) -> list[CheckFailure]:  # noqa: ARG002
+    async def check(
+        self,
+        ctx: StepContext,
+        skill: Skill,
+        run: CodeRunResult,
+        asked: bool = False,  # noqa: ARG002
+    ) -> list[CheckFailure]:
         self.runs.append(run)
         return self.scripted.pop(0) if self.scripted else []
 
@@ -170,9 +176,12 @@ async def test_a_question_is_pushed_back_twice_then_accepted_for_a_skill_that_do
     rig = _rig(tmp_path, model, checker=spy)
     result = await rig.loop.start(ALICE, "t1", "run1", "go")
     assert result.status == "paused" and result.question == "Which segment?"
-    assert len(model.writes) == 3 and spy.runs == []  # a question skips the contract checks
-    check = model.writes[1].facts["history"][0]["failed_checks"][0]
-    assert check["check"] == "ask.too_early"
+    assert (
+        len(model.writes) == 3 and len(spy.runs) == 2
+    )  # attempts 1 and 2 check the saved artifacts
+    checks = model.writes[1].facts["history"][0]["failed_checks"]
+    assert [c["check"] for c in checks] == ["contract.missing_kind", "ask.too_early"]
+    check = checks[1]
     assert check["detail"].startswith("You asked: Which segment? Before asking, read ")
     step = _skill_step(await rig.records())
     assert step.code_source is CodeSource.MODEL
@@ -240,14 +249,31 @@ async def test_documents_the_skill_names_are_sampled_through_the_door() -> None:
     assert await document_samples(Door(), make_ctx(), nodocs) == []
 
 
-async def test_the_call_budget_is_shared_by_every_attempt(tmp_path: Path) -> None:
+async def test_attempts_share_the_budget_and_the_script_has_its_own_allowance(
+    tmp_path: Path,
+) -> None:
     model = Writer([THREE_SAVES_THEN_BOOM, FIVE_SAVES])
     rig = _rig(tmp_path, model, max_calls=5)
     result = await rig.loop.start(ALICE, "t1", "run1", "go")
-    assert result.status == "partial" and "limit exceeded" in result.reason
-    assert len(model.writes) == 2  # the limit ends the step: no third attempt, no fallback
+    # the three attempts used the step's allowance and the script still ran; the run's own count
+    # (D40: failed attempts count) is then over its limit, so the run ends partial after the step
+    assert result.status == "partial" and "tool call limit" in result.reason
+    assert len(model.writes) == 3
     step = _skill_step(await rig.records())
-    assert step.status is StepStatus.PARTIAL and step.code_source is CodeSource.MODEL
+    assert step.code_source is CodeSource.FALLBACK and step.status is StepStatus.DONE
+    runs = sorted(rig.code_runs._rows.values(), key=lambda r: r.attempt_n)  # pyright: ignore[reportPrivateUsage]
+    assert [r.attempt_n for r in runs] == [1, 2, 3, 4]
+    assert [r.status.value for r in runs] == ["failed", "limit_exceeded", "limit_exceeded", "ok"]
+
+
+async def test_a_first_attempt_that_passes_the_runs_limit_still_ends_the_step(
+    tmp_path: Path,
+) -> None:
+    model = Writer([FIVE_SAVES])
+    rig = _rig(tmp_path, model, max_calls=3)
+    result = await rig.loop.start(ALICE, "t1", "run1", "go")
+    assert result.status == "partial" and "limit exceeded" in result.reason
+    assert len(model.writes) == 1  # nothing earlier took the allowance: the run's limit applies
 
 
 async def test_script_writer_runs_the_scripts_without_asking_the_model(tmp_path: Path) -> None:
@@ -342,6 +368,7 @@ def test_the_code_summary_counts_first_try_feedback_and_fallback() -> None:
         return StepRecord(
             step_id=sid, run_id="r", thread_id="t", user_id=ALICE, agent="research",
             phase="p", skill=f"{sid}@1", status=StepStatus.DONE, code_source=source,
+            code_hash={"a": "a1", "b": "b2", "c": "c4", "d": "d1"}.get(sid),
             started_at=datetime(2026, 1, 1, tzinfo=UTC),
         )  # fmt: skip
 
@@ -442,7 +469,8 @@ async def test_a_skill_that_may_ask_infers_first_only_when_its_contract_fails() 
     second = StepCodeWriter(
         ScriptedModel(_policy_saver_then_finish), Spy([[CheckFailure("c", "d")]]), manifest
     )
-    assert await second.verdict(job, q, 2) == []
+    assert [f.check for f in await second.verdict(job, q, 2)] == ["c"]  # saved artifacts must pass
+    assert await second.verdict(job, q, 3) == []  # the last attempt is accepted
 
 
 def test_the_reference_shows_notes_and_one_real_example() -> None:

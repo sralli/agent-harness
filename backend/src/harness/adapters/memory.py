@@ -99,17 +99,21 @@ class MemoryStepStore:
 
 class MemoryCodeRunStore:
     def __init__(self) -> None:
-        self._rows: dict[tuple[str, str], CodeRunRecord] = {}
+        self._rows: dict[tuple[str, str, int], CodeRunRecord] = {}
 
     async def save(self, record: CodeRunRecord) -> None:
-        self._rows[(record.step_id, record.code_hash)] = record
+        self._rows[(record.step_id, record.code_hash, record.attempt_n)] = record
 
     async def list_for_user(self, user_id: UUID) -> list[CodeRunRecord]:
         return [r for r in self._rows.values() if r.user_id == user_id]
 
     async def get(self, user_id: UUID, step_id: str, code_hash: str) -> CodeRunRecord | None:
-        row = self._rows.get((step_id, code_hash))
-        return row if row and row.user_id == user_id else None
+        rows = [
+            r
+            for (sid, h, _), r in self._rows.items()
+            if sid == step_id and h == code_hash and r.user_id == user_id
+        ]
+        return max(rows, key=lambda r: r.attempt_n, default=None)
 
 
 class MemoryToolCallLog:

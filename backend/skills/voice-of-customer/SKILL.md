@@ -12,6 +12,7 @@ outputs:
       - {at: "review_findings[].reviews[]", require: [review_id, date, region, product]}
       - {at: "keyword_findings[]", require: [keyword_id, keyword, geography, unit, period, monthly_searches]}
     rules:
+      - {name: min_items_if_read, at: [review_findings], values: [reviews_read]}
       - {name: enum, at: ["review_findings[].kind"], values: [inference]}
       - {name: no_legal_words, at: ["review_findings[].summary", "review_findings[].note", keyword_note]}
 ---

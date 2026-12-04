@@ -8,7 +8,7 @@ import pytest
 import yaml
 from tests.support import ALICE, BOB, make_ctx
 from tests.unit.ref27.story import Story
-from tests.unit.ref27.support import LEGAL, SKILLS, checked, checker_for, skill_of
+from tests.unit.ref27.support import LEGAL, NOBODY, SKILLS, checked, checker_for, skill_of
 
 from harness.adapters.memory import MemoryArtifactStore
 from harness.adapters.plugins.agents import YamlAgentRegistry
@@ -169,7 +169,7 @@ def checker_brief(name: str) -> str:
     from harness.adapters.memory import MemoryEvidenceStore
     from harness.core.loop.step_checks import ContractChecker
 
-    checker = ContractChecker(MemoryArtifactStore(), MemoryEvidenceStore(), LEGAL)
+    checker = ContractChecker(MemoryArtifactStore(), MemoryEvidenceStore(), LEGAL, NOBODY)
     return checker.outputs_brief(_skill_with(name))
 
 

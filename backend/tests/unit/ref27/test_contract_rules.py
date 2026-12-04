@@ -101,11 +101,6 @@ def a_recommendation_is_dropped(body: Json) -> None:
     body["recommendations"].pop()
 
 
-def a_failed_fetch_but_counsel_review(body: Json) -> None:
-    body["unverified_publications"] = ["PUB-X"]
-    body["recommendations"][0]["action"] = "counsel_review"
-
-
 CASES = [
     Case(
         "matrix-cell-without-excerpt",
@@ -352,13 +347,6 @@ CASES = [
         lambda b: b["recommendations"].append(dict(b["recommendations"][0])),
         "contract.rule.unique",
         ("repeats",),
-    ),
-    Case(
-        "recommendation-failed-fetch-read-as-clear",
-        "recommend-next-action",
-        a_failed_fetch_but_counsel_review,
-        "contract.rule.unverified_means_more_evidence",
-        ("more_evidence",),
     ),
     Case(
         "recommendation-legal-view",

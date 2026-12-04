@@ -97,6 +97,9 @@ test("the stats line counts the steps whose code the model wrote, and the fallba
   assert.ok(report);
   assert.ok(statsLine(report.stats).endsWith(" · 12 of 13 steps ran model-written code; 1 fallback"));
   assert.ok(statsLine({ ...report.stats, model_code_steps: 0, fallback_steps: 0 }).endsWith("1 unverified"));
+  const mixed = parseReport({ ...REPORT, stats: { ...REPORT.stats, code_steps: 13, model_code_steps: 10, asking_steps: 2, limit_steps: 1 } });
+  assert.ok(mixed);
+  assert.ok(statsLine(mixed.stats).endsWith(" · 10 of 13 steps ran model-written code; 2 stopped to ask a question; 1 stopped at a limit"));
 });
 
 test("a link in model text is kept only when a stored source names it", () => {

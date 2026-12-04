@@ -151,26 +151,26 @@ A skill declares in its `SKILL.md` front matter an `outputs:` list: for each art
 
 | Skill | Artifact kind | Required fields | Grounding and rules |
 |---|---|---|---|
-| build-competitor-matrix | `competitor-matrix` | columns, rows, sources | grounded: `rows[]`, `rows[].product\|region\|price\|claim\|sensing`, `rows[].product\|region\|price\|claim\|sensing.values[]`, `sources[]`; rules: unique, unverified_cells_have_source |
+| build-competitor-matrix | `competitor-matrix` | columns, rows, sources | grounded: `rows[]`, `rows[].product\|region\|price\|claim\|sensing`, `rows[].product\|region\|price\|claim\|sensing.values[]`, `sources[]`; rules: min_items, unique, unverified_cells_have_source |
 | build-counsel-packet | `counsel_packet` (when saved) | candidate, forms, readiness | grounded: `forms[]`; rules: enum, readiness_from_fields |
 | check-pages | `page-check` | a list | grounded: `[]`, `[].pages[]`; rules: enum, company_status_from_pages |
 | demo-echo | `demo-note` | none | shape only |
 | feature-matrix | `feature-matrix` | rows, unverified_publications | grounded: `rows[]`, `rows[].cells{}` |
 | fill-disclosure-forms | `selection` (when saved) | candidates | rules: min_items |
 | fill-disclosure-forms | `form` (when saved) | form, fields | rules: no_empty_strings |
-| find-competitors | `competitor-leads` | a list | grounded: `[]`; rules: enum |
+| find-competitors | `competitor-leads` | a list | grounded: `[]`; rules: min_items, enum |
 | gap-questions | `gap-questions` | questions | grounded: `questions[]`; rules: enum |
 | invention-intake | `invention-record-*` | invention_id, title, source, author, note_date, note_version, contributors, business_priority, disclosures, unknowns, problem, mechanism, alternatives | grounded: `unknowns[]`, `disclosures[]`, `business_priority` |
 | partial-result-report | `partial-result-report` | status, present, missing | grounded: `missing[]`; rules: enum |
 | prior-art-search | `prior-art-families` | families | grounded: `families[]`, `families[].members[]` |
 | propose-experiment | `experiment` | label, design, thresholds, thresholds_are | rules: enum, contains, experiment_reading_rules, no_legal_words |
-| recommend-next-action | `recommendations` | recommendations, unverified_publications, research_refs, research_note | grounded: `recommendations[]`; rules: min_items, enum, pattern, unique, covers_intake, unverified_means_more_evidence, no_legal_words |
+| recommend-next-action | `recommendations` | recommendations, unverified_publications, research_refs, research_note | grounded: `recommendations[]`; rules: min_items, enum, pattern, cites_resolve, unique, covers_intake, unverified_means_more_evidence, no_legal_words |
 | request-handoff | `handoff-request` (when saved) | a list | grounded: `[]` |
-| resolve-companies | `company-list` | companies, manual_alternatives | grounded: `companies[]`, `manual_alternatives[]`; rules: unique |
+| resolve-companies | `company-list` | companies, manual_alternatives | grounded: `companies[]`, `manual_alternatives[]`; rules: min_items, unique |
 | scope-research | `research-scope` | segment, geography, boundary, questions | grounded: `segment\|geography\|boundary` |
-| type-findings | `typed-findings` | findings, conflicts, ignored_instructions, kinds | grounded: `findings[]`, `conflicts[]`, `conflicts[].values[]`; rules: no_legal_words |
+| type-findings | `typed-findings` | findings, conflicts, ignored_instructions, kinds | grounded: `findings[]`, `conflicts[]`, `conflicts[].values[]`; rules: min_items, no_legal_words |
 | validate-fields | `field-validation` | none | grounded: `{}`; rules: enum, readiness_from_fields |
-| voice-of-customer | `voice-of-customer` | reviews_read, reviews_total, reviews_read_text, review_count_total, review_count_unique, units_preserved, review_findings, keyword_findings, keyword_note | grounded: `review_findings[]`, `review_findings[].reviews[]`, `keyword_findings[]`; rules: enum, no_legal_words |
+| voice-of-customer | `voice-of-customer` | reviews_read, reviews_total, reviews_read_text, review_count_total, review_count_unique, units_preserved, review_findings, keyword_findings, keyword_note | grounded: `review_findings[]`, `review_findings[].reviews[]`, `keyword_findings[]`; rules: min_items_if_read, enum, no_legal_words |
 
 ## 7. The tool door
 
