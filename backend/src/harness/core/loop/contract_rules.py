@@ -256,6 +256,30 @@ async def unverified_cells_have_source(_: RuleEnv, content: object, spec: RuleSp
     return out
 
 
+MARKUP = re.compile(r"<[a-zA-Z/][^>]*>")
+VALUE_MAX = 200  # a value is the stated item, never a page
+
+
+async def value_in_excerpt(_: RuleEnv, content: object, spec: RuleSpec) -> list[str]:
+    """A quoted value is plain text the excerpt contains: the price, not the page that holds it."""
+    hits, out = _hits(content, spec)
+    for h in hits:
+        node = as_obj(h.value)
+        if node is None or not isinstance(node.get("value"), str):
+            continue
+        value, excerpt = str(node["value"]), str(node.get("excerpt") or "")
+        if MARKUP.search(value) or len(value) > VALUE_MAX:
+            out.append(
+                f"{h.loc}.value is page text ({len(value)} characters); save only the stated "
+                "item, e.g. the price itself"
+            )
+        elif " ".join(value.lower().split()) not in " ".join(excerpt.lower().split()):
+            out.append(
+                f"{h.loc}.value '{value}' is not in its excerpt; quote the excerpt that says it"
+            )
+    return out
+
+
 EXPERIMENT_TEXTS = ("hypothesis", "measure", "support_if", "against_if", "otherwise")
 
 
@@ -300,6 +324,10 @@ RULES: dict[str, tuple[RuleFn, str]] = {
     "unverified_cells_have_source": (
         unverified_cells_have_source,
         "an unverified cell needs a failed page in sources",
+    ),
+    "value_in_excerpt": (
+        value_in_excerpt,
+        "each quoted value in {at} is the stated item, plain text found in its excerpt",
     ),
     "experiment_reading_rules": (
         experiment_reading_rules,
