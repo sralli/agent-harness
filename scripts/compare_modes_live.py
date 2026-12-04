@@ -25,6 +25,7 @@ from harness.adapters.models.claude import ChatClient, ClientFactory
 from harness.core.models import ModelSwitch
 from harness.domain.types import ExecutionMode
 from harness.ports import ModelPort
+from langchain_core.callbacks import BaseCallbackHandler
 
 OUT = Path(__file__).resolve().parents[1] / "docs" / "evals" / "mode-comparison-live.md"
 NO_KEY = (
@@ -32,23 +33,23 @@ NO_KEY = (
 )
 
 
-class UsageCounter:
+def _one_line(text: object, limit: int = 160) -> str:
+    """Errors go into a Markdown table cell: one line, no pipes, bounded length."""
+    flat = " ".join(str(text).split()).replace("|", "/")
+    return flat if len(flat) <= limit else flat[: limit - 3] + "..."
+
+
+class UsageCounter(BaseCallbackHandler):
     """A LangChain callback handler: sums the tokens and counts the API calls of every reply."""
 
     raise_error = False
     run_inline = True
 
     def __init__(self) -> None:
+        super().__init__()
         self.input_tokens = 0
         self.output_tokens = 0
         self.api_calls = 0
-
-    def __getattr__(
-        self, name: str
-    ) -> Any:  # Any: LangChain probes handlers for many hooks
-        if name.startswith(("on_", "ignore_")):
-            return False if name.startswith("ignore_") else lambda *a, **k: None
-        raise AttributeError(name)
 
     def on_llm_end(self, response: Any, **_: Any) -> None:  # Any: LangChain LLMResult
         for batch in response.generations:
@@ -132,7 +133,7 @@ def report(code: LiveRun, tools: LiveRun) -> str:
 
     def status(r: LiveRun, which: str) -> str:
         if r.story is None:
-            return f"no result ({r.error})"
+            return f"no result ({_one_line(r.error)})"
         return r.story.research_status if which == "research" else r.story.patent_status
 
     lines = [
@@ -157,7 +158,10 @@ def report(code: LiveRun, tools: LiveRun) -> str:
             lambda r: len(r.story.deliveries) if r.story else "story did not finish",
         ),
         row("late send of the old packet", _late_send),
-        row("story finished", lambda r: "yes" if r.story else f"no: {r.error}"),
+        row(
+            "story finished",
+            lambda r: "yes" if r.story else f"no: {_one_line(r.error)}",
+        ),
         "",
         "## Artifacts saved by kind",
         "",
@@ -176,7 +180,7 @@ def report(code: LiveRun, tools: LiveRun) -> str:
         diffs.append("only one mode finished the story")
     for r in (code, tools):
         if r.error:
-            diffs.append(f"{r.mode.value} mode stopped: {r.error}")
+            diffs.append(f"{r.mode.value} mode stopped: {_one_line(r.error)}")
     for kind in sorted(set(code.saved) | set(tools.saved)):
         if code.saved[kind] != tools.saved[kind]:
             diffs.append(f"{kind}: code {code.saved[kind]}, tools {tools.saved[kind]}")

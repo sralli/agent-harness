@@ -209,3 +209,31 @@ def test_compare_modes_live_without_a_key_says_so_and_exits_2(
     live = _load("compare_live_ref10", ROOT / "scripts" / "compare_modes_live.py")
     assert live.main({}) == 2
     assert "ANTHROPIC_API_KEY" in capsys.readouterr().err
+
+
+async def test_a_non_json_finish_is_sent_back_then_fails_the_step() -> None:
+    seen: list[ModelInputs] = []
+    answers = ["the forms are filled", '{"forms": []}']
+
+    class Model:
+        async def decide[T: BaseModel](
+            self, purpose: Purpose, inputs: ModelInputs, schema: type[T], ctx: Any
+        ) -> T:
+            seen.append(inputs.model_copy(deep=True))
+            text = answers.pop(0) if answers else "still prose"
+            return schema.model_validate(ToolCallDecision(action=FinishSkill(result=text)))
+
+    skill = Skill(
+        name="s", version="1", description="d", script="finish(json.dumps(out))\n", scripts=[],
+        tools=[], instructions="Do it.",
+    )  # fmt: skip
+    run = ToolTurnRunner(Model(), None)  # type: ignore[arg-type]
+    out = await run.run(make_ctx(), "", [], Limits(), (), skill, None, None)
+    assert out.status is CodeRunStatus.OK
+    assert out.result == '{"forms": []}'
+    assert seen[0].facts["script"].startswith("finish(json.dumps(out))")
+    assert "finish_rejected" in seen[1].facts
+
+    out = await run.run(make_ctx(), "", [], Limits(), (), skill, None, None)
+    assert out.status is CodeRunStatus.FAILED
+    assert out.error == "finish_skill result is not JSON"
