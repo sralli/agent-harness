@@ -7,10 +7,15 @@ from typing import Any
 
 from harness_sdk import artifacts, docs, finish, patents
 from harness_sdk.client import ToolError
-from harness_sdk.types import EntityRef
+from harness_sdk.types import EntityRef, VersionRef
 
 type Rec = dict[str, Any]  # Any: JSON records from tools and artifacts
 
+RESEARCH_KINDS = ("competitor-matrix", "typed-findings")  # the Research agent's outputs
+RESEARCH_NOTE = (
+    "Research is cited as context. Reusing it is not proof of technical novelty: a competitor "
+    "matrix and customer findings say nothing about whether an invention is new."
+)
 CLOSE = 0.25  # decision rules 2 and 3: overlap that counts as close
 STOP = [
     "which",
@@ -137,6 +142,14 @@ for item in patents.search(query="")["items"]:
     key = fam.group(1).strip() if fam else item["family"]
     by_family.setdefault(key, []).append((item["id"], passages(text), version_of(text)))
 
+research: list[VersionRef] = []  # the user's latest Research outputs, by id and version
+for research_kind in RESEARCH_KINDS:
+    try:
+        saved = artifacts.get(kind=research_kind)
+    except ToolError:  # no Research run saved this kind for this user: it is unknown, not a failure
+        continue
+    research.append({"id": saved["artifact_id"], "version": saved["version"]})
+research_refs = [r["id"] + "@" + str(r["version"]) for r in research]
 history = json.loads(docs.read(id="history/disclosures")["text"])["disclosures"]
 note_ids = sorted(
     i["id"] for i in docs.list(query="engineering note")["items"] if i["id"].startswith("notes/")
@@ -199,19 +212,32 @@ for note_id in note_ids:
             "features_close": close,
             "features_total": len(feats),
             "cites": cites,
+            "research_refs": research_refs,
             **advice(action, rule, inv, closest, missing),
         }
     )
 
-content = {"recommendations": out, "unverified_publications": failed}
-# lineage: the inventions advised on and the publications actually fetched; a change reopens this
-lineage: list[EntityRef] = [
+content: Rec = {
+    "recommendations": out,
+    "unverified_publications": failed,
+    "research_refs": research_refs,
+    "research_note": RESEARCH_NOTE,
+}
+if not research:
+    content["research"] = {
+        "kind": "unknown",
+        "reason": "no Research run has been saved for this user, so no research is cited",
+    }
+# lineage: the inventions advised on, the publications actually fetched and the Research outputs
+# cited (by id and version); a change to any of them reopens this
+entities: list[EntityRef] = [
     {"id": entity}
     for entity in sorted(
         {str(o["candidate"]) for o in out}
         | {pub_id for pubs in by_family.values() for pub_id, _, _ in pubs}
     )
 ]
+lineage: list[VersionRef | EntityRef] = [*entities, *research]
 ref = artifacts.save(
     kind="recommendations", content=json.dumps(content, sort_keys=True), inputs=lineage
 )
@@ -221,6 +247,7 @@ finish(
             "artifact_id": ref["artifact_id"],
             "version": ref["version"],
             "actions": {r["candidate"]: r["action"] for r in out},
+            "research_refs": research_refs,
         },
         sort_keys=True,
     )

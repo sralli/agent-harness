@@ -110,9 +110,12 @@ class ArtifactsGet(ToolHandler[GetArtifactIn, ArtifactOut]):
         self._store = store
 
     async def handle(self, ctx: StepContext, args: GetArtifactIn) -> ArtifactOut:
-        row = await self._store.get(ctx.user_id, args.artifact_id, args.version)
+        if (args.artifact_id is None) == (args.kind is None):
+            raise ToolFailure("give exactly one of artifact_id and kind")
+        wanted = args.artifact_id or artifact_id_for(ctx, str(args.kind))
+        row = await self._store.get(ctx.user_id, wanted, args.version)
         if row is None:
-            raise ToolFailure(f"no artifact {args.artifact_id}")
+            raise ToolFailure(f"no artifact {args.artifact_id or args.kind}")
         return ArtifactOut(
             artifact_id=row.artifact_id, version=row.version, kind=row.kind, content=row.content
         )

@@ -15,6 +15,7 @@ from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
 from psycopg.rows import dict_row
 from psycopg_pool import AsyncConnectionPool
 
+from harness.adapters.counsel.postgres_firm import PostgresCounselFirm
 from harness.adapters.fake_model import FakeModel
 from harness.adapters.memory import (
     MemoryApprovalStore,
@@ -58,10 +59,14 @@ from harness.adapters.subprocess_sandbox import SubprocessSandbox
 from harness.adapters.tools.registry import build_toolbox
 from harness.api.agui import RunEventBuffer
 from harness.api.approval_flow import ApprovalFlow
+from harness.api.boot import build_boot, recover
 from harness.api.change_command import ChangeCommand
 from harness.api.chat_graph import ChatGraph
+from harness.api.gap_questions import GapQuestions
 from harness.api.mode_events import ModeStamped
+from harness.api.open_questions import OpenQuestions
 from harness.api.patent_handoff import PatentHandoff
+from harness.api.readiness_command import ReadinessCommand
 from harness.api.recheck_command import RecheckCommand
 from harness.api.settings import execution_mode
 from harness.core.approvals import ApprovalService, SendApprovalRaiser, SendOnce
@@ -72,7 +77,7 @@ from harness.core.gateway import (
     backend_handlers,
     with_artifact_events,
 )
-from harness.core.loop import PHASE_SKILLS, ContextSettings, LoopDeps, ModuleGates, ParentLoop
+from harness.core.loop import ContextSettings, LoopDeps, ModuleGates, ParentLoop
 from harness.core.models import FakeEngine, ModelSwitch, RuleRegistry
 from harness.core.router import Router
 from harness.core.skills import SkillResolver
@@ -86,6 +91,7 @@ from harness.ports import (
     Clock,
     CodeRunStore,
     CollectionVersionStore,
+    DeliveryPort,
     EvidenceStore,
     IdFactory,
     ModelCallStore,
@@ -169,7 +175,8 @@ def build(database_url: str | None, hook: Hook | None = None) -> Wired:
 
 @dataclass(frozen=True)
 class ChatStack:
-    """Everything POST /agui and the run history need, on in-memory stores."""
+    """Everything POST /agui and the run history need. Postgres-backed when `build_chat` is given
+    a database URL, in-memory otherwise (tests and the offline demo)."""
 
     graph: ChatGraph
     buffer: RunEventBuffer
@@ -179,7 +186,7 @@ class ChatStack:
     tool_calls: ToolCallLog
     approvals: ApprovalStore
     ledger: SendLedger
-    firm: MemoryDelivery
+    firm: DeliveryPort
     sender: SendOnce
     ids: IdFactory
     clock: Clock
@@ -192,12 +199,14 @@ def opener(
     pool: AsyncConnectionPool[Any] | None,
     saver: BaseCheckpointSaver[Any],
     restore: Callable[[], Awaitable[None]],
+    boot: Callable[[], Awaitable[None]],
 ) -> Callable[[], Awaitable[None]]:
     async def open_() -> None:
         if pool is not None and isinstance(saver, AsyncPostgresSaver):
             await pool.open()
             await saver.setup()
         await restore()  # working fixtures back to the recorded collection version
+        await boot()  # settle sends left in intent, mark runs the last process left mid-step
 
     return open_
 
@@ -243,12 +252,16 @@ def build_chat(
     env: Mapping[str, str],
     database_url: str | None = None,
     fixtures: Path | None = None,
+    agents_dir: Path | None = None,
+    skills_dir: Path | None = None,
 ) -> ChatStack:
     """The real parent loop, router, agents, skills, tool door, approvals and tracker events.
 
     Postgres-backed when a URL is given, in-memory otherwise (as `build` does). The LangGraph
-    checkpoint is on Postgres too (call `open` once in the serving loop). The mock counsel firm
-    is in memory.
+    checkpoint is on Postgres too, and so is the mock counsel firm (its `firm_deliveries` table).
+    Call `open` once in the serving loop: it opens the pool, restores the working fixtures and
+    runs boot recovery. `agents_dir` and `skills_dir` default to the repo's own folders; an agent
+    dropped into `agents_dir` is loaded with no other change.
     """
     clock, ids = SystemClock(), UuidIds()
     steps: StepStore
@@ -260,6 +273,7 @@ def build_chat(
     evidence: EvidenceStore
     approvals: ApprovalStore
     ledger: SendLedger
+    firm: DeliveryPort
     if database_url:
         db = Database(database_url)
         steps, runs, artifacts = PgStepStore(db), PgRunStore(db), PgArtifactStore(db)
@@ -267,18 +281,21 @@ def build_chat(
         code_runs, evidence = PgCodeRunStore(db), PgEvidenceStore(db)
         approvals, ledger = PgApprovalStore(db), PgSendLedger(db)
         versions: CollectionVersionStore = PgCollectionVersionStore(db)
+        firm = PostgresCounselFirm(db, clock, ids)
     else:
         steps, runs, artifacts = MemoryStepStore(), MemoryRunStore(), MemoryArtifactStore()
         tool_calls, model_calls = MemoryToolCallLog(), MemoryModelCallStore()
         code_runs, evidence = MemoryCodeRunStore(), MemoryEvidenceStore()
         approvals, ledger = MemoryApprovalStore(), MemorySendLedger()
         versions = MemoryCollectionVersionStore()
-    buffer, firm = RunEventBuffer(), MemoryDelivery()
+        firm = MemoryDelivery()
+    buffer = RunEventBuffer()
     events = ModeStamped(buffer, model_mode)  # every tracker event says which model mode ran
     model = build_model(model_mode, env, model_calls, clock)
     source = fixtures or BACKEND / "fixtures"
     working = Path(tempfile.mkdtemp(prefix="harness-fixtures-")) / "fixtures"
     shutil.copytree(source, working, ignore=shutil.ignore_patterns("changes"))
+    registry = YamlAgentRegistry(agents_dir or BACKEND / "agents", skills_dir or BACKEND / "skills")
     door = EventingGateway(
         Gateway(
             with_artifact_events(
@@ -290,13 +307,13 @@ def build_chat(
             CallBudget(MAX_CALLS_PER_RUN),
             evidence,
             clock,
+            agents=registry,
         ),
         events,
         clock,
     )
     sandbox = SubprocessSandbox(door)
-    registry = YamlAgentRegistry(BACKEND / "agents", BACKEND / "skills")
-    resolver = SkillResolver(registry, PluginSkills(BACKEND / "skills", registry))
+    resolver = SkillResolver(registry, PluginSkills(skills_dir or BACKEND / "skills", registry))
     deps = LoopDeps(
         model=model,
         sandbox=sandbox,
@@ -306,8 +323,7 @@ def build_chat(
         artifacts=artifacts,
         events=events,
         clock=clock,
-        gates=ModuleGates(BACKEND / "agents"),
-        phase_skills=PHASE_SKILLS,
+        gates=ModuleGates(agents_dir or BACKEND / "agents"),
         mode=execution_mode(env),
         tools=door,
         context=ContextSettings.from_env(env),
@@ -333,7 +349,14 @@ def build_chat(
         source, working, versions, runs, artifacts, steps, approvals, events, clock
     )
     recheck = RecheckCommand(handoff, runs, artifacts, steps, approvals, ids, clock)
-    graph = ChatGraph(loop, handoff, flow, artifacts, runs, ids, change, recheck)
+    gaps = GapQuestions(handoff, artifacts, steps, clock)
+    graph = ChatGraph(
+        loop, handoff, flow, artifacts, runs, ids, change, recheck,
+        OpenQuestions(runs, steps), gaps, ReadinessCommand(artifacts, gaps),
+    )  # fmt: skip
+    boot = build_boot(
+        registry, sandbox, ledger, firm, versions, runs, artifacts, steps, approvals, events, clock
+    )
     return ChatStack(
         graph,
         buffer,
@@ -348,6 +371,6 @@ def build_chat(
         ids,
         clock,
         model_mode,
-        opener(pool, saver, change.restore),
+        opener(pool, saver, change.restore, lambda: recover(boot)),
         closer(pool),
     )

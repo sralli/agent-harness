@@ -13,6 +13,8 @@ from harness.domain.results import Skill, SkillSummary
 from harness.domain.tools import CATALOG
 from harness.ports import AgentRegistry
 
+SKILL_INPUTS = ("request", "answers")
+
 
 class SkillFront(BaseModel):
     """Front matter of SKILL.md: name, description, version, tools."""
@@ -23,6 +25,7 @@ class SkillFront(BaseModel):
     description: str
     version: str
     tools: list[str] = []
+    inputs: list[str] = []
 
 
 class PluginSkills:
@@ -54,6 +57,7 @@ class PluginSkills:
             script=entry.read_text(),
             scripts=sorted(str(p.relative_to(scripts)) for p in scripts.rglob("*.py")),
             tools=front.tools,
+            inputs=front.inputs,
         )
 
     def _front(self, name: str) -> tuple[SkillFront, str]:
@@ -77,4 +81,7 @@ class PluginSkills:
         unknown = [t for t in front.tools if t not in CATALOG]
         if unknown:
             raise ManifestInvalid(f"{path}: unknown tools {unknown}")
+        bad = [i for i in front.inputs if i not in SKILL_INPUTS]
+        if bad:
+            raise ManifestInvalid(f"{path}: unknown inputs {bad}; use {list(SKILL_INPUTS)}")
         return front, body

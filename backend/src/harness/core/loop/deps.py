@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Protocol
 
 from harness.core.approvals import ApprovalService
@@ -44,13 +44,17 @@ class LoopDeps:
     events: EventSink
     clock: Clock
     gates: GateProvider
-    phase_skills: Mapping[str, Mapping[str, tuple[str, ...]]]
     subagents: SubagentRunner | None = None
     approvals: ApprovalService | None = None  # decides the approvals a paused run waits on
     mode: ExecutionMode = ExecutionMode.CODE  # how steps do their work
     tools: ToolPort | None = None  # the tool door; tool mode calls it directly
     context: ContextSettings = ContextSettings()  # tool mode: when to trim, idle-compact, summarise
     model_calls: ModelCallStore | None = None  # lets tool mode see how long a step sat idle
+    # Optional override of a phase's skills ({agent: {phase: skills}}); by default a phase runs
+    # the skills its agent's manifest lists for it.
+    phase_skills: Mapping[str, Mapping[str, tuple[str, ...]]] = field(
+        default_factory=dict[str, Mapping[str, tuple[str, ...]]]
+    )
 
 
 def ref_of(text: str) -> VersionRef:

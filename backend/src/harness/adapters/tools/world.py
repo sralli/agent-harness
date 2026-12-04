@@ -36,6 +36,7 @@ class PatentDoc(BaseModel):
     status_wording: str
     abstract: str
     independent_claims: list[str]
+    source_url: str | None = None  # where the publication is published; None when not given
 
 
 class StatusRecord(BaseModel):

@@ -39,7 +39,8 @@ for fam in family_ids:
     members: list[Rec] = []
     for item in patents.family(id=first)["items"]:
         try:
-            parsed = parse(patents.fetch(id=item["id"])["text"])
+            fetched = patents.fetch(id=item["id"])
+            parsed = parse(fetched["text"])
         except ToolError as exc:  # a failed fetch is unverified, not empty
             members.append(
                 {
@@ -59,7 +60,7 @@ for fam in family_ids:
                 "status_wording": item["status"],
                 "status_records": statuses,
                 "status_conflict": len(wordings) > 1,
-                "source_url": {"kind": "unknown", "reason": "the patent tools return no URL"},
+                "source_url": fetched["source_url"],  # a URL, or the tool's own Unknown
                 **parsed,
             }
         )

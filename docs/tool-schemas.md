@@ -595,11 +595,43 @@ Output:
 
 ```json
 {
+  "$defs": {
+    "Unknown": {
+      "description": "The value is not in the evidence. Never aggregate it as zero.",
+      "properties": {
+        "kind": {
+          "const": "unknown",
+          "default": "unknown",
+          "title": "Kind",
+          "type": "string"
+        },
+        "reason": {
+          "default": "",
+          "title": "Reason",
+          "type": "string"
+        }
+      },
+      "title": "Unknown",
+      "type": "object"
+    }
+  },
   "additionalProperties": false,
+  "description": "A publication's text and where it was published (Unknown when the source gives no URL).",
   "properties": {
     "id": {
       "title": "Id",
       "type": "string"
+    },
+    "source_url": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "$ref": "#/$defs/Unknown"
+        }
+      ],
+      "title": "Source Url"
     },
     "text": {
       "title": "Text",
@@ -608,9 +640,10 @@ Output:
   },
   "required": [
     "id",
-    "text"
+    "text",
+    "source_url"
   ],
-  "title": "DocOut",
+  "title": "PatentDocOut",
   "type": "object"
 }
 ```
@@ -822,10 +855,31 @@ Input:
 ```json
 {
   "additionalProperties": false,
+  "description": "Name the artifact by id, or by kind to read your own latest saved artifact of that kind\n(for example the Research run's `competitor-matrix`). Give exactly one.",
   "properties": {
     "artifact_id": {
-      "title": "Artifact Id",
-      "type": "string"
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Artifact Id"
+    },
+    "kind": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Kind"
     },
     "version": {
       "anyOf": [
@@ -840,9 +894,6 @@ Input:
       "title": "Version"
     }
   },
-  "required": [
-    "artifact_id"
-  ],
   "title": "GetArtifactIn",
   "type": "object"
 }

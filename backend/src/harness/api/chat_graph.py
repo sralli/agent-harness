@@ -1,7 +1,7 @@
 """The root graph behind POST /agui: routes a request to the parent loop or to the open card.
 
-Which card is open is read from the stores (approvals, step rows); only a loop question, which
-lives in the loop's checkpoint, is remembered here per thread.
+Which card is open is read from the stores (approvals, step rows), so it is the same after a
+restart. A question's options are the one thing kept here, per thread: they are not in the row.
 """
 
 from __future__ import annotations
@@ -23,7 +23,10 @@ from harness.api.change_command import ChangeCommand
 from harness.api.change_summary import CommandReply
 from harness.api.chat_cards import question_card
 from harness.api.chat_tables import competitor_table, recommendation_table
+from harness.api.gap_questions import GapQuestions
+from harness.api.open_questions import OpenQuestions
 from harness.api.patent_handoff import AGENT, SELECT_GATE, PatentHandoff
+from harness.api.readiness_command import ReadinessCommand
 from harness.api.recheck_command import RecheckCommand
 from harness.core.loop import LoopResult, ParentLoop
 from harness.ports import ArtifactStore, IdFactory, RunStore
@@ -62,7 +65,13 @@ class ChatGraph:
         ids: IdFactory,
         changes: ChangeCommand,
         rechecks: RecheckCommand,
+        questions: OpenQuestions,
+        gaps: GapQuestions,
+        readiness: ReadinessCommand,
     ) -> None:
+        self._readiness = readiness
+        self._open = questions
+        self._gaps = gaps
         self._changes = changes
         self._rechecks = rechecks
         self._loop = loop
@@ -76,9 +85,17 @@ class ChatGraph:
     async def pending_interrupt(self, user_id: UUID, thread_id: str) -> PendingInterrupt | None:
         return (
             await self._approvals.pending(user_id, thread_id)
+            or await self._question(user_id, thread_id)
             or await self._handoff.pending_selection(user_id, thread_id)
-            or self._questions.get((user_id, thread_id))
         )
+
+    async def _question(self, user_id: UUID, thread_id: str) -> PendingInterrupt | None:
+        """The open question from the step rows, with the options this process remembers."""
+        stored = await self._open.find(user_id, thread_id)
+        kept = self._questions.get((user_id, thread_id))
+        if stored is not None and kept is not None and kept.interrupt_id == stored.interrupt_id:
+            return kept
+        return stored
 
     async def start(
         self, user_id: UUID, thread_id: str, run_id: str, message: str
@@ -89,6 +106,10 @@ class ChatGraph:
             return
         if self._rechecks.matches(message):
             async for signal in self._recheck(user_id, thread_id, run_id):
+                yield signal
+            return
+        if self._readiness.matches(message):  # not a request for work: say why it stays as it is
+            for signal in self._reply(await self._readiness.reply(user_id, message)):
                 yield signal
             return
         result = await self._loop.start(user_id, thread_id, run_id, message)
@@ -110,6 +131,14 @@ class ChatGraph:
             if still is not None:
                 yield AskInterrupt(interrupt=still)
             return
+        asking = pending.interrupt_id.startswith("ask-")  # the text is that question's answer
+        if isinstance(answer, str) and not asking and self._readiness.matches(answer):
+            for signal in self._reply(await self._readiness.reply(user_id, answer)):
+                yield signal
+            still = await self.pending_interrupt(user_id, thread_id)
+            if still is not None:
+                yield AskInterrupt(interrupt=still)
+            return
         if isinstance(answer, str) and self._rechecks.matches(answer):
             async for signal in self._recheck(user_id, thread_id, pending.run_id):
                 yield signal
@@ -122,23 +151,49 @@ class ChatGraph:
         elif pending.interrupt_id.startswith("select-"):
             form = _form(answer)
             chosen = list(dict.fromkeys(str(form[k]) for k in ("first", "second") if form.get(k)))
-            made = await self._handoff.select(user_id, thread_id, pending.run_id, chosen)
-            yield self._say(
-                f"Selected {', '.join(chosen)}. Forms, field checks and packets are built. "
-                + "; ".join(made.notes)
-            )
-            async for signal in self._next(user_id, thread_id):
+            await self._handoff.record_selection(user_id, thread_id, pending.run_id, chosen)
+            async for signal in self._after_selection(user_id, thread_id, pending.run_id, chosen):
                 yield signal
         else:
-            if self._questions.get((user_id, thread_id)) != pending:
+            open_now = await self._question(user_id, thread_id)
+            if open_now is None or open_now.interrupt_id != pending.interrupt_id:
                 raise BadAnswer("that question is no longer open")
             text = str(_form(answer).get("answer", "")).strip()
             if not text:
                 raise BadAnswer("an answer is required")
+            if pending.interrupt_id.startswith(f"ask-{pending.run_id}-gap-"):
+                await self._gaps.answer(user_id, thread_id, pending, text)
+                chosen = await self._gaps.selected(user_id)
+                async for signal in self._after_selection(
+                    user_id, thread_id, pending.run_id, chosen
+                ):
+                    yield signal
+                return
             result = await self._loop.resume(user_id, pending.run_id, text)
             self._questions.pop((user_id, thread_id), None)  # only once the loop took the answer
             async for signal in self._after_loop(user_id, thread_id, pending.run_id, result):
                 yield signal
+
+    async def _after_selection(
+        self, user_id: UUID, thread_id: str, run_id: str, chosen: list[str]
+    ) -> AsyncIterator[GraphSignal]:
+        """Ask what the notes of the chosen candidates leave out, one question at a time; when
+        nothing is left to ask, build the forms and packets and show the approvals."""
+        card = await self._gaps.ask(user_id, thread_id, run_id, chosen)
+        if card is not None:
+            yield self._say(
+                f"Selected {', '.join(chosen)}. A detail is missing from a note, and the forms "
+                "should not guess it. One question first."
+            )
+            yield AskInterrupt(interrupt=card)
+            return
+        made = await self._handoff.prepare(user_id, thread_id, run_id, chosen, chosen)
+        yield self._say(
+            f"Selected {', '.join(chosen)}. Forms, field checks and packets are built. "
+            + "; ".join(made.notes)
+        )
+        async for signal in self._next(user_id, thread_id):
+            yield signal
 
     async def _recheck(
         self, user_id: UUID, thread_id: str, run_id: str
@@ -173,7 +228,13 @@ class ChatGraph:
         self, user_id: UUID, thread_id: str, run_id: str, result: LoopResult
     ) -> AsyncIterator[GraphSignal]:
         if result.status == "paused" and result.question is not None:
-            card = question_card(run_id, self._ids.new_id("int"), result.question, result.options)
+            stored = await self._open.find(user_id, thread_id)
+            card = question_card(
+                run_id,
+                stored.interrupt_id if stored else self._ids.new_id("int"),
+                result.question,
+                result.options,
+            )
             self._questions[(user_id, thread_id)] = card
             yield AskInterrupt(interrupt=card)
             return

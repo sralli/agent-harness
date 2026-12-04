@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import re
+from pathlib import Path
 from typing import Any
 
 import httpx
@@ -25,9 +26,9 @@ type Events = list[dict[str, Any]]  # Any: AG-UI event JSON
 
 
 class Chat:
-    def __init__(self, database_url: str | None = None) -> None:
+    def __init__(self, database_url: str | None = None, fixtures: Path | None = None) -> None:
         self.user = ALICE
-        self.stack: ChatStack = build_chat("fake", {}, database_url)
+        self.stack: ChatStack = build_chat("fake", {}, database_url, fixtures)
         service = AguiService(
             self.stack.graph, self.stack.steps, MemoryThreadOwners(), self.stack.buffer,
             self.stack.ids, self.stack.artifacts,
@@ -52,7 +53,7 @@ class Chat:
         return await self.post(thread, messages=[{"id": "u", "role": "user", "content": text}])
 
     async def resume(
-        self, thread: str, interrupt: dict[str, Any], payload: dict[str, Any]
+        self, thread: str, interrupt: dict[str, Any], payload: dict[str, Any] | str
     ) -> Events:
         entry = {"interruptId": interrupt["id"], "status": "resolved", "payload": payload}
         return await self.post(thread, resume=[entry])
@@ -151,6 +152,14 @@ async def test_a_failed_handoff_step_brings_the_selection_card_back(
     assert interrupt_of(retried)["reason"] == "approval"
 
 
+async def answer_gaps(chat: Chat, thread: str, card: dict[str, Any]) -> dict[str, Any]:
+    """Answer each question about a missing note detail (INV-4 has two); return the next card."""
+    while card["id"].startswith("ask-") and "-gap-" in card["id"]:
+        reply = {"kind": "answer", "interruptId": card["id"], "answer": {"answer": "see inventor"}}
+        card = interrupt_of(await chat.resume(thread, card, reply))
+    return card
+
+
 async def patent_story(chat: Chat) -> None:
     first = await chat.say("t-p", "Review our patent disclosures: which deserve counsel review?")
     run_id = first[0]["runId"]
@@ -166,7 +175,9 @@ async def patent_story(chat: Chat) -> None:
     }
     second = await chat.resume("t-p", card, chosen)
     assert second[0]["runId"] == run_id  # the paused run, not a new one
-    approval = interrupt_of(second)
+    asked = interrupt_of(second)  # INV-4's note leaves out its step rule: asked before forms
+    assert asked["reason"] == "question" and "INV-4" in asked["message"]
+    approval = await answer_gaps(chat, "t-p", asked)
     assert approval["reason"] == "approval"
     meta = approval["metadata"]
     assert meta["tool"] == "packets.request_send" and meta["recipient"] == "counsel"

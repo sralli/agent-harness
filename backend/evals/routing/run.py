@@ -14,8 +14,9 @@ from uuid import UUID
 
 from pydantic import BaseModel
 
-from harness.adapters.fake_model import FakeModel
 from harness.adapters.models import ClaudeModel, RecordingModel, RecordingStore, ReplayModel
+from harness.adapters.models.fake_rules import register_fake_rules
+from harness.core.models import FakeEngine, RuleRegistry
 from harness.core.router import CLARIFY, Clarify, Router
 from harness.domain.context import StepContext
 from harness.domain.errors import HarnessError, NotFound
@@ -139,7 +140,9 @@ def format_report(report: EvalReport, labels: LabelFile) -> str:
 def model_for_mode(mode: str, recordings: Path, record: bool) -> ModelPort:
     """fake: keyword rules (offline default). replay: recorded answers. live: Haiku for route."""
     if mode == "fake":
-        return FakeModel()
+        registry = RuleRegistry()
+        register_fake_rules(registry)  # the same rules the app runs on in fake mode
+        return FakeEngine(registry)
     store = RecordingStore(recordings)
     if mode == "replay":
         return ReplayModel(store)

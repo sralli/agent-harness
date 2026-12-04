@@ -13,5 +13,6 @@ Saves one `prior-art-families` artifact.
   wording and every status record (register, wording, as-of date) exactly as the tools returned.
 * When registers disagree, `status_conflict` is true and all wordings stay visible.
 * `differences` lists what differs between members (claims, date, status, abstract).
-* The tools return no source URL, so `source_url` is `{"kind": "unknown", ...}`.
+* `source_url` is the URL `patents.fetch` returned; when the publication record has none it is the
+  tool's own `{"kind": "unknown", ...}`.
 * A failed fetch makes that member `{"kind": "unverified", ...}`, never an empty record.

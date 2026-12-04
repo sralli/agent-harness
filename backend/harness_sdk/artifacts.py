@@ -37,7 +37,8 @@ def save(
 
 
 def get(
-    artifact_id: str,
+    artifact_id: str | None = None,
+    kind: str | None = None,
     version: int | None = None,
 ) -> ArtifactsGetResult:
     """Read an artifact.
@@ -45,7 +46,10 @@ def get(
     Kind: read. Agents: research, patent.
     """
     args: dict[str, object] = {}
-    args["artifact_id"] = artifact_id
+    if artifact_id is not None:
+        args["artifact_id"] = artifact_id
+    if kind is not None:
+        args["kind"] = kind
     if version is not None:
         args["version"] = version
     return cast(ArtifactsGetResult, call("artifacts.get", args))

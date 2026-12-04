@@ -9,7 +9,7 @@ from typing import Any
 
 import pytest
 from tests.support import ALICE, BOB
-from tests.unit.test_chat_endpoint import Chat, Events, interrupt_of
+from tests.unit.test_chat_endpoint import Chat, Events, answer_gaps, interrupt_of
 
 from harness.api import recheck_command
 from harness.core.approvals.fingerprint import send_key
@@ -70,7 +70,9 @@ async def started(chat: Chat, thread: str = THREAD, sent_v1: bool = False) -> tu
         "interruptId": card["id"],
         "answer": {"first": "INV-1", "second": "INV-4"},
     }
-    approval = interrupt_of(await chat.resume(thread, card, chosen))
+    approval = await answer_gaps(
+        chat, thread, interrupt_of(await chat.resume(thread, card, chosen))
+    )
     return await approve(chat, thread, approval) if sent_v1 else ("", "")
 
 
