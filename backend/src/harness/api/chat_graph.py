@@ -29,6 +29,12 @@ from harness.core.loop import LoopResult, ParentLoop
 from harness.ports import ArtifactStore, IdFactory, RunStore
 
 type Answer = dict[str, object]
+ENDED = {
+    "done": "finished",
+    "partial": "stopped with a partial result",
+    "blocked": "is blocked",
+    "failed": "failed",
+}
 
 
 def _form(answer: JsonValue) -> Answer:
@@ -184,10 +190,12 @@ class ChatGraph:
             if table is not None:
                 yield CustomSignal(name="table.competitors", value=table)
         head = result.reason.strip().splitlines()[0][:160] if result.reason.strip() else ""
-        yield self._say(
-            f"The {result.agent} run ended {result.status}{f' ({head})' if head else ''}; "
-            f"{len(result.refs)} artifacts saved."
-        )
+        n = len(result.refs)
+        saved = f"{n} output{'' if n == 1 else 's'} saved."
+        who = result.agent.capitalize() if result.agent else "The run"
+        verb = ENDED.get(result.status, f"ended {result.status}")
+        note = f" ({head})" if head else ""
+        yield self._say(f"{who} {verb}{note}. {saved}")
 
     def _say(self, text: str) -> TextReply:
         return TextReply(message_id=self._ids.new_id("msg"), text=text.strip())

@@ -27,7 +27,11 @@ if "selected" not in params:
 elif not selected:
     finish(json.dumps({"selected": [], "note": "no selection: nothing filled"}))
 else:
-    sel = artifacts.save(kind="selection", content=json.dumps({"candidates": selected}))
+    sel = (
+        artifacts.save(kind="selection", content=json.dumps({"candidates": selected}))
+        if params.get("save_selection", True)
+        else None  # a recheck refills some forms and leaves the person's selection alone
+    )
     people = json.loads(docs.read(id="people/contributors")["text"])["contributors"]
     history = json.loads(docs.read(id="history/disclosures")["text"])["disclosures"]
     pub_ids: list[str] = []
@@ -116,14 +120,7 @@ else:
         a = forms.fill(form="disclosure_form:" + inv, fields=disclosure_fields)
         b = forms.fill(form="filing_worksheet:" + inv, fields=worksheet_fields)
         filled.append({"candidate": inv, "form_ids": [a["form_id"], b["form_id"]]})
-    finish(
-        json.dumps(
-            {
-                "selection": sel["artifact_id"] + "@" + str(sel["version"]),
-                "selected": selected,
-                "forms": filled,
-                "unread_publications": unread,
-            },
-            sort_keys=True,
-        )
-    )
+    result: Rec = {"selected": selected, "forms": filled, "unread_publications": unread}
+    if sel is not None:
+        result["selection"] = sel["artifact_id"] + "@" + str(sel["version"])
+    finish(json.dumps(result, sort_keys=True))

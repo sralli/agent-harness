@@ -280,6 +280,17 @@ class MemoryApprovalStore:
             and (thread_id is None or r.thread_id == thread_id)
         ]
 
+    async def list_for_packet(
+        self, user_id: UUID, packet_id: str, packet_version: int
+    ) -> list[ApprovalRecord]:
+        return [
+            r
+            for r in self._rows.values()
+            if r.user_id == user_id
+            and r.packet_id == packet_id
+            and r.packet_version == packet_version
+        ]
+
     async def cancel_for_packet(
         self, user_id: UUID, packet_id: str, packet_version: int
     ) -> list[str]:

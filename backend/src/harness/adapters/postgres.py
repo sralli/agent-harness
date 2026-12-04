@@ -387,6 +387,16 @@ class PgApprovalStore:
         )
         return [ApprovalRecord.model_validate(r) for r in rows]
 
+    async def list_for_packet(
+        self, user_id: UUID, packet_id: str, packet_version: int
+    ) -> list[ApprovalRecord]:
+        rows = await self._t.rows(
+            "user_id=%(u)s AND packet_id=%(p)s AND packet_version=%(v)s",
+            {"u": user_id, "p": packet_id, "v": packet_version},
+            "requested_at, approval_id",
+        )
+        return [ApprovalRecord.model_validate(r) for r in rows]
+
     async def cancel_for_packet(
         self, user_id: UUID, packet_id: str, packet_version: int
     ) -> list[str]:

@@ -8,6 +8,7 @@ from uuid import UUID
 
 from harness.core.changes.models import StaleWork
 from harness.core.changes.tracker import QUESTIONS_KIND
+from harness.domain.labels import artifact_label
 from harness.domain.records import ArtifactRecord
 from harness.domain.types import ArtifactStatus, VersionRef
 from harness.ports import ApprovalStore, ArtifactStore
@@ -24,12 +25,13 @@ class CommandReply:
         self.value = value
 
 
-type Ref = dict[str, str | int]  # {id, version, kind}: the shape the UI reads
+type Ref = dict[str, str | int]  # {id, version, kind, name}: the shape the UI reads
 BOOKKEEPING = {QUESTIONS_KIND, "selection"}  # saved for the system, not worth showing as kept
 
 
 def ref_of(row: ArtifactRecord) -> Ref:
-    return {"id": row.artifact_id, "version": row.version, "kind": row.kind}
+    name = artifact_label(row.kind, row.content).name
+    return {"id": row.artifact_id, "version": row.version, "kind": row.kind, "name": name}
 
 
 async def counsel_questions(artifacts: ArtifactStore, user_id: UUID) -> list[str]:
@@ -65,9 +67,20 @@ class ChangeSummary:
         cancelled: list[Ref] = []
         for approval_id in work.cancelled_approvals if work else []:
             record = await self._approvals.get(user_id, approval_id)
-            if record is not None:
+            packet = (
+                await self._artifacts.get(user_id, record.packet_id, record.packet_version)
+                if record is not None
+                else None
+            )
+            if record is not None and packet is not None:
+                named = artifact_label(packet.kind, packet.content).name
                 cancelled.append(
-                    {"id": approval_id, "version": record.packet_version, "kind": "approval"}
+                    {
+                        "id": approval_id,
+                        "version": record.packet_version,
+                        "kind": "approval",
+                        "name": f"Approval to send {named}",
+                    }
                 )
         return {
             "changes": [{"id": i, "title": t} for i, t in changes],

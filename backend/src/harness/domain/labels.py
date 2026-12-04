@@ -17,6 +17,13 @@ from harness.domain.types import Frozen, ToolOutcome
 
 SUMMARY_MAX = 80
 SECRET_KEY = re.compile(r"key|token|secret|password|auth|credential", re.IGNORECASE)
+SECRET_PARAM = re.compile(
+    r"([?&;][^=&\s]*(?:key|token|secret|password|auth|sig)[^=&\s]*=)[^&\s]*", re.IGNORECASE
+)
+SECRET_VALUE = re.compile(  # `sk-` keys and long runs that mix letters and digits (base64-like)
+    r"sk-[A-Za-z0-9_-]{6,}|(?=[A-Za-z0-9+/]*\d)(?=[A-Za-z0-9+/]*[A-Za-z])[A-Za-z0-9+/]{32,}={0,2}"
+)
+REDACTED = "[hidden]"
 BULKY_KEYS = frozenset({"content", "text", "body", "html", "document"})
 
 KIND_NAMES: Mapping[str, str] = {
@@ -118,12 +125,21 @@ def args_summary(args: Mapping[str, object]) -> str:
     for key, value in args.items():
         if SECRET_KEY.search(key) or key in BULKY_KEYS:
             continue
-        if isinstance(value, bool | int | float | str):
+        if isinstance(value, str):
+            parts.append(f"{key}={_one_line(value)}")
+        elif isinstance(value, bool | int | float):
             parts.append(f"{key}={value}")
         elif isinstance(value, list):
             parts.append(f"{key}=[{len(value)}]")  # pyright: ignore[reportUnknownArgumentType]
     line = " ".join(parts)
     return line if len(line) <= SUMMARY_MAX else line[: SUMMARY_MAX - 3] + "..."
+
+
+def _one_line(value: str) -> str:
+    """A text value on one line, with token-like parts replaced: `sk-` keys, long base64-like
+    runs, and the value of a query parameter named like a secret."""
+    text = SECRET_PARAM.sub(rf"\1{REDACTED}", " ".join(value.split()))
+    return SECRET_VALUE.sub(REDACTED, text)
 
 
 def _json(content: str) -> JsonValue:

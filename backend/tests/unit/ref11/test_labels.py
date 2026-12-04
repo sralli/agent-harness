@@ -68,6 +68,16 @@ def test_args_summary_is_one_short_line_without_secrets_or_bulk() -> None:
     assert args_summary({"ids": [1, 2, 3]}) == "ids=[3]"
 
 
+def test_args_summary_hides_token_like_values_and_stays_one_line() -> None:
+    url = args_summary({"url": "https://a.example/p?id=7&api_key=abc123&token=zzz9&page=2"})
+    assert "abc123" not in url and "zzz9" not in url and "id=7" in url and "page=2" in url
+    assert "sk-live-abcdef123" not in args_summary({"query": "use sk-live-abcdef123 here"})
+    blob = "QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVowMTIzNDU2Nzg5"
+    assert blob not in args_summary({"query": f"a {blob}"})
+    assert "\n" not in args_summary({"query": "line one\nline two"})
+    assert args_summary({"id": "art_9b3580fa81cecd10"}) == "id=art_9b3580fa81cecd10"
+
+
 def test_outcomes_collapse_to_four_words() -> None:
     assert call_outcome(ToolOutcome.OK) == "ok"
     assert call_outcome(ToolOutcome.APPROVAL_REQUIRED) == "ok"

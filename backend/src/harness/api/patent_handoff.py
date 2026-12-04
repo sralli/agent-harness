@@ -32,6 +32,7 @@ SELECT_GATE = "select_gate"  # the gate function in agents/patent/phases.py
 RECIPIENT = "counsel"
 SELECTION_STEP = "handoff-selection"
 PACKET_STEP = "packet"
+FINISHED = frozenset({StepStatus.DONE, StepStatus.STALE, StepStatus.BLOCKED})
 
 
 class Handoff:
@@ -78,12 +79,10 @@ class PatentHandoff:
         for run in reversed(runs):
             steps = await self._steps.list_for_run(user_id, run.run_id)
             if any(
-                s.step_id == f"{run.run_id}-{PACKET_STEP}"
-                and (s.status is StepStatus.DONE or s.outputs)
-                for s in steps
+                s.step_id == f"{run.run_id}-{PACKET_STEP}" and s.status in FINISHED for s in steps
             ):
                 # the handoff finished (a later change may have marked it stale or blocked, but
-                # the packets exist); a failed one has no outputs and shows the card again
+                # the packets exist); a failed or partial one shows the card again
                 return None
             blocked = any(
                 s.agent == AGENT and s.phase == "select" and s.status is StepStatus.BLOCKED
@@ -121,13 +120,16 @@ class PatentHandoff:
         ask_for: list[str],
         prefix: str = "",
         other_forms: dict[str, list[str]] | None = None,
+        save_selection: bool = True,
     ) -> Handoff:
         """Forms, field checks and packets for `chosen`, then one approval request for each
         ready packet of `ask_for`. A recheck calls this with a `prefix` so its steps are its own,
-        and with `other_forms` (forms kept as they are) so the field checks still cover them."""
+        with `other_forms` (forms kept as they are) so the field checks still cover them, and
+        with `save_selection` off so the person's own selection is left as it is."""
         sel = {"selected": chosen}
+        fill = {**sel, "save_selection": save_selection}
         filled = await self._step(
-            user_id, thread_id, run_id, "prepare", prefix + "fill", "fill-disclosure-forms", sel
+            user_id, thread_id, run_id, "prepare", prefix + "fill", "fill-disclosure-forms", fill
         )
         forms = {f["candidate"]: f["form_ids"] for f in filled["forms"]}
         await self._list_forms(user_id, run_id, prefix + "fill", forms)
@@ -138,6 +140,19 @@ class PatentHandoff:
         built = await self._step(
             user_id, thread_id, run_id, "packet", prefix + PACKET_STEP, "build-counsel-packet", sel
         )
+        return await self.ask(user_id, thread_id, run_id, prefix, built["packets"], ask_for)
+
+    async def ask(
+        self,
+        user_id: UUID,
+        thread_id: str,
+        run_id: str,
+        prefix: str,
+        packets: list[Json],
+        ask_for: list[str],
+    ) -> Handoff:
+        """One approval request for each ready, current packet of `ask_for`; notes for the rest.
+        `packets` are `{candidate, packet_id, version, readiness}` as the packet skill returns."""
         ctx = StepContext(
             user_id=user_id, run_id=run_id, thread_id=thread_id,
             step_id=f"{run_id}-{prefix}handoff", agent=AGENT, phase="handoff",
@@ -145,7 +160,7 @@ class PatentHandoff:
         ids: list[str] = []
         notes: list[str] = []
         asked: list[str] = []
-        for p in built["packets"]:
+        for p in packets:
             if p["candidate"] not in ask_for:
                 continue
             if p["readiness"] == "draft":
@@ -182,7 +197,13 @@ class PatentHandoff:
         fill = next((s for s in reversed(rows) if s.step_id == f"{run_id}-{name}"), None)
         if fill is None:
             return
-        refs = [VersionRef(id=i, version=1) for ids in forms.values() for i in ids]
+        refs: list[VersionRef] = []
+        for ids in forms.values():
+            for form_id in ids:
+                latest = await self._artifacts.get(user_id, form_id)  # the version just saved
+                if latest is None:
+                    raise NotFound(f"form {form_id}")
+                refs.append(VersionRef(id=form_id, version=latest.version))
         await self._steps.append(
             fill.model_copy(update={"outputs": [*fill.outputs, *refs], "seq": None})
         )

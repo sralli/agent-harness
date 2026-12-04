@@ -11,8 +11,10 @@ import pytest
 from tests.support import ALICE, BOB
 from tests.unit.test_chat_endpoint import Chat, Events, interrupt_of
 
+from harness.api import recheck_command
 from harness.core.approvals.fingerprint import send_key
-from harness.domain.types import ApprovalStatus, ArtifactStatus, StepStatus, VersionRef
+from harness.domain.records import ArtifactRecord
+from harness.domain.types import ArtifactStatus, EntityRef, RunStatus, StepStatus, VersionRef
 
 THREAD = "t-re"
 ASK = "Review our patent disclosures: which deserve counsel review?"
@@ -29,6 +31,18 @@ async def latest(chat: Chat, kind: str) -> dict[str, tuple[int, ArtifactStatus]]
         if row.kind == kind and row.version >= out.get(row.artifact_id, (0,))[0]:
             out[row.artifact_id] = (row.version, row.status)
     return out
+
+
+async def packet_of(chat: Chat, invention: str, version: int) -> ArtifactRecord:
+    """The counsel packet of one invention at one version."""
+    (found,) = [
+        r
+        for r in await chat.stack.artifacts.list_for_user(ALICE)
+        if r.kind == "counsel_packet"
+        and r.version == version
+        and any(isinstance(i, EntityRef) and i.id == invention for i in r.inputs)
+    ]
+    return found
 
 
 async def approve(chat: Chat, thread: str, approval: dict[str, Any]) -> tuple[str, str]:
@@ -77,7 +91,8 @@ async def test_changes_emits_a_summary_and_leaves_the_recheck_to_the_person() ->
     assert all(c["title"] for c in value["changes"])
     assert value["recheck_available"] is True
     for ref in [*value["rerun"], *value["blocked"], *value["kept"], *value["approvals_cancelled"]]:
-        assert set(ref) == {"id", "version", "kind"} and isinstance(ref["version"], int)
+        assert set(ref) == {"id", "version", "kind", "name"} and isinstance(ref["version"], int)
+        assert ref["name"]
     assert {r["kind"] for r in value["rerun"]} == {
         "feature-matrix", "recommendations", "form", "counsel_packet",
     }  # fmt: skip
@@ -101,9 +116,12 @@ async def test_recheck_reruns_only_the_affected_work_and_asks_again() -> None:
     inv4_before = {k: await latest(chat, k) for k in ("form", "counsel_packet", "field-validation")}
     summary = named(await chat.say(THREAD, "apply the change files"), "change.summary")[0]
     stale_ids = {r["id"] for r in summary["value"]["rerun"]}
+    selection_before = await latest(chat, "selection")
     events = await chat.say(THREAD, "/recheck")
-    assert events[0]["type"] == "RUN_STARTED" and events[-1]["outcome"]["type"] == "interrupt"
+    assert events[0]["type"] == "RUN_STARTED" and events[-1]["outcome"]["type"] == "success"
     run_id = events[0]["runId"]
+    run = await chat.stack.runs.get(ALICE, run_id)
+    assert run is not None and run.status is RunStatus.DONE
 
     # the run streams like any run: tool calls, saved artifacts and a step delta
     streamed = {e.get("name") for e in events if e["type"] == "CUSTOM"}
@@ -119,6 +137,19 @@ async def test_recheck_reruns_only_the_affected_work_and_asks_again() -> None:
             assert status is ArtifactStatus.CURRENT
             was = inv4_before[kind][art_id][0]
             assert version == (was + 1 if art_id in stale_ids else was)
+    # the person's own selection (INV-1 and INV-4) is not overwritten by a recheck
+    assert await latest(chat, "selection") == selection_before
+    # the fill step lists the form versions it really saved, and the UI is told the same
+    fill = next(s for s in steps if s.step_id.endswith("-fill"))
+    forms_now = await latest(chat, "form")
+    for ref in fill.outputs:
+        assert forms_now[ref.id][0] == ref.version and ref.version == 2
+    saved = {
+        (e["value"]["artifact_id"], e["value"]["version"])
+        for e in named(events, "artifact.saved")
+        if e["value"].get("status")
+    }
+    assert {(r.id, r.version) for r in fill.outputs} <= saved
     assert (await latest(chat, "field-validation")) == inv4_before["field-validation"]
     assert all(
         s is ArtifactStatus.CURRENT for _, s in (await latest(chat, "recommendations")).values()
@@ -135,22 +166,25 @@ async def test_recheck_reruns_only_the_affected_work_and_asks_again() -> None:
     assert value["shortlist_changed"] is True and "INV-1" in value["summary"]
     assert "P-5" in value["summary"]  # counsel must answer the contributor question
     assert [(r["kind"], r["version"]) for r in value["still_blocked"]] == [("counsel_packet", 2)]
+    assert value["still_blocked"][0]["name"] == "Counsel packet · INV-1"
     assert events.index(result) == max(i for i, e in enumerate(events) if e["type"] == "CUSTOM")
 
-    # a fresh approval for the rebuilt packet, through the normal approval path
-    card = events[-1]["outcome"]["interrupts"][0]
-    assert card["reason"] == "approval" and card["metadata"]["packet_version"] == 2
-    row = await chat.stack.approvals.get(ALICE, card["metadata"]["approval_id"])
-    assert row is not None and row.status is ApprovalStatus.PENDING
-    # nothing was sent by the recheck; the v1 delivery stays the only one
-    key_v2 = send_key(VersionRef(id=row.packet_id, version=2))
-    assert await chat.stack.firm.query(key_v2) is None
-    assert await chat.stack.firm.query(key_v1) is not None
+    # INV-1 moved to "more evidence first" and counsel has an open question about it: the rebuilt
+    # packet is made, but no fresh send is requested (D33 addendum), and the summary says why
+    assert events[-1]["outcome"]["type"] == "success"
+    assert (
+        "No send requested for INV-1: the advice for it is now more evidence first"
+        in (value["summary"])
+    )
+    assert not await chat.stack.approvals.list_pending(ALICE, THREAD)
+    v2 = await packet_of(chat, "INV-1", 2)
+    assert await chat.stack.approvals.list_for_packet(ALICE, v2.artifact_id, 2) == []
+    key_v2 = send_key(VersionRef(id=v2.artifact_id, version=2))
+    assert await chat.stack.firm.query(key_v2) is None  # nothing was sent by the recheck
+    assert await chat.stack.firm.query(key_v1) is not None  # the v1 delivery stays the only one
     first = await chat.stack.sender.send(ALICE, approval_v1)
     again = await chat.stack.sender.send(ALICE, approval_v1)
     assert first.delivery_id == again.delivery_id  # send-once still holds for v1
-    _, sent_v2 = await approve(chat, THREAD, card)
-    assert sent_v2 == key_v2 and await chat.stack.firm.query(key_v2) is not None
 
 
 @pytest.mark.asyncio
@@ -223,12 +257,119 @@ async def test_recheck_on_postgres_survives_a_restart(database_url: str) -> None
     reborn = Chat(database_url)  # a new process over the same database
     await reborn.stack.open()
     events = await reborn.say(THREAD, "/recheck")
-    assert named(events, "change.result") and events[-1]["outcome"]["type"] == "interrupt"
+    assert named(events, "change.result") and events[-1]["outcome"]["type"] == "success"
     await reborn.stack.close()
     again = Chat(database_url)
     await again.stack.open()
-    waiting = await again.stack.graph.pending_interrupt(ALICE, THREAD)
-    assert waiting is not None and waiting.payload["packet_version"] == 2
+    assert await again.stack.graph.pending_interrupt(ALICE, THREAD) is None  # no send: advice
     noop = await again.say(THREAD, "/recheck")  # the rebuilt work is already current
     assert not named(noop, "change.result")
     await again.stack.close()
+
+
+@pytest.mark.asyncio
+async def test_a_crash_after_the_advice_still_reports_the_move_on_retry(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    chat = Chat()
+    await started(chat)
+    await chat.say(THREAD, "apply the change files")
+
+    async def boom(*_: Any, **__: Any) -> None:
+        raise RuntimeError("crash after the advice step")
+
+    handoff = chat.stack.graph._handoff  # pyright: ignore[reportPrivateUsage]
+    real = handoff.prepare
+    monkeypatch.setattr(handoff, "prepare", boom)
+    with pytest.raises(RuntimeError):
+        await chat.stack.graph._rechecks.recheck(ALICE, THREAD, "run-crash")  # pyright: ignore
+    crashed = await chat.stack.runs.get(ALICE, "run-crash")
+    assert crashed is not None and crashed.status is RunStatus.FAILED
+    advice_now = await latest(chat, "recommendations")
+    assert all(s is ArtifactStatus.CURRENT for _, s in advice_now.values())  # redone before crash
+    monkeypatch.setattr(handoff, "prepare", real)
+    events = await chat.say(THREAD, "/recheck")
+    (result,) = named(events, "change.result")
+    assert result["value"]["shortlist_changed"] is True  # compared with the pre-change advice
+    assert "INV-1 moved" in result["value"]["summary"]
+    for kind in ("form", "counsel_packet"):
+        assert all(s is ArtifactStatus.CURRENT for _, s in (await latest(chat, kind)).values())
+
+
+@pytest.mark.asyncio
+async def test_a_crash_before_the_ask_leaves_work_the_next_recheck_finishes(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    chat = Chat()
+    await started(chat)
+    await chat.say(THREAD, "apply the change files")
+    monkeypatch.setattr(recheck_command, "send_warranted", lambda *_: None)  # a send is warranted
+    service = chat.stack.graph._handoff._approvals  # pyright: ignore[reportPrivateUsage]
+    real = service.request_send
+    calls = {"n": 0}
+
+    async def once(*args: Any, **kwargs: Any) -> Any:
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise RuntimeError("crash after the packet, before the ask")
+        return await real(*args, **kwargs)
+
+    monkeypatch.setattr(service, "request_send", once)
+    with pytest.raises(RuntimeError):
+        await chat.stack.graph._rechecks.recheck(ALICE, THREAD, "run-crash")  # pyright: ignore
+    v2 = await packet_of(chat, "INV-1", 2)
+    assert v2.status is ArtifactStatus.CURRENT  # the packet is saved, nobody was asked
+    assert await chat.stack.approvals.list_for_packet(ALICE, v2.artifact_id, 2) == []
+    events = await chat.say(THREAD, "/recheck")  # nothing is stale, but a send is owed
+    assert events[-1]["outcome"]["type"] == "interrupt"
+    card = events[-1]["outcome"]["interrupts"][0]
+    assert card["metadata"]["packet_version"] == 2
+    again = await chat.say(THREAD, "/recheck")  # asked now: nothing more to do
+    assert not named(again, "change.result")
+    assert len(await chat.stack.approvals.list_for_packet(ALICE, v2.artifact_id, 2)) == 1
+
+
+@pytest.mark.asyncio
+async def test_a_rejected_packet_is_not_asked_again_by_a_later_recheck() -> None:
+    chat = Chat()
+    card = interrupt_of(await chat.say(THREAD, ASK))
+    chosen = {"kind": "answer", "interruptId": card["id"], "answer": {"first": "INV-1"}}
+    approval = interrupt_of(await chat.resume(THREAD, card, chosen))
+    meta = approval["metadata"]
+    reject = {"kind": "approval", "interruptId": approval["id"], "approvalId": meta["approval_id"],
+              "fingerprint": meta["fingerprint"], "decision": "reject"}  # fmt: skip
+    await chat.resume(THREAD, approval, reject)
+    noop = await chat.say(THREAD, "/recheck")
+    assert not named(noop, "change.result") and not await chat.stack.approvals.list_pending(
+        ALICE, THREAD
+    )
+
+
+def test_a_send_is_warranted_only_for_counsel_review_without_an_open_question() -> None:
+    questions = ["Counsel: confirm P-5's contribution and ownership of INV-1"]
+    assert recheck_command.send_warranted("counsel_review", "INV-4", questions) is None
+    assert "more evidence first" in str(
+        recheck_command.send_warranted("more_evidence", "INV-1", [])
+    )
+    assert "lower priority" in str(recheck_command.send_warranted("deprioritise", "INV-1", []))
+    assert "open question" in str(
+        recheck_command.send_warranted("counsel_review", "INV-1", questions)
+    )
+
+
+@pytest.mark.asyncio
+async def test_a_partial_packet_step_still_offers_the_selection_card() -> None:
+    chat = Chat()
+    first = interrupt_of(await chat.say(THREAD, ASK))
+    handoff = chat.stack.graph._handoff  # pyright: ignore[reportPrivateUsage]
+    assert await handoff.pending_selection(ALICE, THREAD) is not None
+    chosen = {"kind": "answer", "interruptId": first["id"], "answer": {"first": "INV-1"}}
+    await chat.resume(THREAD, first, chosen)
+    assert await handoff.pending_selection(ALICE, THREAD) is None  # finished
+    run = (await chat.stack.runs.list_for_thread(ALICE, THREAD))[0]
+    step = next(s for s in await chat.stack.steps.list_for_run(ALICE, run.run_id)
+                if s.step_id.endswith("-packet"))  # fmt: skip
+    partial = step.model_copy(update={"status": StepStatus.FAILED, "seq": None})
+    await chat.stack.steps.append(partial)  # failed part-way, with outputs saved
+    assert partial.outputs
+    assert await handoff.pending_selection(ALICE, THREAD) is not None

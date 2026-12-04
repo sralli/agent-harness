@@ -7,6 +7,7 @@ model. Assertions read stored records (steps, artifacts, approvals, deliveries),
 from __future__ import annotations
 
 import json
+import re
 from typing import Any
 
 import httpx
@@ -78,6 +79,8 @@ async def test_research_run_streams_steps_and_a_competitor_table() -> None:
     assert any(s.skill and s.skill.startswith("find-competitors") for s in steps)
     saved = {a.kind for a in await chat.stack.artifacts.list_for_user(ALICE)}
     assert {"company-list", "page-check"} <= saved
+    text = "".join(e["delta"] for e in events if e["type"] == "TEXT_MESSAGE_CONTENT")
+    assert re.fullmatch(r"Research finished\. \d+ outputs saved\.", text)
 
 
 @pytest.mark.asyncio

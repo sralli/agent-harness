@@ -330,7 +330,7 @@ def build_chat(
     change = ChangeCommand(
         source, working, versions, runs, artifacts, steps, approvals, events, clock
     )
-    recheck = RecheckCommand(handoff, runs, artifacts, steps, ids, clock)
+    recheck = RecheckCommand(handoff, runs, artifacts, steps, approvals, ids, clock)
     graph = ChatGraph(loop, handoff, flow, artifacts, runs, ids, change, recheck)
     return ChatStack(
         graph,
