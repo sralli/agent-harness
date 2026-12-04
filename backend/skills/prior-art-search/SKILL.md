@@ -4,6 +4,17 @@ description: Fetch publications with independent claims, group them into familie
 metadata:
   version: "1"
 tools: [patents.search, patents.family, patents.fetch, artifacts.save]
+outputs:
+  - kind: prior-art-families
+    fields: [families]
+    grounded:
+      - {at: "families[]", require: [family_id, members]}
+      - at: "families[].members[]"
+        require: [publication_id, family_id]
+        state_key: fetched.kind
+        states:
+          unverified: [fetched.reason]
+          _default: [title, status_wording, source_url, abstract, publication_date, independent_claims]
 ---
 
 Saves one `prior-art-families` artifact.

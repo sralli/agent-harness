@@ -4,6 +4,16 @@ metadata:
   version: "1"
 description: Read the mock reviews and keyword data and save themed findings that keep ids, dates, regions and units.
 tools: [reviews.query, keywords.query, artifacts.save]
+outputs:
+  - kind: voice-of-customer
+    fields: [reviews_read, reviews_total, reviews_read_text, review_count_total, review_count_unique, units_preserved, review_findings, keyword_findings, keyword_note]
+    grounded:
+      - {at: "review_findings[]", require: [theme, review_ids, reviews, summary, sample_note, kind]}
+      - {at: "review_findings[].reviews[]", require: [review_id, date, region, product]}
+      - {at: "keyword_findings[]", require: [keyword_id, keyword, geography, unit, period, monthly_searches]}
+    rules:
+      - {name: enum, at: ["review_findings[].kind"], values: [inference]}
+      - {name: no_legal_words, at: ["review_findings[].summary", "review_findings[].note", keyword_note]}
 ---
 
 Reads every review and keyword row, drops exact repeats (same product, date and text) and counts them once,

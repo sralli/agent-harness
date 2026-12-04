@@ -4,6 +4,25 @@ metadata:
   version: "1"
 description: Fetch each company's pages and label every finding fact, vendor claim, inference, unknown or unverified, with an exact excerpt.
 tools: [products.search, pages.fetch, companies.resolve, evidence.excerpt, reviews.query, artifacts.save]
+outputs:
+  - kind: typed-findings
+    fields: [findings, conflicts, ignored_instructions, kinds]
+    grounded:
+      - at: "findings[]"
+        require: [company, field]
+        state_key: kind
+        states:
+          fact: [value, excerpt, excerpt_id, source_id, result_id]
+          vendor_claim: [value, excerpt, excerpt_id, source_id, result_id]
+          inference: [review_ids, against_excerpt_id, note]
+          unknown: [reason]
+          unverified: [reason, result_id]
+      - {at: "conflicts[]", require: [company, field, values]}
+      - at: "conflicts[].values[]"
+        state_key: kind
+        states: {fact: [value, excerpt, excerpt_id, source_id, result_id], vendor_claim: [value, excerpt, excerpt_id, source_id, result_id]}
+    rules:
+      - {name: no_legal_words, at: ["findings[].note"]}
 ---
 
 Saves one `typed-findings` artifact. Each finding names its company, field, `kind` and the saved

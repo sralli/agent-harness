@@ -9,7 +9,7 @@ from pydantic import BaseModel, ConfigDict, ValidationError
 
 from harness.adapters.plugins.frontmatter import split_front_matter
 from harness.domain.errors import ManifestInvalid, NotFound
-from harness.domain.results import Skill, SkillSummary
+from harness.domain.results import OutputContract, Skill, SkillSummary
 from harness.domain.tools import CATALOG
 from harness.ports import AgentRegistry
 
@@ -17,7 +17,7 @@ SKILL_INPUTS = ("request", "answers")
 
 
 class SkillFront(BaseModel):
-    """Front matter of SKILL.md: name, description, version, tools."""
+    """Front matter of SKILL.md: name, description, version, tools, inputs, outputs."""
 
     model_config = ConfigDict(extra="ignore", frozen=True)  # other Agent Skills keys are allowed
 
@@ -26,6 +26,7 @@ class SkillFront(BaseModel):
     version: str
     tools: list[str] = []
     inputs: list[str] = []
+    outputs: list[OutputContract] = []
 
 
 class PluginSkills:
@@ -58,6 +59,7 @@ class PluginSkills:
             scripts=sorted(str(p.relative_to(scripts)) for p in scripts.rglob("*.py")),
             tools=front.tools,
             inputs=front.inputs,
+            outputs=front.outputs,
         )
 
     def _front(self, name: str) -> tuple[SkillFront, str]:

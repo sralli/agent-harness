@@ -4,6 +4,15 @@ description: Request the send of each packet to counsel. A draft packet is never
 metadata:
   version: "1"
 tools: [artifacts.get, packets.request_send]
+outputs:
+  - kind: handoff-request
+    required: false
+    shape: list
+    grounded:
+      - at: "[]"
+        require: [candidate, packet]
+        state_key: status
+        states: {blocked: [reason], approval_requested: []}
 ---
 
 Input: `PARAMS = {"packets": [{"candidate", "packet_id", "version"}], "recipient": "counsel"}`

@@ -4,6 +4,16 @@ description: Build one counsel packet per selected candidate; each build saves a
 metadata:
   version: "1"
 tools: [packets.build, artifacts.get]
+outputs:
+  - kind: counsel_packet
+    required: false
+    fields: [candidate, forms, readiness]
+    grounded:
+      - {at: "forms[]", require: [form, ref, fields]}
+    rules:
+      - {name: enum, at: [readiness], values: [draft, needs_counsel, ready]}
+      - {name: enum, at: ["forms[].fields{}"], values: [complete, missing, needs_counsel]}
+      - {name: readiness_from_fields, at: ["$"]}
 ---
 
 Input: `PARAMS = {"selected": ["INV-1", ...]}`. Calls `packets.build` once per candidate and reads
