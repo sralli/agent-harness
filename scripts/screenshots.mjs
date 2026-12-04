@@ -137,7 +137,7 @@ try {
   const recs = page.getByRole("table", { name: "Recommendations" });
   await center(recs);
   await shot("09-narrow-recommendations");
-  await recs.getByRole("button", { name: /notes\// }).first().click();
+  await recs.getByRole("button", { name: /INV-\d+ notes/ }).first().click();
   await page.getByRole("button", { name: "Back to chat" }).waitFor(); // clicking a chip opened the details
   await page.waitForTimeout(500);
   await center(page.getByRole("region", { name: "Why" }));

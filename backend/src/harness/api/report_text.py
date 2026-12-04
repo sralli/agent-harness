@@ -179,7 +179,12 @@ ID_LIKE = re.compile(r"\b(?:F\d+|src_[0-9a-f]+|exc_[0-9a-f]+|SYN-[A-Z]{2}-\d+)\b
 LEGAL_WORDS = re.compile(r"patentab|infring|freedom to operate|legal opinion", re.IGNORECASE)
 
 
-_CITED = re.compile(r"[ \t]*\[?\b(F\d+|src_[0-9a-f]+|exc_[0-9a-f]+|SYN-[A-Z]{2}-\d+)\b\]?")
+# [F1], [F1, F2] or [src_x] in brackets, or a bare F-number or source id. A publication number
+# such as SYN-US-1100001 is a name a person reads, so it stays unless it is in brackets.
+_IDS = r"F\d+|src_[0-9a-f]+|exc_[0-9a-f]+|SYN-[A-Z]{2}-\d+"
+_BRACKETED = re.compile(rf"[ \t]*\[\s*((?:{_IDS})(?:\s*,\s*(?:{_IDS}))*)\s*\]")
+_BARE = re.compile(r"[ \t]*\b(F\d+|src_[0-9a-f]+|exc_[0-9a-f]+)\b")
+_ID = re.compile(_IDS)
 
 
 def numbered(text: str, findings: list[ReportFinding]) -> tuple[str, list[ReportCitation]]:
@@ -195,12 +200,13 @@ def numbered(text: str, findings: list[ReportFinding]) -> tuple[str, list[Report
     order: dict[str, int] = {}
 
     def swap(m: re.Match[str]) -> str:
-        finding = owner.get(m.group(1))
-        if finding is None:
-            return ""
-        n = order.setdefault(finding, len(order) + 1)
-        return f" [{n}]"
+        marks = ""
+        for ident in _ID.findall(m.group(1)):
+            finding = owner.get(ident)
+            if finding is not None:
+                n = order.setdefault(finding, len(order) + 1)
+                marks += f"[{n}]"
+        return f" {marks}" if marks else ""
 
-    shown = _CITED.sub(swap, text)
-    shown = re.sub(r"\]\s+\[", "][", shown)  # adjacent markers stay together
+    shown = _BARE.sub(swap, _BRACKETED.sub(swap, text))
     return shown.strip(), [ReportCitation(n=n, finding_id=f) for f, n in order.items()]
