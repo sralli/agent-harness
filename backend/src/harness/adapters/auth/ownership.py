@@ -1,4 +1,8 @@
-"""Who owns a thread: reads `sessions.user_id`."""
+"""Who owns a thread: `sessions.user_id`, claimed by the first user who uses the thread id.
+
+Kept in Postgres so ownership survives a restart: an in-memory map would let any signed-in
+user claim another user's thread after the API restarts.
+"""
 
 from __future__ import annotations
 
@@ -19,3 +23,13 @@ class PgThreadOwners:
             )
             row = await cur.fetchone()
         return None if row is None else row["user_id"]
+
+    async def claim(self, user_id: UUID, thread_id: str) -> bool:
+        """Register the thread for this user if new. False when another user owns it."""
+        async with await self._db.connect() as conn:
+            await conn.execute(
+                "INSERT INTO sessions (thread_id, user_id, agent) VALUES (%s, %s, '')"
+                " ON CONFLICT (thread_id) DO NOTHING",
+                (thread_id, user_id),
+            )
+        return await self.owner_of(thread_id) == user_id

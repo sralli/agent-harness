@@ -13,3 +13,5 @@ node_modules/
 .DS_Store
 coverage-report.md
 coverage-junit.xml
+recordings/walkthrough/state.json
+recordings/walkthrough/error-*.png

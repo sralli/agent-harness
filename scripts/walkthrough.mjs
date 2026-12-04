@@ -1,0 +1,132 @@
+// Playwright driver for scripts/walkthrough.py. Usage: node walkthrough.mjs <phase> <outdir> <state>
+// phase "before-restart": sign in, Research, Patent, select, approve, apply the change files.
+// phase "after-restart": reopen the chat on the restarted API and press Recheck affected work.
+// Each phase records one video; a caption bar says what the viewer is looking at.
+import { createRequire } from "node:module";
+const require = createRequire(import.meta.url);
+const { chromium } = require("playwright");
+const [phase, out, state] = process.argv.slice(2);
+const base = process.env.WEB_URL ?? "http://127.0.0.1:3000";
+const headed = process.env.WALKTHROUGH_HEADED === "1";
+const size = { width: 1280, height: 800 };
+const browser = await chromium.launch({
+  headless: !headed,
+  channel: headed ? "chrome" : undefined, // a visible window needs full Chrome; headless uses the shell
+  slowMo: 120,
+});
+const ctx = await browser.newContext({
+  viewport: size,
+  recordVideo: { dir: out, size },
+  ...(phase === "after-restart" ? { storageState: state } : {}),
+});
+const page = await ctx.newPage();
+const pause = (ms) => page.waitForTimeout(ms);
+const caption = async (text) => {
+  await page.evaluate((t) => {
+    let bar = document.getElementById("walkthrough-caption");
+    if (!bar) {
+      bar = document.createElement("div");
+      bar.id = "walkthrough-caption";
+      bar.style.cssText =
+        "position:fixed;left:50%;bottom:72px;transform:translateX(-50%);z-index:9999;max-width:880px;" +
+        "background:#111827;color:#fff;font:500 15px/1.4 system-ui,sans-serif;padding:10px 16px;" +
+        "border-radius:10px;box-shadow:0 6px 24px rgba(0,0,0,.25);pointer-events:none";
+      document.body.appendChild(bar);
+    }
+    bar.textContent = t;
+  }, text);
+  await pause(2600);
+};
+const center = async (locator) => {
+  await locator.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "smooth" }));
+  await pause(900);
+};
+const send = async (text) => {
+  await page.getByRole("textbox", { name: "Message" }).pressSequentially(text, { delay: 18 });
+  await page.getByRole("button", { name: "Send" }).click();
+};
+
+async function beforeRestart() {
+  await page.goto(`${base}/sign-in`, { waitUntil: "networkidle" });
+  await caption("Each user signs in; runs, outputs and approvals are kept per user.");
+  await page.getByLabel("Email").fill("reviewer@example.com");
+  await page.getByLabel("Password").fill("correct-horse-battery");
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await page.waitForURL("**/chat");
+
+  await caption("1. A research question. The harness routes it and says which agent took it and why.");
+  await send("Research who already solves room occupancy sensing and what customers say is missing.");
+  const table = page.getByRole("table", { name: "Competitors" });
+  await table.waitFor({ timeout: 90000 });
+  await page.getByText("Research finished").waitFor({ timeout: 30000 });
+  await caption("The run summary opens into its steps: real tool calls, counted per step; the failed page fetch stays visible.");
+  await page.getByText(/^Worked for/).first().click();
+  await center(page.getByLabel("Steps"));
+  await pause(2500);
+  await page.getByRole("tab", { name: "Outputs" }).click();
+  await caption("Every output is saved with a name, a version and what it was made from.");
+  await center(table);
+  await caption("Competitor table: verified rows cite the page excerpt; the unverified one stays unverified.");
+
+  await caption("2. The Patent agent reviews the four inventions and reads the Research outputs by id and version.");
+  await send("Review our patent disclosures: which inventions deserve counsel review?");
+  const card = page.getByRole("form", { name: "Question" });
+  await card.waitFor({ timeout: 120000 });
+  await page.getByRole("tab", { name: "Plan" }).click();
+  await center(page.getByRole("table", { name: "Recommendations" }).last());
+  await caption("One next action per candidate, the closest prior art, and what would change each recommendation.");
+  await center(card);
+  await caption("The run pauses: only a person chooses which candidates go to counsel.");
+  const selects = card.locator("select");
+  await selects.nth(0).selectOption("INV-1");
+  await selects.nth(1).selectOption("INV-4");
+  await card.getByRole("button", { name: "Answer" }).click();
+  const approval = page.getByLabel("Approval required");
+  await approval.waitFor({ timeout: 120000 });
+  await center(approval);
+  await caption("Forms are filled from source facts. Sending needs its own approval of this exact packet version.");
+  await page.getByRole("button", { name: "Approve" }).click();
+  await page.getByText("Nothing more is waiting for approval").waitFor({ timeout: 60000 });
+  await caption("Approved: the mock counsel service receives packet v1 once.");
+
+  await caption("3. Facts change: closer prior art for INV-1 and an outside contributor to its key mechanism.");
+  await send("apply the change files");
+  const change = page.getByRole("region", { name: "Change" });
+  await change.waitFor({ timeout: 60000 });
+  await center(change);
+  await caption("Affected work is marked stale and blocked for counsel; unrelated research and INV-4 are kept.");
+  await caption("Next the API process is stopped and started again on the same database.");
+  await ctx.storageState({ path: state });
+}
+
+async function afterRestart() {
+  await page.goto(`${base}/chat`, { waitUntil: "networkidle" });
+  await pause(1500);
+  await caption("4. The API was restarted. The blocked steps and the recheck button come back from the database.");
+  const button = page.getByRole("button", { name: "Recheck affected work" }).first();
+  await button.waitFor({ timeout: 60000 });
+  await center(button);
+  await caption("A person starts the recheck; the agents do not start it on their own.");
+  await button.click();
+  const result = page.getByRole("region", { name: "Recheck result" });
+  await result.waitFor({ timeout: 120000 });
+  await page.getByRole("textbox", { name: "Message" }).waitFor({ state: "visible" });
+  await center(result);
+  await caption("Only INV-1's work reran. Its advice moved to more evidence first, so no send was requested.");
+  await caption("The old v1 approval is void, nothing was sent twice, and counsel still has to answer about P-5.");
+}
+
+let code = 0;
+try {
+  await (phase === "before-restart" ? beforeRestart() : afterRestart());
+} catch (e) {
+  await page.screenshot({ path: `${out}/error-${phase}.png` }).catch(() => {});
+  console.error(String(e));
+  code = 1;
+}
+const video = page.video();
+await ctx.close();
+if (video) await video.saveAs(`${out}/${phase === "before-restart" ? "1-before-restart" : "2-after-restart"}.webm`);
+if (video) await video.delete();
+await browser.close();
+process.exit(code);
