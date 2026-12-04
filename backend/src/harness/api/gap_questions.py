@@ -13,6 +13,7 @@ from typing import Any
 from uuid import UUID
 
 from harness.api.agui.seams import PendingInterrupt
+from harness.api.approval_flow import BadAnswer
 from harness.api.chat_cards import question_card
 from harness.api.patent_handoff import AGENT, PatentHandoff
 from harness.domain.records import StepRecord
@@ -74,9 +75,14 @@ class GapQuestions:
         step_id = pending.interrupt_id.removeprefix("ask-")
         todo = await self.open(user_id, await self.selected(user_id))
         gap = next(
-            q for q in todo
-            if f"{pending.run_id}-gap-{q['candidate']}-{q['field']}".replace(" ", "-") == step_id
+            (
+                q for q in todo
+                if f"{pending.run_id}-gap-{q['candidate']}-{q['field']}".replace(" ", "-") == step_id
+            ),
+            None,
         )  # fmt: skip
+        if gap is None:  # the selection changed, or the question was answered elsewhere
+            raise BadAnswer("that question is no longer open")
         await self._handoff.save_gap_answer(
             user_id, thread_id, pending.run_id,
             {"candidate": gap["candidate"], "field": gap["field"], "question": gap["question"],
