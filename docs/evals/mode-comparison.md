@@ -18,54 +18,62 @@ comparison (tokens, quality) needs `ANTHROPIC_API_KEY` and is not part of this r
 
 | metric | code | tools |
 | --- | --- | --- |
-| tool calls (whole story, loop steps and direct steps) | 180 | 179 |
-| model calls (whole story) | 39 | 378 |
+| tool calls (whole story, loop steps and direct steps) | 195 | 193 |
+| model calls (whole story) | 52 | 379 |
 |   model calls: next_action | 24 | 24 |
 |   model calls: route | 2 | 2 |
-|   model calls: tool_call | 0 | 352 |
-|   model calls: write_code | 13 | 0 |
+|   model calls: tool_call | 0 | 353 |
+|   model calls: write_code | 26 | 0 |
 
 ## Wall-clock per phase (seconds)
 
 | story part | code | tools |
 | --- | --- | --- |
-| 1 agents | 0.70 | 0.40 |
-| 2 selection, approval, send | 0.34 | 0.11 |
-| 3 change, restart, recheck | 0.27 | 0.11 |
+| 1 agents | 0.83 | 0.43 |
+| 2 selection, approval, send | 0.49 | 0.11 |
+| 3 change, restart, recheck | 0.29 | 0.13 |
 
 | loop phase (step records) | code | tools |
 | --- | --- | --- |
-| patent/compare | 0.000 | 0.000 |
-| patent/intake | 0.108 | 0.032 |
-| patent/packet | 0.000 | 0.000 |
-| patent/prior_art | 0.047 | 0.014 |
-| patent/recommend | 0.000 | 0.000 |
-| patent/select | 0.000 | 0.000 |
-| research/check | 0.053 | 0.040 |
-| research/discover | 0.089 | 0.029 |
-| research/publish | 0.045 | 0.004 |
-| research/scope | 0.045 | 0.005 |
-| research/synthesize | 0.132 | 0.190 |
-| research/voice | 0.054 | 0.007 |
+| patent/compare | 0.070 | 0.039 |
+| patent/handoff | 0.150 | 0.011 |
+| patent/intake | 0.127 | 0.035 |
+| patent/packet | 0.043 | 0.004 |
+| patent/prepare | 0.150 | 0.035 |
+| patent/prior_art | 0.053 | 0.015 |
+| patent/recommend | 0.061 | 0.043 |
+| patent/select | 0.040 | 0.001 |
+| research/check | 0.065 | 0.041 |
+| research/discover | 0.092 | 0.031 |
+| research/publish | 0.055 | 0.004 |
+| research/scope | 0.047 | 0.006 |
+| research/synthesize | 0.145 | 0.206 |
+| research/voice | 0.055 | 0.009 |
 
 ## Tool calls per step
 
 | step | phase | code | tools | same calls in the same order |
 | --- | --- | --- | --- | --- |
-| ask1-request-handoff | direct (outside the loop) | 4 | 4 | yes |
-| ask2-request-handoff | direct (outside the loop) | 4 | 4 | yes |
-| ask3-request-handoff | direct (outside the loop) | 4 | 4 | yes |
 | handoff-late | direct (outside the loop) | 1 | 1 | yes |
+| patent-run-ask-1 | patent/handoff | 4 | 4 | yes |
+| patent-run-ask-2 | patent/handoff | 4 | 4 | yes |
+| patent-run-ask-3 | patent/handoff | 4 | 4 | yes |
+| patent-run-feature-matrix | patent/compare | 1 | 1 | yes |
+| patent-run-fill | patent/prepare | 6 | 6 | yes |
+| patent-run-handoff-selection | patent/select | 1 | 1 | yes |
+| patent-run-packet | patent/packet | 4 | 4 | yes |
+| patent-run-rc-t-patent-feature-matrix | patent/compare | 14 | 13 | NO |
+| patent-run-rc-t-patent-fill | patent/prepare | 4 | 4 | yes |
+| patent-run-rc-t-patent-packet | patent/packet | 2 | 2 | yes |
+| patent-run-rc-t-patent-recommend-next-action | patent/recommend | 4 | 4 | yes |
+| patent-run-rc-t-patent-validate | patent/prepare | 3 | 3 | yes |
+| patent-run-recommend-next-action | patent/recommend | 3 | 3 | yes |
 | patent-run-s0 | patent/intake | 13 | 12 | NO |
 | patent-run-s1 | patent/intake | 1 | 1 | yes |
 | patent-run-s3 | patent/prior_art | 11 | 11 | yes |
 | patent-run-s5 | patent/compare | 1 | 1 | yes |
 | patent-run-s7 | patent/recommend | 3 | 3 | yes |
-| prep-build-counsel-packet | direct (outside the loop) | 4 | 4 | yes |
-| prep-feature-matrix | direct (outside the loop) | 1 | 1 | yes |
-| prep-fill-disclosure-forms | direct (outside the loop) | 19 | 19 | yes |
-| prep-recommend-next-action | direct (outside the loop) | 3 | 3 | yes |
-| prep-validate-fields | direct (outside the loop) | 5 | 5 | yes |
+| patent-run-validate | patent/prepare | 5 | 5 | yes |
 | research-run-s0 | research/scope | 2 | 2 | yes |
 | research-run-s10 | research/synthesize | 31 | 31 | yes |
 | research-run-s12 | research/publish | 1 | 1 | yes |
@@ -138,7 +146,7 @@ comparison (tokens, quality) needs `ANTHROPIC_API_KEY` and is not part of this r
 | deliveries (packets sent) | 1 | 1 |
 | old packet re-send | blocked | blocked |
 | approvals cancelled by the change | 1 | 1 |
-| steps blocked on a changed contributor | 6 | 6 |
+| steps blocked on a changed contributor | 9 | 9 |
 | stale artifact kinds | counsel_packet, feature-matrix, form, recommendations | counsel_packet, feature-matrix, form, recommendations |
 | artifacts left untouched | 1 | 1 |
 | approvals approved | 1 | 1 |

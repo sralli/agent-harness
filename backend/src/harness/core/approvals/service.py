@@ -116,6 +116,21 @@ class ApprovalService:
         )
         return DecisionResult(approval=cancelled, replacement=replacement)
 
+    async def cancel(self, user_id: UUID, approval_id: str) -> None:
+        """Cancel an approval that is still pending, such as one a rejected attempt raised."""
+        row = await self._store.get(user_id, approval_id)
+        if row is None or row.status is not ApprovalStatus.PENDING:
+            return
+        await self._store.decide(
+            user_id,
+            approval_id,
+            row.fingerprint,
+            ApprovalStatus.CANCELLED,
+            "harness",
+            self._clock.now(),
+            None,
+        )
+
     async def cancel_for_stale_packet(self, user_id: UUID, packet: VersionRef) -> list[str]:
         """The change tracker marked this packet stale: pending approvals on it are cancelled."""
         return await self._store.cancel_for_packet(user_id, packet.id, packet.version)

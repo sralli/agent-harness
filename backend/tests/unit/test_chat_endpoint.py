@@ -124,7 +124,7 @@ async def test_patent_run_on_postgres_survives_a_new_process(database_url: str) 
 
 
 @pytest.mark.asyncio
-async def test_a_failed_handoff_step_brings_the_selection_card_back(
+async def test_a_failed_handoff_step_is_named_in_the_reply_and_does_not_raise(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     chat = Chat()
@@ -132,25 +132,21 @@ async def test_a_failed_handoff_step_brings_the_selection_card_back(
     card = interrupt_of(first)
     handoff = chat.stack.graph._handoff  # pyright: ignore[reportPrivateUsage]
     real = handoff._code.run  # pyright: ignore[reportPrivateUsage]
-    calls = {"n": 0}
 
     async def flaky(
         state: Any, ctx: Any, base: Any, skill: Any, glue: Any, params: Any = None
     ) -> Any:  # noqa: ANN401, E501  # Any: wraps CodeStep.run
-        if skill == "validate-fields" and calls["n"] == 0:
-            calls["n"] += 1
+        if skill == "validate-fields":
             failed = base.model_copy(update={"status": StepStatus.FAILED, "blocker": "boom"})
             return failed, {}
         return await real(state, ctx, base, skill, glue, params)
 
     monkeypatch.setattr(handoff._code, "run", flaky)  # pyright: ignore[reportPrivateUsage]
     chosen = {"kind": "answer", "interruptId": card["id"], "answer": {"first": "INV-1"}}
-    failed = await chat.resume("t-f", card, chosen)
-    assert failed[-1]["type"] == "RUN_ERROR"
-    back = await chat.stack.graph.pending_interrupt(ALICE, "t-f")
-    assert back is not None and back.interrupt_id == card["id"]  # the card is open again
-    retried = await chat.resume("t-f", card, chosen)
-    assert interrupt_of(retried)["reason"] == "approval"
+    events = await chat.resume("t-f", card, chosen)
+    assert not [e for e in events if e["type"] == "RUN_ERROR"]
+    text = "".join(e["delta"] for e in events if e["type"] == "TEXT_MESSAGE_CONTENT")
+    assert "Preparing INV-1 failed: boom" in text
 
 
 async def answer_gaps(chat: Chat, thread: str, card: dict[str, Any]) -> dict[str, Any]:

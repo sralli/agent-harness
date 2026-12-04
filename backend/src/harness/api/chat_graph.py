@@ -207,10 +207,13 @@ class ChatGraph:
             yield AskInterrupt(interrupt=card)
             return
         made = await self._handoff.prepare(user_id, thread_id, run_id, chosen, chosen)
-        yield self._say(
-            f"Selected {', '.join(chosen)}. Forms, field checks and packets are built. "
-            + "; ".join(made.notes)
+        built = made.built if made.built is not None else chosen
+        done = (
+            "Forms, field checks and packets are built."
+            if built == sorted(chosen)
+            else f"Forms, field checks and packets are built for {', '.join(built) or 'none'}."
         )
+        yield self._say(f"Selected {', '.join(chosen)}. {done} " + "; ".join(made.notes))
         for signal in await self._document_signals(user_id, thread_id, "patent"):
             yield signal
         async for signal in self._next(user_id, thread_id):

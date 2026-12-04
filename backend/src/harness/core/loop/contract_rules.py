@@ -12,7 +12,8 @@ from dataclasses import dataclass
 from typing import Protocol
 
 from harness.core.loop.contract_paths import Hit, as_list, as_obj, dotted, present, walk
-from harness.domain.results import RuleSpec
+from harness.domain.results import RuleSpec, SdkCall
+from harness.domain.types import ToolOutcome
 
 READY_STATUSES = ("complete", "missing", "needs_counsel")
 
@@ -26,7 +27,9 @@ class LegalWords(Protocol):
 @dataclass(frozen=True)
 class RuleEnv:
     legal: LegalWords
-    intake_ids: Callable[[], Awaitable[list[str]]]  # the inventions in this user's intake records
+    intake_ids: Callable[[], Awaitable[list[str]]]  # the inventions in this thread's intake records
+    cite_problem: Callable[[object], Awaitable[str | None]]  # why an id@version resolves to nothing
+    calls: list[SdkCall]  # what the run did, for rules that read what a tool answered
 
 
 type RuleFn = Callable[[RuleEnv, object, RuleSpec], Awaitable[list[str]]]
@@ -54,7 +57,25 @@ async def min_items(_: RuleEnv, content: object, spec: RuleSpec) -> list[str]:
     hits, out = _hits(content, spec)
     for h in hits:
         if not as_list(h.value):
-            out.append(f"{h.loc} must list at least one item; add one or say why none applies")
+            out.append(
+                f"{h.loc} must list at least one item; an empty result is a failed step, so "
+                "search again with fewer, more general words, or say why none applies"
+            )
+    return out
+
+
+async def min_items_if_read(_: RuleEnv, content: object, spec: RuleSpec) -> list[str]:
+    """The list at `at` has an item when the count at `values[0]` says the step read something."""
+    hits, out = _hits(content, spec)
+    read = dotted(content, spec.values[0])
+    if isinstance(read, bool) or not isinstance(read, int | float) or read <= 0:
+        return out
+    for h in hits:
+        if not as_list(h.value):
+            out.append(
+                f"{h.loc} is empty although {spec.values[0]} is {read:g}; "
+                "the step read its inputs, so list what they say or mark each item unverified"
+            )
     return out
 
 
@@ -169,11 +190,32 @@ async def readiness_from_fields(_: RuleEnv, content: object, spec: RuleSpec) -> 
     return out
 
 
-async def unverified_means_more_evidence(_: RuleEnv, content: object, spec: RuleSpec) -> list[str]:
-    """When a publication could not be read, no candidate may be sent on to counsel review."""
+async def cites_resolve(env: RuleEnv, content: object, spec: RuleSpec) -> list[str]:
+    """Every citation names an artifact version or a document that exists."""
     hits, out = _hits(content, spec)
-    failed = dotted(content, "unverified_publications")
-    if not present(failed):
+    for h in hits:
+        problem = await env.cite_problem(h.value)
+        if problem:
+            out.append(f"{h.loc} cites {problem}")
+    return out
+
+
+async def unverified_means_more_evidence(
+    env: RuleEnv, content: object, spec: RuleSpec
+) -> list[str]:
+    """When a publication could not be read, no candidate may be sent on to counsel review.
+
+    The failed fetches come from what `patents.fetch` answered in the run, not from the content.
+    """
+    hits, out = _hits(content, spec)
+    failed = sorted(
+        {
+            str(c.args.get("id"))
+            for c in env.calls
+            if c.tool == "patents.fetch" and c.result.outcome is not ToolOutcome.OK
+        }
+    )
+    if not failed:
         return out
     for h in hits:
         node = as_obj(h.value)
@@ -214,6 +256,30 @@ async def unverified_cells_have_source(_: RuleEnv, content: object, spec: RuleSp
     return out
 
 
+MARKUP = re.compile(r"<[a-zA-Z/][^>]*>")
+VALUE_MAX = 200  # a value is the stated item, never a page
+
+
+async def value_in_excerpt(_: RuleEnv, content: object, spec: RuleSpec) -> list[str]:
+    """A quoted value is plain text the excerpt contains: the price, not the page that holds it."""
+    hits, out = _hits(content, spec)
+    for h in hits:
+        node = as_obj(h.value)
+        if node is None or not isinstance(node.get("value"), str):
+            continue
+        value, excerpt = str(node["value"]), str(node.get("excerpt") or "")
+        if MARKUP.search(value) or len(value) > VALUE_MAX:
+            out.append(
+                f"{h.loc}.value is page text ({len(value)} characters); save only the stated "
+                "item, e.g. the price itself"
+            )
+        elif " ".join(value.lower().split()) not in " ".join(excerpt.lower().split()):
+            out.append(
+                f"{h.loc}.value '{value}' is not in its excerpt; quote the excerpt that says it"
+            )
+    return out
+
+
 EXPERIMENT_TEXTS = ("hypothesis", "measure", "support_if", "against_if", "otherwise")
 
 
@@ -231,6 +297,10 @@ async def experiment_reading_rules(_: RuleEnv, content: object, spec: RuleSpec) 
 RULES: dict[str, tuple[RuleFn, str]] = {
     "enum": (enum, "{at} is one of {values}"),
     "min_items": (min_items, "{at} lists at least one item"),
+    "min_items_if_read": (
+        min_items_if_read,
+        "{at} lists an item when {values} says something was read",
+    ),
     "no_empty_strings": (no_empty_strings, "{at} is never an empty string"),
     "contains": (contains, "{at} says {values}"),
     "pattern": (pattern, "{at} is written as {format}"),
@@ -242,6 +312,7 @@ RULES: dict[str, tuple[RuleFn, str]] = {
         "readiness follows the field statuses (any missing: draft; any needs_counsel: "
         "needs_counsel; else ready)",
     ),
+    "cites_resolve": (cites_resolve, "each citation in {at} names a saved artifact or a document"),
     "unverified_means_more_evidence": (
         unverified_means_more_evidence,
         "when a publication failed to fetch every action is more_evidence",
@@ -253,6 +324,10 @@ RULES: dict[str, tuple[RuleFn, str]] = {
     "unverified_cells_have_source": (
         unverified_cells_have_source,
         "an unverified cell needs a failed page in sources",
+    ),
+    "value_in_excerpt": (
+        value_in_excerpt,
+        "each quoted value in {at} is the stated item, plain text found in its excerpt",
     ),
     "experiment_reading_rules": (
         experiment_reading_rules,

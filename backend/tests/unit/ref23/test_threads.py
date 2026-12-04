@@ -134,7 +134,7 @@ async def test_an_open_approval_survives_a_reload_and_can_be_answered() -> None:
     done = await rig.resume("t-3", stored["pending"], decision)
     assert done[-1]["outcome"]["type"] == "success"
     after = await rig.messages("t-3")
-    assert after["pending"] is None and after["thread"]["status"] == "done"
+    assert after["pending"] is None and after["thread"]["status"] == "blocked"  # how the run ended
     texts = [e for e in after["turns"][0]["events"] if e["type"] == "TEXT_MESSAGE_CONTENT"]
     assert len(texts) >= 2  # the replies of each request are kept in order
 

@@ -159,7 +159,7 @@ I wrote the brief into 59 testable asks and contracts before any code. Then I di
 
 ## Known limitations
 
-* **The sandbox is not a security boundary** (D31, issue #34). The import check reads code text and can be bypassed. The app and the demo run skills in a subprocess with an empty environment, but with the user's file and network permissions. A Docker sandbox exists and passes its contract tests where Docker runs. Run only this repo's skills.
+* **The sandbox is not a security boundary** (D31, D40, issue #34). Model-written code runs in the subprocess sandbox with an empty environment and a static check that can be bypassed (a review showed a probe reaching a local socket and files). It is not a security boundary. Executing model code in a Docker sandbox is out of scope for this submission and is the first production step. A Docker sandbox exists and passes its contract tests where Docker runs.
 * **Docker is out of scope for this submission.** The build Mac was short on disk (often under 2 GB free), so only Postgres runs in Docker (one small container). The demo, the app, the screenshots and both recordings run skills through the subprocess fallback; the Docker sandbox is exercised only by its contract tests. Making the Docker sandbox the default, hardening it and running its suite in CI is marked as the first improvement (below).
 * **One process.** Boot recovery takes a Postgres lock, so a second process skips it. Several replicas are not supported.
 * **Shared fixtures.** The venture's facts are one working copy. When one user applies the change files, every user's dependent outputs go stale. This is on purpose, since the change is a fact about the venture.

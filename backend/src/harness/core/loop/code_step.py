@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import Any, Protocol
 
+from harness.core.loop.attempt_cleanup import RejectedAttempts
 from harness.core.loop.code_writer import Attempt, StepCodeWriter, WriteJob
 from harness.core.loop.deps import LoopDeps, emit, ref_of
 from harness.core.loop.input_summary import input_artifacts
@@ -103,7 +104,7 @@ class CodeStep:
             wall_seconds=base_limits.wall_seconds
             if tools_mode and self._m.tool_limits
             else min(base_limits.wall_seconds, STEP_SECONDS),
-            max_sdk_calls=base_limits.max_sdk_calls - state.get("tool_calls", 0),
+            max_sdk_calls=max(base_limits.max_sdk_calls - state.get("tool_calls", 0), 0),
         )
         skill: Skill | None = None
         try:
@@ -143,7 +144,7 @@ class CodeStep:
             else tools
         )
         saved_runs: dict[int, CodeRunRecord] = {}
-        new_refs: list[str] = []  # every attempt's saved artifacts: they exist whether it passed
+        attempt_outs: dict[int, CodeRunResult] = {}  # each executed attempt's run, by attempt
         used_calls = 0
 
         async def execute(source_code: str, allowed: Limits, attempt: Attempt) -> CodeRunResult:
@@ -151,8 +152,11 @@ class CodeStep:
             bound = bind_params(source_code, params)
             await emit(self._d, ctx, EventKind.CODE_STARTED, {"skill": ref})
             run_tools = tools if attempt.source is CodeSource.FALLBACK else model_tools
+            # the tested script keeps its own lineage; code the model wrote gets the door's
+            written = attempt.source is CodeSource.MODEL and source_code != code
+            run_ctx = ctx.model_copy(update={"auto_lineage": written})
             out = await self._runner.run(
-                ctx, bound, modules, allowed, run_tools, skill, params, request
+                run_ctx, bound, modules, allowed, run_tools, skill, params, request
             )
             record = CodeRunRecord(
                 code_hash=out.code_hash,
@@ -173,17 +177,21 @@ class CodeStep:
             saved_runs[attempt.n] = record
             await self._d.code_runs.save(record)
             await emit(self._d, ctx, EventKind.CODE_FINISHED, {"status": out.status.value})
-            new_refs.extend(refs_of(out))  # kept even when the run stopped early
+            attempt_outs[attempt.n] = out
             used_calls += len(out.calls)
             return out
 
         source: CodeSource | None = None
         fallback_reason: str | None = None
         if skill is not None and self.model_writes(skill):
+            cleanup = RejectedAttempts(self._d.artifacts, self._d.approvals)
+            before = await cleanup.existing(ctx)
+            turned_down: list[CodeRunResult] = []  # the attempts the contract turned down
 
             async def gate_note() -> str:
+                latest = refs_of(attempt_outs[max(attempt_outs)])
                 return await self._gate.note(
-                    {**state, "refs": [*state.get("refs", []), *new_refs]}, ctx
+                    {**state, "refs": [*state.get("refs", []), *latest]}, ctx
                 )
 
             job = WriteJob(
@@ -209,15 +217,21 @@ class CodeStep:
                     update={"failed_checks": [f"{f.check}: {f.detail}" for f in failures]}
                 )
                 await self._d.code_runs.save(rejected)
+                turned_down.append(attempt_outs[n])
+                await cleanup.cancel_approvals(ctx, attempt_outs[n])
 
             written = await self._writer.run(job, execute, gate_note, mark)
             out, source, fallback_reason = written.out, written.source, written.fallback_reason
+            await cleanup.supersede(
+                ctx, turned_down, out, before
+            )  # only the deciding run's work stays
             if fallback_reason is not None:
                 payload = {"skill": ref, "reason": fallback_reason}
                 await emit(self._d, ctx, EventKind.CODE_FALLBACK, payload)
         else:
             source = CodeSource.SCRIPT if skill is not None and not tools_mode else None
             out = await execute(code, limits, Attempt(1, source or CodeSource.SCRIPT))
+        new_refs = refs_of(out)  # the deciding run's saves; a rejected attempt's are superseded
         update: LoopUpdate = {
             "tool_calls": state.get("tool_calls", 0) + used_calls,
             "refs": [*state.get("refs", []), *new_refs],
