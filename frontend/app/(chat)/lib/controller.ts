@@ -3,6 +3,8 @@ import { initialState, reduce, withSteps, type ChatState } from "./chatState";
 import type { AgUiEvent, ApprovalInterrupt, QuestionInterrupt, ResumePayload } from "./contract";
 import { answerPayload, approvePayload, editPayload, rejectPayload } from "./resume";
 
+const HISTORY_TURNS = 6; // earlier messages sent with each new one
+
 export interface SavedSession {
   threadId: string;
   runId: string;
@@ -66,8 +68,11 @@ export class ChatController {
   async send(text: string): Promise<void> {
     const threadId = this.state.threadId ?? this.newId();
     const user = { id: this.newId(), role: "user" as const, content: text };
+    // Like any AG-UI client: send the recent conversation, so a short reply to a question
+    // ("go ahead") is read in context. The server treats it as data for routing only.
+    const earlier = this.state.messages.filter((m) => m.content.trim() !== "").slice(-HISTORY_TURNS);
     this.state = { ...this.state, threadId, messages: [...this.state.messages, user] };
-    await this.consume(this.client.send(threadId, this.newId(), [user]));
+    await this.consume(this.client.send(threadId, this.newId(), [...earlier, user]));
   }
 
   private async resume(payload: ResumePayload): Promise<void> {

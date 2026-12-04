@@ -71,7 +71,7 @@ Three steps keep the window bounded (`core/loop/context_policy.py`, sizes estima
 | Idle compaction | the step's last model call is older than the cache lifetime (a crash resume, or a slow tool) | the same trim, at any size: the cache is cold anyway, so it costs no extra miss | `HARNESS_IDLE_COMPACT_SECONDS` (300) |
 | Summary | still past the summary threshold after trimming | everything but the stable facts and the last K exchanges becomes one summary message, written by the model (`Purpose.SUMMARIZE`) from the same system, tools and history the tool turns send, so the request reads the same cache. Done by the harness: server-side compaction is a beta and not offered on Sonnet 5.5 | `HARNESS_SUMMARY_TOKENS` (500000) |
 
-The compacted view travels in `ModelInputs.context`, which is left out of the model call key: a step rerun after a crash reuses the answers already recorded whatever was trimmed since, and the full results stay in the tool call log. The summary is a model call of its own in the model call log, so a replay reuses it. Each compaction emits a `context.compacted` event `{step_id, kind: trim|idle|summary|summary_skipped, before_tokens, after_tokens}`; `summary_skipped` means the model answered the summary request without text, so the step keeps the trimmed history and does not ask again until six more calls exist. A rerun that is answered from the log changes nothing and announces nothing. The chat and router history never reach the model (route sees the one message), so the tool-mode conversation is the only history that grows.
+The compacted view travels in `ModelInputs.context`, which is left out of the model call key: a step rerun after a crash reuses the answers already recorded whatever was trimmed since, and the full results stay in the tool call log. The summary is a model call of its own in the model call log, so a replay reuses it. Each compaction emits a `context.compacted` event `{step_id, kind: trim|idle|summary|summary_skipped, before_tokens, after_tokens}`; `summary_skipped` means the model answered the summary request without text, so the step keeps the trimmed history and does not ask again until six more calls exist. A rerun that is answered from the log changes nothing and announces nothing. The router sees the new message plus the last six chat turns the client sends (D35), and no chat history reaches the agents, so the tool-mode conversation is the only history that grows.
 
 ## Approvals
 
@@ -125,7 +125,7 @@ Every tool has a typed input and output model; the full list with fields, which 
 
 ## Decision rules
 
-The Patent agent's recommendation rules and what each recommendation must carry are in [docs/decision-rules.md](docs/decision-rules.md). They run in code, in order; the first match decides. Routing and checks are measured by an eval against Opus labels (`make eval-routing`).
+The Patent agent's recommendation rules and what each recommendation must carry are in [docs/decision-rules.md](docs/decision-rules.md). They run in code, in order; the first match decides. Routing and checks are measured by an eval against Opus labels (`make eval-routing`). When a request is unclear the router asks one question as a normal assistant reply and the turn ends; the next message carries the recent conversation, so a short answer routes in context (D35). Pauses are kept for answers that must be saved or that gate a side effect.
 
 ## Evidence and outputs
 

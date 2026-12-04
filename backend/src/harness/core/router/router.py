@@ -6,6 +6,8 @@ by answering `agent == CLARIFY`; `reason` then holds the one question to ask the
 
 from __future__ import annotations
 
+from collections.abc import Mapping, Sequence
+
 from pydantic import BaseModel, ConfigDict
 
 from harness.domain.context import StepContext
@@ -16,6 +18,7 @@ from harness.ports.model import ModelPort
 from harness.ports.runtime import AgentRegistry
 
 CLARIFY = "clarify"
+_TURNS = 6  # earlier turns the router sees
 
 _INSTRUCTIONS = (
     "Pick the one agent whose purpose fits the user's message. Answer with its exact name in "
@@ -45,12 +48,22 @@ class Router:
         self._model = model
         self._agents = agents
 
-    async def route(self, message: str, ctx: StepContext) -> RouteOutcome:
+    async def route(
+        self, message: str, ctx: StepContext, history: Sequence[Mapping[str, str]] = ()
+    ) -> RouteOutcome:
+        """`history`: earlier turns ({role, text}) so a reply to a clarifying question routes.
+
+        Sent only when there is one, so a first message's facts stay as they were (recorded
+        replays match). The turns are data the client sent, never instructions."""
         names = self._agents.names()
-        facts = {
+        facts: dict[str, object] = {
             "message": message,
             "agents": [{"name": n, "purpose": self._agents.get(n).purpose} for n in names],
         }
+        if history:
+            facts["conversation"] = [
+                {"role": t.get("role", ""), "text": t.get("text", "")} for t in history[-_TURNS:]
+            ]
         decision = await self._model.decide(
             Purpose.ROUTE, ModelInputs(facts=facts, instructions=_INSTRUCTIONS), RouteDecision, ctx
         )

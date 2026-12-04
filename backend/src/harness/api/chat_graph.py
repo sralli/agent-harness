@@ -28,7 +28,7 @@ from harness.api.open_questions import OpenQuestions
 from harness.api.patent_handoff import AGENT, SELECT_GATE, PatentHandoff
 from harness.api.readiness_command import ReadinessCommand
 from harness.api.recheck_command import RecheckCommand
-from harness.core.loop import LoopResult, ParentLoop
+from harness.core.loop import LoopResult, Outcome, ParentLoop
 from harness.ports import ArtifactStore, IdFactory, RunStore
 
 type Answer = dict[str, object]
@@ -98,7 +98,12 @@ class ChatGraph:
         return stored
 
     async def start(
-        self, user_id: UUID, thread_id: str, run_id: str, message: str
+        self,
+        user_id: UUID,
+        thread_id: str,
+        run_id: str,
+        message: str,
+        history: list[dict[str, str]] | None = None,
     ) -> AsyncIterator[GraphSignal]:
         if self._changes.matches(message):
             for signal in self._reply(await self._changes.apply(user_id, thread_id, run_id)):
@@ -112,7 +117,7 @@ class ChatGraph:
             for signal in self._reply(await self._readiness.reply(user_id, message)):
                 yield signal
             return
-        result = await self._loop.start(user_id, thread_id, run_id, message)
+        result = await self._loop.start(user_id, thread_id, run_id, message, history)
         async for signal in self._after_loop(user_id, thread_id, run_id, result):
             yield signal
 
@@ -227,6 +232,9 @@ class ChatGraph:
     async def _after_loop(
         self, user_id: UUID, thread_id: str, run_id: str, result: LoopResult
     ) -> AsyncIterator[GraphSignal]:
+        if result.status == Outcome.CLARIFY.value:  # the router's question is the whole reply
+            yield self._say(result.reason)
+            return
         if result.status == "paused" and result.question is not None:
             stored = await self._open.find(user_id, thread_id)
             card = question_card(

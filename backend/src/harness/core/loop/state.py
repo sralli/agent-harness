@@ -17,6 +17,7 @@ class Outcome(StrEnum):
     DONE = "done"
     PARTIAL = "partial"
     BLOCKED = "blocked"
+    CLARIFY = "clarify"  # the router asked a question as its reply; the turn ended
 
 
 class LoopUpdate(TypedDict, total=False):
@@ -40,6 +41,7 @@ class LoopUpdate(TypedDict, total=False):
     pending: dict[str, Any] | None  # Any: question + options JSON
     answers: list[str]
     approval_queue: list[dict[str, Any]]  # Any: JSON; more approvals raised by the same step
+    history: list[dict[str, str]]  # earlier conversation turns ({role, text}), oldest first
 
 
 class _Identity(TypedDict):

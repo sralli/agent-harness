@@ -224,3 +224,14 @@ test("the recheck buttons are off while a run streams and while a card waits for
   assert.equal(recheckOff({ ...initialState, pending: question }), true);
   assert.equal(recheckOff({ ...initialState, pending: approval }), true);
 });
+
+test("a new message carries the recent conversation, like any AG-UI client", async () => {
+  const { mock, controller } = setup(rawQuestion);
+  await controller.send("hi");
+  await controller.send("go ahead");
+  const sent = mock.requests.at(-1)?.messages ?? [];
+  assert.equal(sent.at(-1)?.content, "go ahead");
+  assert.equal(sent.at(-1)?.role, "user");
+  assert.equal(sent[0]?.content, "hi"); // the earlier turn travels with it
+  assert.ok(sent.length <= 7); // six earlier turns at most, plus the new one
+});
