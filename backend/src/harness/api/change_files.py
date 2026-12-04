@@ -37,6 +37,7 @@ class Publication(_Open):
 class FamilyChange(BaseModel):
     model_config = ConfigDict(extra="ignore")
     change_id: str
+    description: str
     family: Family
     publications: list[Publication]
 
@@ -49,6 +50,7 @@ class Contributor(_Open):
 class ContributorChange(BaseModel):
     model_config = ConfigDict(extra="ignore")
     change_id: str
+    description: str
     contributor: Contributor
 
 
@@ -90,6 +92,10 @@ class ChangeFiles:
     def __init__(self, changes: Path) -> None:
         self._family = _load(changes / FAMILY_FILE, FamilyChange)
         self._person = _load(changes / CONTRIBUTOR_FILE, ContributorChange)
+
+    def headlines(self) -> list[tuple[str, str]]:
+        """(change id, one-line description) for each file, as the files say it."""
+        return [(c.change_id, c.description) for c in (self._family, self._person)]
 
     def merge(self, fixtures: Path) -> None:
         """Add the new family, publications and contributor to `fixtures`, once."""

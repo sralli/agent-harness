@@ -56,7 +56,14 @@ def create_app(
     app.include_router(auth.router())
     app.include_router(
         build_router(
-            AguiService(stack.graph, stack.steps, MemoryThreadOwners(), stack.buffer, stack.ids),
+            AguiService(
+                stack.graph,
+                stack.steps,
+                MemoryThreadOwners(),
+                stack.buffer,
+                stack.ids,
+                stack.artifacts,
+            ),
             stack.steps,
             stack.runs,
             stack.tool_calls,

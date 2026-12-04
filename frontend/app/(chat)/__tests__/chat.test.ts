@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { AgUiClient } from "../lib/client";
 import { ChatController, type SavedSession, type SessionStore } from "../lib/controller";
-import { ROUTES, toInterrupt, type ApprovalInterrupt, type QuestionInterrupt, type RawInterrupt } from "../lib/contract";
+import { ROUTES, toInterrupt, type AgUiEvent, type ApprovalInterrupt, type QuestionInterrupt, type RawInterrupt } from "../lib/contract";
 import { parseSession } from "../lib/session";
-import { reduce, initialState } from "../lib/chatState";
+import { reduce, initialState, exchanges, recheckOff, type ChatState } from "../lib/chatState";
 import { buildAnswer, fieldsFromSchema } from "../lib/resume";
 import { cellText } from "../../../components/cards/tables";
 import { MockEndpoint } from "./mockEndpoint";
@@ -187,10 +187,40 @@ test("sign-in refuses a 200 with no access_token", async () => {
   await assert.rejects(signIn("", async () => Response.json({}), "a@b.c", "pw"), /no token/);
 });
 
-test("a competitor table event becomes a card; a malformed one is dropped", () => {
+test("a table event is kept on the turn of the run that sent it; a malformed one is dropped", () => {
   const table = { columns: ["Domains"], rows: [{ key: "A", label: "A", cells: [{ state: "unknown" }] }] };
-  const ok = reduce(initialState, { type: "CUSTOM", name: "table.competitors", value: table });
-  assert.deepEqual(ok.competitors?.rows[0].key, "A");
-  const bad = reduce(initialState, { type: "CUSTOM", name: "table.competitors", value: { columns: ["x"], rows: [{ key: "A", label: "A", cells: [] }] } });
-  assert.equal(bad.competitors, null);
+  const bad = { columns: ["x"], rows: [{ key: "A", label: "A", cells: [] }] };
+  const user = (id: string): AgUiEvent => ({ type: "MESSAGES_SNAPSHOT", messages: [{ id, role: "user", content: id }] }) as AgUiEvent;
+  const run = (s: ChatState, id: string, name: string, value: unknown): ChatState =>
+    [user(`u-${id}`), { type: "RUN_STARTED", threadId: "t", runId: id }, { type: "CUSTOM", name, value }].reduce((st, e) => reduce(st, e as AgUiEvent), s);
+  const first = run(initialState, "r1", "table.competitors", table);
+  const second = run(first, "r2", "table.recommendations", table);
+  assert.equal(second.turns[0].competitors?.rows[0].key, "A"); // still under the research turn
+  assert.equal(second.turns[0].recommendations, null);
+  assert.equal(second.turns[1].recommendations?.rows[0].key, "A");
+  assert.equal(second.turns[1].competitors, null);
+  assert.equal(run(initialState, "r3", "table.competitors", bad).turns[0].competitors, null);
+});
+
+test("each run becomes a turn with its own tracker, and a resumed run keeps its turn", () => {
+  const send = (s: ChatState, text: string): ChatState => ({ ...s, messages: [...s.messages, { id: `u-${text}`, role: "user", content: text }] });
+  let s = send(initialState, "research");
+  s = reduce(s, { type: "RUN_STARTED", threadId: "t", runId: "r1" });
+  s = reduce(s, { type: "CUSTOM", name: "tool.call", value: { call_key: "k1", tool: "pages.fetch", step_id: "x", outcome: "ok", args_summary: "" } });
+  s = reduce(s, { type: "TEXT_MESSAGE_START", messageId: "m1", role: "assistant" });
+  s = reduce(s, { type: "TEXT_MESSAGE_CONTENT", messageId: "m1", delta: "done" });
+  s = reduce(s, { type: "RUN_FINISHED", threadId: "t", runId: "r1" });
+  s = send(s, "/recheck");
+  s = reduce(s, { type: "RUN_STARTED", threadId: "t", runId: "r2" });
+  s = reduce(s, { type: "RUN_STARTED", threadId: "t", runId: "r2" }); // a resume of the same run
+  assert.deepEqual(s.turns.map((t) => [t.runId, t.userMessageId, t.tracker.calls.length]), [["r1", "u-research", 1], ["r2", "u-/recheck", 0]]);
+  const ex = exchanges(s);
+  assert.deepEqual(ex.map((e) => [e.user?.content, e.turn?.runId, e.replies.map((m) => m.content)]), [["research", "r1", ["done"]], ["/recheck", "r2", []]]);
+});
+
+test("the recheck buttons are off while a run streams and while a card waits for an answer", () => {
+  assert.equal(recheckOff(initialState), false);
+  assert.equal(recheckOff({ ...initialState, running: true }), true);
+  assert.equal(recheckOff({ ...initialState, pending: question }), true);
+  assert.equal(recheckOff({ ...initialState, pending: approval }), true);
 });

@@ -18,7 +18,7 @@ from harness.domain.tools import (
     GetArtifactIn,
     SaveArtifactIn,
 )
-from harness.domain.types import EntityRef, VersionRef
+from harness.domain.types import ArtifactStatus, EntityRef, VersionRef
 from harness.ports import ArtifactStore, Clock
 
 
@@ -36,10 +36,18 @@ async def save_version(
     content: str,
     inputs: list[VersionRef | EntityRef],
 ) -> ArtifactRefOut:
-    """Unchanged content returns the current version; changed content makes version n+1."""
+    """Unchanged content returns the current version; changed content makes version n+1.
+
+    A stale latest version is not current, so the same content saved again after a recheck is
+    version n+1: the work was checked again and is valid, and the stale mark does not carry over.
+    """
     content_hash = hashlib.sha256(content.encode()).hexdigest()
     latest = await store.get(ctx.user_id, artifact_id)
-    if latest is not None and latest.content_hash == content_hash:
+    if (
+        latest is not None
+        and latest.content_hash == content_hash
+        and latest.status is ArtifactStatus.CURRENT
+    ):
         return ArtifactRefOut(artifact_id=artifact_id, version=latest.version)
     version = 1 if latest is None else latest.version + 1
     await store.save(

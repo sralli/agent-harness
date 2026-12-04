@@ -603,7 +603,8 @@ async def show_consequences(w: World, old: dict[str, VersionRef]) -> None:
     now = await w.artifacts.get(USER, old["INV-1"].id)
     assert now is not None
     w.say(
-        f"  INV-1 packet is now v{now.version} ({now.status.value}); it needs a fresh approval"
+        f"  INV-1 packet is now v{now.version} ({now.status.value}); the v1 approval is void and "
+        "a new send waits until counsel answers the open question (D33a)"
     )
 
 

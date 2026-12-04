@@ -192,9 +192,14 @@ On boot, before the API accepts requests:
 | Event | Used for |
 |---|---|
 | TEXT_MESSAGE_* | agent replies |
-| TOOL_CALL_* | SDK calls in the Activity view |
+| TOOL_CALL_* | not sent by the backend; the UI reads `tool.call` instead |
 | STATE_SNAPSHOT / STATE_DELTA | the step list (from step_records) |
 | CUSTOM `artifact.saved`, `artifact.stale`, `code.started`, `code.finished`, `subagent.*`, `recovery.*` | Outputs and Activity views |
+| CUSTOM `tool.call` | one SDK call: call key, step, tool, one-line arguments, outcome (ok, denied, failed, limit) |
+| CUSTOM `route.decided` | which agent the router chose, and why |
+| CUSTOM `table.competitors`, `table.recommendations` | the competitor table after research; the advice table before the selection question |
+| CUSTOM `change.summary` | after `/changes`: what the change touched. `{changes, rerun, blocked, kept, approvals_cancelled, counsel_questions, recheck_available}`; every ref is `{id, version, kind, name}` |
+| CUSTOM `change.result` | last custom event of a `/recheck`: `{summary, shortlist_changed, still_blocked}`, refs as above |
 | RUN_FINISHED with interrupt outcome | question card, approval card |
 
 The tracker loads saved step records first, then subscribes, so a reload or restart shows the full history.

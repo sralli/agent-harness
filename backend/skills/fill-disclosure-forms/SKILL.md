@@ -6,8 +6,9 @@ metadata:
 tools: [docs.list, docs.read, patents.search, patents.fetch, artifacts.save, forms.fill]
 ---
 
-Input: `PARAMS = {"selected": ["INV-1", ...]}`, set by the loop from the user's answer. With no
-selection the skill saves nothing and says so.
+Input: `PARAMS = {"selected": ["INV-1", ...]}`, set by the loop from the user's answer, and
+optionally `"save_selection": false` (a recheck refills some forms and keeps the person's own
+selection as it is). With no selection the skill saves nothing and says so.
 
 1. Saves a `selection` artifact (a new version when the choice changes) before any form.
 2. For each selected candidate calls `forms.fill` for `disclosure_form:<id>` and

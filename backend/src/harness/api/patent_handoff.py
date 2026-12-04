@@ -22,7 +22,7 @@ from harness.domain.context import StepContext
 from harness.domain.errors import CodeRunFailed, NotFound
 from harness.domain.loop import AgentManifest
 from harness.domain.records import StepRecord
-from harness.domain.types import StepStatus, VersionRef
+from harness.domain.types import ArtifactStatus, StepStatus, VersionRef
 from harness.ports import ArtifactStore, RunStore, StepStore
 
 type Json = dict[str, Any]  # Any: skill results and params are JSON
@@ -32,14 +32,16 @@ SELECT_GATE = "select_gate"  # the gate function in agents/patent/phases.py
 RECIPIENT = "counsel"
 SELECTION_STEP = "handoff-selection"
 PACKET_STEP = "packet"
+FINISHED = frozenset({StepStatus.DONE, StepStatus.STALE, StepStatus.BLOCKED})
 
 
 class Handoff:
     """What `select` produced: packets to ask about, and notes about the drafts left out."""
 
-    def __init__(self, approval_ids: list[str], notes: list[str]) -> None:
+    def __init__(self, approval_ids: list[str], notes: list[str], asked: list[str]) -> None:
         self.approval_ids = approval_ids
         self.notes = notes
+        self.asked = asked  # the candidates a send was requested for
 
 
 class PatentHandoff:
@@ -77,10 +79,11 @@ class PatentHandoff:
         for run in reversed(runs):
             steps = await self._steps.list_for_run(user_id, run.run_id)
             if any(
-                s.step_id == f"{run.run_id}-{PACKET_STEP}" and s.status is StepStatus.DONE
-                for s in steps
+                s.step_id == f"{run.run_id}-{PACKET_STEP}" and s.status in FINISHED for s in steps
             ):
-                return None  # the handoff finished; a failed one shows the card again
+                # the handoff finished (a later change may have marked it stale or blocked, but
+                # the packets exist); a failed or partial one shows the card again
+                return None
             blocked = any(
                 s.agent == AGENT and s.phase == "select" and s.status is StepStatus.BLOCKED
                 for s in steps
@@ -106,25 +109,60 @@ class PatentHandoff:
             {"selected": chosen},
             glue=True,
         )
+        return await self.prepare(user_id, thread_id, run_id, chosen, chosen)
+
+    async def prepare(
+        self,
+        user_id: UUID,
+        thread_id: str,
+        run_id: str,
+        chosen: list[str],
+        ask_for: list[str],
+        prefix: str = "",
+        other_forms: dict[str, list[str]] | None = None,
+        save_selection: bool = True,
+    ) -> Handoff:
+        """Forms, field checks and packets for `chosen`, then one approval request for each
+        ready packet of `ask_for`. A recheck calls this with a `prefix` so its steps are its own,
+        with `other_forms` (forms kept as they are) so the field checks still cover them, and
+        with `save_selection` off so the person's own selection is left as it is."""
         sel = {"selected": chosen}
+        fill = {**sel, "save_selection": save_selection}
         filled = await self._step(
-            user_id, thread_id, run_id, "prepare", "fill", "fill-disclosure-forms", sel
+            user_id, thread_id, run_id, "prepare", prefix + "fill", "fill-disclosure-forms", fill
         )
         forms = {f["candidate"]: f["form_ids"] for f in filled["forms"]}
-        await self._list_forms(user_id, run_id, forms)
+        await self._list_forms(user_id, run_id, prefix + "fill", forms)
         await self._step(
-            user_id, thread_id, run_id, "prepare", "validate", "validate-fields", {"forms": forms}
-        )
+            user_id, thread_id, run_id, "prepare", prefix + "validate", "validate-fields",
+            {"forms": {**(other_forms or {}), **forms}},
+        )  # fmt: skip
         built = await self._step(
-            user_id, thread_id, run_id, "packet", PACKET_STEP, "build-counsel-packet", sel
+            user_id, thread_id, run_id, "packet", prefix + PACKET_STEP, "build-counsel-packet", sel
         )
+        return await self.ask(user_id, thread_id, run_id, prefix, built["packets"], ask_for)
+
+    async def ask(
+        self,
+        user_id: UUID,
+        thread_id: str,
+        run_id: str,
+        prefix: str,
+        packets: list[Json],
+        ask_for: list[str],
+    ) -> Handoff:
+        """One approval request for each ready, current packet of `ask_for`; notes for the rest.
+        `packets` are `{candidate, packet_id, version, readiness}` as the packet skill returns."""
         ctx = StepContext(
-            user_id=user_id, run_id=run_id, thread_id=thread_id, step_id=f"{run_id}-handoff",
-            agent=AGENT, phase="handoff",
+            user_id=user_id, run_id=run_id, thread_id=thread_id,
+            step_id=f"{run_id}-{prefix}handoff", agent=AGENT, phase="handoff",
         )  # fmt: skip
         ids: list[str] = []
         notes: list[str] = []
-        for p in built["packets"]:
+        asked: list[str] = []
+        for p in packets:
+            if p["candidate"] not in ask_for:
+                continue
             if p["readiness"] == "draft":
                 notes.append(f"{p['candidate']} is a draft (fields missing): no send requested")
                 continue
@@ -132,20 +170,40 @@ class PatentHandoff:
             row = await self._artifacts.get(user_id, packet.id, packet.version)
             if row is None:
                 raise NotFound(f"packet {packet}")
+            if row.status is not ArtifactStatus.CURRENT:
+                notes.append(f"{p['candidate']} is unchanged and still stale: no send requested")
+                continue
             # the approval binds to the versions the packet was built from
             inputs = [i for i in row.inputs if isinstance(i, VersionRef)]
             record = await self._approvals.request_send(ctx, RECIPIENT, packet, inputs)
             ids.append(record.approval_id)
-        return Handoff(ids, notes)
+            asked.append(p["candidate"])
+        return Handoff(ids, notes, asked)
 
-    async def _list_forms(self, user_id: UUID, run_id: str, forms: dict[str, list[str]]) -> None:
+    async def redo(
+        self, user_id: UUID, thread_id: str, run_id: str, skills: dict[str, str]
+    ) -> None:
+        """Run research skills again (`step name -> skill`), e.g. the matrix and the advice."""
+        phases = {"feature-matrix": "compare", "recommend-next-action": "recommend"}
+        for name, skill in skills.items():
+            await self._step(user_id, thread_id, run_id, phases[skill], name, skill, {})
+
+    async def _list_forms(
+        self, user_id: UUID, run_id: str, name: str, forms: dict[str, list[str]]
+    ) -> None:
         """The forms are saved by a tool, not by the step's own code, so the fill step does not
         list them; add them as outputs so the tracker (and a change) can see them."""
         rows = await self._steps.list_for_run(user_id, run_id)
-        fill = next((s for s in reversed(rows) if s.step_id == f"{run_id}-fill"), None)
+        fill = next((s for s in reversed(rows) if s.step_id == f"{run_id}-{name}"), None)
         if fill is None:
             return
-        refs = [VersionRef(id=i, version=1) for ids in forms.values() for i in ids]
+        refs: list[VersionRef] = []
+        for ids in forms.values():
+            for form_id in ids:
+                latest = await self._artifacts.get(user_id, form_id)  # the version just saved
+                if latest is None:
+                    raise NotFound(f"form {form_id}")
+                refs.append(VersionRef(id=form_id, version=latest.version))
         await self._steps.append(
             fill.model_copy(update={"outputs": [*fill.outputs, *refs], "seq": None})
         )

@@ -15,7 +15,7 @@ function DataTable({ title, data }: { title: string; data: TableData }) {
           <tbody className="divide-y divide-slate-100">
             {data.rows.map((r) => (
               <tr key={r.key}>
-                <th scope="row" className="px-4 py-2 font-medium text-slate-900">{r.label}</th>
+                <th scope="row" className="whitespace-nowrap px-4 py-2 font-medium text-slate-900">{r.label}</th>
                 {r.cells.map((c, i) => (
                   <td key={i} className={`px-4 py-2 ${c.state === "known" ? "text-slate-800" : "italic text-slate-500"}`}>
                     {cellText(c)}

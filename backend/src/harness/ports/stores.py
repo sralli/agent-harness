@@ -156,6 +156,12 @@ class ApprovalStore(Protocol):
         """Pending approvals, for one thread, or for the user when `thread_id` is None."""
         ...
 
+    async def list_for_packet(
+        self, user_id: UUID, packet_id: str, packet_version: int
+    ) -> list[ApprovalRecord]:
+        """Every approval asked for this packet version, whatever its status."""
+        ...
+
     async def cancel_for_packet(
         self, user_id: UUID, packet_id: str, packet_version: int
     ) -> list[str]:

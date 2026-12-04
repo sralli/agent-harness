@@ -122,6 +122,8 @@ class EventKind(StrEnum):
     SUBAGENT_FINISHED = "subagent.finished"
     RECOVERY_STARTED = "recovery.started"
     RECOVERY_FINISHED = "recovery.finished"
+    TOOL_CALL = "tool.call"
+    ROUTE_DECIDED = "route.decided"
 
 
 class ToolKind(StrEnum):

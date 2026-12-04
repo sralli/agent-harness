@@ -7,6 +7,7 @@ model. Assertions read stored records (steps, artifacts, approvals, deliveries),
 from __future__ import annotations
 
 import json
+import re
 from typing import Any
 
 import httpx
@@ -29,7 +30,7 @@ class Chat:
         self.stack: ChatStack = build_chat("fake", {}, database_url)
         service = AguiService(
             self.stack.graph, self.stack.steps, MemoryThreadOwners(), self.stack.buffer,
-            self.stack.ids,
+            self.stack.ids, self.stack.artifacts,
         )  # fmt: skip
         self.app = app = FastAPI()
         app.include_router(
@@ -78,6 +79,8 @@ async def test_research_run_streams_steps_and_a_competitor_table() -> None:
     assert any(s.skill and s.skill.startswith("find-competitors") for s in steps)
     saved = {a.kind for a in await chat.stack.artifacts.list_for_user(ALICE)}
     assert {"company-list", "page-check"} <= saved
+    text = "".join(e["delta"] for e in events if e["type"] == "TEXT_MESSAGE_CONTENT")
+    assert re.fullmatch(r"Research finished\. \d+ outputs saved\.", text)
 
 
 @pytest.mark.asyncio
@@ -257,7 +260,7 @@ async def test_run_history_reports_the_model_mode() -> None:
     app.include_router(
         build_router(
             AguiService(chat.stack.graph, chat.stack.steps, MemoryThreadOwners(),
-                        chat.stack.buffer, chat.stack.ids),
+                        chat.stack.buffer, chat.stack.ids, chat.stack.artifacts),
             chat.stack.steps, chat.stack.runs, chat.stack.tool_calls, chat.stack.artifacts,
             lambda: ALICE, chat.stack.model_mode,
         )
@@ -283,6 +286,6 @@ async def test_change_by_one_user_marks_the_other_stale_without_leaking() -> Non
     events = await chat.say("t-a", "apply the change files")
     text = json.dumps(events)
     assert not any(i in text for i in bob_ids)  # nothing of Bob's in Alice's stream or reply
-    assert "INV-1" not in text and "artifact.stale" not in text
+    assert "artifact.stale" not in text
     rows = await chat.stack.artifacts.list_for_user(BOB)
     assert any(a.status is ArtifactStatus.STALE for a in rows)

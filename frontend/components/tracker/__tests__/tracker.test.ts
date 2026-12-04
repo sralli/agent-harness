@@ -1,11 +1,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { TrackerController, type TrackerSource } from "../controller";
-import { emptyTracker, nextLabel, activity, allClaims, compareVersions, fromHistory, outputs, reduceTracker, stepList, whyFor, type RunHistoryView, type TrackerEvent, type TrackerState } from "../model";
+import { emptyTracker, activity, allClaims, compareVersions, fromHistory, outputs, reduceTracker, stepList, whyFor, type RunHistoryView, type TrackerEvent, type TrackerState } from "../model";
 
 const step = (id: string, seq: number, status: string, extra: Record<string, unknown> = {}) => ({
   step_id: id, seq, status, phase: "synthesize", agent: "research", skill: "build-matrix@1", blocker: null,
   input_versions: [], outputs: [], next_action: null, code_hash: null, parent_step_id: null, subtask_id: null, ...extra,
+});
+const call = (id: string, tool: string, extra: Record<string, unknown> = {}): TrackerEvent => ({
+  type: "CUSTOM", name: "tool.call", value: { call_key: id, tool, step_id: id === "k1" ? "s1" : "a", args_summary: "url=https://a.example", outcome: "ok", ...extra },
 });
 const delta = (s: unknown): TrackerEvent => ({ type: "STATE_DELTA", delta: [{ op: "replace", path: `/steps/x`, value: s }] });
 
@@ -24,7 +27,7 @@ const view = (s: TrackerState) => ({
 });
 
 const saved = (version: number, extra: Record<string, unknown>): TrackerEvent => ({
-  type: "CUSTOM", name: "artifact.saved", value: { artifact_id: "matrix", version, kind: "matrix", title: "Competitor matrix", ...extra },
+  type: "CUSTOM", name: "artifact.saved", value: { artifact_id: "matrix", version, kind: "matrix", name: "Competitor matrix", ...extra },
 });
 const claim = { id: "c1", text: "Acme has radar", excerpt: { source_id: "src9", text: "uses 60 GHz radar" } };
 
@@ -38,21 +41,21 @@ test("a run's tracker after reload matches the one seen live", async () => {
   const events: TrackerEvent[] = [
     delta(step("s1", 1, "running", { skill: "find-competitors@1" })), delta(s1), delta(sub), delta(s2),
     saved(1, { content: { price: "10" } }), saved(2, { content: { price: "12" }, claims: [claim] }),
-    { type: "CUSTOM", name: "artifact.saved", value: { artifact_id: "form", version: 1, kind: "form", title: "Disclosure" } },
+    { type: "CUSTOM", name: "artifact.saved", value: { artifact_id: "form", version: 1, kind: "form", name: "Disclosure" } },
     { type: "CUSTOM", name: "artifact.stale", value: { artifact_id: "matrix", version: 2, reason: "fixtures changed" } },
     { type: "CUSTOM", name: "code.started", value: { code_hash: "h1", mode: "fake" } },
-    { type: "TOOL_CALL_START", toolCallId: "k1", toolCallName: "pages.fetch" }, { type: "TOOL_CALL_END", toolCallId: "k1" },
+    call("k1", "pages.fetch"),
     { type: "CUSTOM", name: "recovery.finished", value: { resumed: ["run-1"], settled: ["send-9"] } },
   ];
   events.forEach((e) => src.listener?.(e));
   // What the server persists for the same run (tool-call log, artifacts, model mode, recovery).
   src.persisted = {
     steps: { s1, sub1: sub, s2 },
-    tool_calls: [{ call_key: "k1", tool: "pages.fetch" }],
+    tool_calls: [{ call_key: "k1", tool: "pages.fetch", step_id: "s1", args_summary: "url=https://a.example", outcome: "ok" }],
     artifacts: [
-      { artifact_id: "matrix", version: 1, kind: "matrix", title: "Competitor matrix", content: { price: "10" } },
-      { artifact_id: "matrix", version: 2, kind: "matrix", title: "Competitor matrix", content: { price: "12" }, claims: [claim], status: "stale", stale_reason: "fixtures changed" },
-      { artifact_id: "form", version: 1, kind: "form", title: "Disclosure" },
+      { artifact_id: "matrix", version: 1, kind: "matrix", name: "Competitor matrix", content: { price: "10" } },
+      { artifact_id: "matrix", version: 2, kind: "matrix", name: "Competitor matrix", content: { price: "12" }, claims: [claim], status: "stale", stale_reason: "fixtures changed" },
+      { artifact_id: "form", version: 1, kind: "form", name: "Disclosure" },
     ],
     mode: "fake", recovery: { resumed: ["run-1"], settled: ["send-9"] },
   };
@@ -117,12 +120,11 @@ test("the tracker shows which execution mode a run used, Unknown when the API do
 test("activity shows running skill and code, SDK calls, sub-agent lanes and the model mode", () => {
   let s = fromHistory({ steps: { a: step("a", 1, "running", { skill: "check-pages@1", code_hash: "h1" }) } });
   s = reduceTracker(s, { type: "CUSTOM", name: "code.started", value: { code_hash: "h1", mode: "fake" } });
-  s = reduceTracker(s, { type: "TOOL_CALL_START", toolCallId: "c1", toolCallName: "pages.fetch" });
-  s = reduceTracker(s, { type: "TOOL_CALL_END", toolCallId: "c1" });
+  s = reduceTracker(s, call("c1", "pages.fetch"));
   s = reduceTracker(s, { type: "CUSTOM", name: "subagent.started", value: { subtask_id: "t1", label: "check acme" } });
   const a = activity(s);
   assert.deepEqual([a.currentSkill, a.currentCodeHash, a.mode], ["check-pages@1", "h1", "fake"]);
-  assert.deepEqual(a.calls, [{ callId: "c1", tool: "pages.fetch", done: true }]);
+  assert.deepEqual(a.calls, [{ callId: "c1", tool: "pages.fetch", stepId: "a", argsSummary: "url=https://a.example", outcome: "ok" }]);
   assert.deepEqual(a.lanes, [{ subtaskId: "t1", label: "check acme", status: "running" }]);
 });
 
@@ -180,13 +182,4 @@ test("missing phase, agent and sub-agent status show as Unknown, not a default",
   assert.deepEqual([s.steps.z.phase, s.steps.z.agent], ["Unknown", "Unknown"]);
   s = reduceTracker(s, { type: "CUSTOM", name: "subagent.finished", value: { subtask_id: "t1" } });
   assert.equal(s.lanes.t1.status, "Unknown");
-});
-
-test("next label: done, waiting for a person, or the recorded action", () => {
-  const v = (status: string, extra: Record<string, unknown> = {}) => step("a", 1, status, extra) as never;
-  assert.equal(nextLabel(v("done")), "done");
-  assert.equal(nextLabel(v("waiting", { next_action: "ask_user" })), "waiting for selection");
-  assert.equal(nextLabel(v("blocked", { blocker: "missing: selection" })), "waiting for selection");
-  assert.equal(nextLabel(v("done", { next_action: "decide" })), "decide");
-  assert.equal(nextLabel(v("failed")), "Unknown");
 });

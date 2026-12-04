@@ -20,19 +20,38 @@ export interface StepView {
   code_hash: string | null;
   parent_step_id: string | null;
   subtask_id: string | null;
+  label: string | null; // the human verb for the skill, from the backend label map
+  started_at: string | null;
+  finished_at: string | null;
 }
 
 export interface Excerpt { sourceId: string; text: string }
 export interface Claim { id: string; text: string; excerpt: Excerpt | null } // null: no excerpt, shown as Unverified
-export interface SavedInfo { kind: string | null; title: string | null; content: Record<string, string> | null; claims: Claim[] }
-export interface ToolCallView { callId: string; tool: string; done: boolean }
+export interface NamedRef { id: string; version: number; name: string }
+export interface FieldCounts { complete: number; missing: number; needs_counsel: number }
+export interface SavedInfo {
+  kind: string | null; name: string | null; detail: string | null; madeFrom: NamedRef[]; fieldCounts: FieldCounts | null;
+  content: Record<string, string> | null; claims: Claim[];
+}
+export type CallOutcome = "ok" | "denied" | "failed" | "limit";
+export interface CallView { callId: string; tool: string; stepId: string | null; argsSummary: string; outcome: CallOutcome }
+export interface Ref { id: string; version: number; kind: string; name: string | null } // name: from the backend label map
+export interface ChangeSummary {
+  changes: { id: string; title: string }[]; rerun: Ref[]; blocked: Ref[]; kept: Ref[]; approvalsCancelled: Ref[];
+  counselQuestions: string[]; recheckAvailable: boolean;
+}
+export interface ChangeResult { summary: string; shortlistChanged: boolean; stillBlocked: Ref[] }
+export interface Route { agent: string; reason: string | null }
 export interface Lane { subtaskId: string; label: string; status: string }
 
 export interface TrackerState {
   steps: Record<string, StepView>;
   saved: Record<string, SavedInfo>; // keyed "id@version"
   staleRefs: Record<string, string>; // "id@version" -> reason, from artifact.stale
-  calls: ToolCallView[];
+  calls: CallView[];
+  route: Route | null;
+  change: ChangeSummary | null; // the change.summary event of a change command
+  changeResult: ChangeResult | null; // the change.result event of a recheck run
   codeStatus: Record<string, string>; // code_hash -> started | finished status
   lanes: Record<string, Lane>;
   mode: string | null;
@@ -43,14 +62,12 @@ export interface TrackerState {
 }
 
 export const emptyTracker: TrackerState = {
-  steps: {}, saved: {}, staleRefs: {}, calls: [], codeStatus: {}, lanes: {}, mode: null, executionMode: null, recovery: null, openClaim: null, error: null,
+  steps: {}, saved: {}, staleRefs: {}, calls: [], route: null, change: null, changeResult: null, codeStatus: {}, lanes: {}, mode: null, executionMode: null, recovery: null, openClaim: null, error: null,
 };
 
 export type TrackerEvent =
   | { type: "STATE_SNAPSHOT"; snapshot: { steps?: Record<string, unknown> } }
   | { type: "STATE_DELTA"; delta: { op: string; path: string; value?: unknown }[] }
-  | { type: "TOOL_CALL_START"; toolCallId: string; toolCallName: string }
-  | { type: "TOOL_CALL_END"; toolCallId: string }
   | { type: "CUSTOM"; name: string; value: unknown }
   | { type: "RUN_STARTED" | "RUN_FINISHED" | "RUN_ERROR" | "TEXT_MESSAGE_START" | "TEXT_MESSAGE_CONTENT" | "TEXT_MESSAGE_END" | "MESSAGES_SNAPSHOT" };
 
@@ -74,6 +91,7 @@ export function parseStep(v: unknown): StepView | null {
     step_id: o.step_id, seq: o.seq, status: o.status, phase: str(o.phase) ?? "Unknown", agent: str(o.agent) ?? "Unknown",
     skill: str(o.skill), blocker: str(o.blocker), input_versions: refs(o.input_versions), outputs: refs(o.outputs),
     next_action: str(o.next_action), code_hash: str(o.code_hash), parent_step_id: str(o.parent_step_id), subtask_id: str(o.subtask_id),
+    label: str(o.label), started_at: str(o.started_at), finished_at: str(o.finished_at),
   };
 }
 
@@ -82,6 +100,48 @@ export const refKey = (r: VersionRef): string => `${r.id}@${r.version}`;
 function putStep(steps: Record<string, StepView>, s: StepView): Record<string, StepView> {
   const old = steps[s.step_id];
   return old !== undefined && old.seq > s.seq ? steps : { ...steps, [s.step_id]: s }; // an older row never overwrites a newer one
+}
+
+function namedRefs(v: unknown): NamedRef[] {
+  if (!Array.isArray(v)) return [];
+  return v.flatMap((r) => {
+    const o = obj(r);
+    return typeof o.id === "string" && typeof o.version === "number" && typeof o.name === "string" ? [{ id: o.id, version: o.version, name: o.name }] : [];
+  });
+}
+
+function kindRefs(v: unknown): Ref[] {
+  if (!Array.isArray(v)) return [];
+  return v.flatMap((r) => {
+    const o = obj(r);
+    return typeof o.id === "string" && typeof o.version === "number" ? [{ id: o.id, version: o.version, kind: str(o.kind) ?? "", name: str(o.name) }] : [];
+  });
+}
+
+function fieldCounts(v: unknown): FieldCounts | null {
+  const o = obj(v);
+  return typeof o.complete === "number" && typeof o.missing === "number" && typeof o.needs_counsel === "number"
+    ? { complete: o.complete, missing: o.missing, needs_counsel: o.needs_counsel } : null;
+}
+
+const OUTCOMES = new Set(["ok", "denied", "failed", "limit"]);
+
+function parseCall(o: Record<string, unknown>): CallView | null {
+  const callId = str(o.call_key ?? o.call_id), tool = str(o.tool), outcome = str(o.outcome);
+  if (callId === null || tool === null || outcome === null || !OUTCOMES.has(outcome)) return null; // an unknown outcome is not shown as ok
+  return { callId, tool, stepId: str(o.step_id), argsSummary: str(o.args_summary) ?? "", outcome: outcome as CallOutcome };
+}
+
+function parseChange(p: Record<string, unknown>): ChangeSummary | null {
+  if (!Array.isArray(p.changes)) return null;
+  const changes = p.changes.flatMap((c) => {
+    const o = obj(c);
+    return typeof o.id === "string" && typeof o.title === "string" ? [{ id: o.id, title: o.title }] : [];
+  });
+  return {
+    changes, rerun: kindRefs(p.rerun), blocked: kindRefs(p.blocked), kept: kindRefs(p.kept), approvalsCancelled: kindRefs(p.approvals_cancelled),
+    counselQuestions: strList(p.counsel_questions), recheckAvailable: p.recheck_available === true,
+  };
 }
 
 function claims(v: unknown): Claim[] {
@@ -108,7 +168,13 @@ function custom(state: TrackerState, name: string, value: unknown): TrackerState
     case "artifact.saved": {
       const id = str(p.artifact_id), version = p.version;
       if (id === null || typeof version !== "number") return s;
-      const info: SavedInfo = { kind: str(p.kind), title: str(p.title), content: content(p.content), claims: claims(p.claims) };
+      const old = s.saved[`${id}@${version}`];
+      const madeFrom = namedRefs(p.made_from);
+      const info: SavedInfo = { // a later event adds to what an earlier one said and never blanks it
+        kind: str(p.kind) ?? old?.kind ?? null, name: str(p.name) ?? old?.name ?? null, detail: str(p.detail) ?? old?.detail ?? null,
+        madeFrom: madeFrom.length > 0 ? madeFrom : (old?.madeFrom ?? []), fieldCounts: fieldCounts(p.field_counts) ?? old?.fieldCounts ?? null,
+        content: content(p.content) ?? old?.content ?? null, claims: claims(p.claims).length > 0 ? claims(p.claims) : (old?.claims ?? []),
+      };
       return { ...s, saved: { ...s.saved, [`${id}@${version}`]: info } };
     }
     case "artifact.stale": {
@@ -131,6 +197,23 @@ function custom(state: TrackerState, name: string, value: unknown): TrackerState
       if (id === null) return s;
       const status = name === "subagent.started" ? "running" : (str(p.status) ?? "Unknown");
       return { ...s, lanes: { ...s.lanes, [id]: { subtaskId: id, label: str(p.label) ?? s.lanes[id]?.label ?? id, status } } };
+    }
+    case "tool.call": {
+      const call = parseCall(p);
+      if (call === null || s.calls.some((c) => c.callId === call.callId)) return s; // a replayed call shows once
+      return { ...s, calls: [...s.calls, call] };
+    }
+    case "route.decided": {
+      const agent = str(p.agent);
+      return agent === null ? s : { ...s, route: { agent, reason: str(p.reason) } };
+    }
+    case "change.summary": {
+      const change = parseChange(p);
+      return change === null ? s : { ...s, change };
+    }
+    case "change.result": {
+      const summary = str(p.summary);
+      return summary === null ? s : { ...s, changeResult: { summary, shortlistChanged: p.shortlist_changed === true, stillBlocked: kindRefs(p.still_blocked) } };
     }
     case "recovery.started":
       return { ...s, recovery: { running: true, resumed: [], settled: [] } };
@@ -160,10 +243,6 @@ export function reduceTracker(s: TrackerState, e: TrackerEvent): TrackerState {
       }
       return { ...s, steps };
     }
-    case "TOOL_CALL_START":
-      return { ...s, calls: [...s.calls, { callId: e.toolCallId, tool: e.toolCallName, done: false }] };
-    case "TOOL_CALL_END":
-      return { ...s, calls: s.calls.map((c) => (c.callId === e.toolCallId ? { ...c, done: true } : c)) };
     case "CUSTOM":
       return custom(s, e.name, e.value);
     default:
@@ -176,8 +255,8 @@ export function reduceTracker(s: TrackerState, e: TrackerEvent): TrackerState {
  * is optional; an absent part shows as Unknown, never as empty-and-fine. */
 export interface RunHistoryView {
   steps: Record<string, unknown>;
-  tool_calls?: unknown[]; // [{ call_key, tool }]
-  artifacts?: unknown[]; // [{ artifact_id, version, kind, title, content, claims, status, stale_reason }]
+  tool_calls?: unknown[]; // [{ call_key, tool, step_id, args_summary, outcome }]
+  artifacts?: unknown[]; // [{ artifact_id, version, kind, name, detail, made_from, content, status, stale_reason }]
   mode?: string | null;
   execution_mode?: string | null;
   recovery?: { resumed?: unknown; settled?: unknown } | null;
@@ -191,11 +270,7 @@ export function fromHistory(h: RunHistoryView): TrackerState {
     s = custom(s, "artifact.saved", o);
     if (o.status === "stale") s = custom(s, "artifact.stale", { artifact_id: o.artifact_id, version: o.version, reason: o.stale_reason });
   }
-  for (const c of h.tool_calls ?? []) {
-    const o = obj(c);
-    const id = str(o.call_key), tool = str(o.tool);
-    if (id !== null && tool !== null) s = { ...s, calls: [...s.calls, { callId: id, tool, done: true }] };
-  }
+  for (const c of h.tool_calls ?? []) s = custom(s, "tool.call", obj(c));
   if (typeof h.mode === "string") s = { ...s, mode: h.mode };
   if (typeof h.execution_mode === "string") s = { ...s, executionMode: h.execution_mode };
   if (h.recovery) s = custom(s, "recovery.finished", h.recovery);
@@ -205,7 +280,10 @@ export function fromHistory(h: RunHistoryView): TrackerState {
 // ---- View-models -------------------------------------------------------------------
 
 export type Mark = "fresh" | "stale" | "blocked";
-export interface OutputView { id: string; version: number; kind: string; title: string | null; mark: Mark; reason: string | null; stepId: string }
+export interface OutputView {
+  id: string; version: number; kind: string; name: string; detail: string | null; mark: Mark; reason: string | null; stepId: string;
+  madeFrom: NamedRef[]; fieldCounts: FieldCounts | null;
+}
 export interface OutputGroup { id: string; kind: string; latest: OutputView; older: OutputView[] }
 
 export function stepList(s: TrackerState): StepView[] {
@@ -222,7 +300,11 @@ export function outputs(s: TrackerState): OutputGroup[] {
       const staleReason = s.staleRefs[key] ?? (step.status === "stale" ? (step.blocker ?? "Unknown reason") : null);
       const mark: Mark = step.status === "blocked" ? "blocked" : staleReason !== null ? "stale" : "fresh";
       const reason = mark === "blocked" ? (step.blocker ?? "Unknown reason") : staleReason;
-      byRef.set(key, { id: r.id, version: r.version, kind: info?.kind ?? "Unknown kind", title: info?.title ?? null, mark, reason, stepId: step.step_id });
+      const madeFrom = info?.madeFrom.length ? info.madeFrom : step.input_versions.map((i) => ({ ...i, name: nameOfRef(s, i) }));
+      byRef.set(key, {
+        id: r.id, version: r.version, kind: info?.kind ?? "Unknown kind", name: info?.name ?? (info?.kind ? kindName(info.kind) : humanizeKind(null)), detail: info?.detail ?? null,
+        mark, reason, stepId: step.step_id, madeFrom, fieldCounts: info?.fieldCounts ?? null,
+      });
     }
   }
   const groups = new Map<string, OutputView[]>();
@@ -244,10 +326,35 @@ export function compareVersions(s: TrackerState, id: string, from: number, to: n
     .map((f) => ({ field: f, before: a[f] ?? null, after: b[f] ?? null }));
 }
 
+/** Kind names as the backend label map writes them (domain/labels.py); used only when no name came with the ref. */
+const KIND_NAMES: Record<string, string> = {
+  "feature-matrix": "Claim chart", recommendations: "Recommendations", selection: "Your selection", experiment: "Proposed customer test",
+  "field-validation": "Field checks", counsel_packet: "Counsel packet", form: "Form", "prior-art-families": "Prior-art families",
+  "gap-questions": "Gap questions", "competitor-matrix": "Competitor matrix", "company-list": "Companies", "page-check": "Page checks",
+  approval: "Approval to send packet",
+};
+
+/** A person's name for a kind when the backend sent none: `invention-record-inv-1` is "Invention record · INV-1". */
+export function kindName(kind: string): string {
+  const inv = /^invention-record-(.+)$/.exec(kind);
+  return inv ? `Invention record · ${inv[1].toUpperCase()}` : (KIND_NAMES[kind] ?? humanizeKind(kind));
+}
+
+/** The name the backend sent, else the saved name for the version, else a name from the kind, else the bare id. */
+export function nameOfRef(s: TrackerState, r: { id: string; version: number; kind?: string; name?: string | null }): string {
+  return r.name ?? s.saved[refKey(r)]?.name ?? (r.kind ? kindName(r.kind) : r.id);
+}
+
+export function humanizeKind(kind: string | null): string {
+  if (kind === null || kind === "") return "Unknown kind";
+  const words = kind.replace(/[-_]+/g, " ").trim();
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
 export interface Activity {
   currentSkill: string | null;
   currentCodeHash: string | null;
-  calls: ToolCallView[];
+  calls: CallView[];
   lanes: Lane[];
   mode: string | null;
   executionMode: string | null;
@@ -274,15 +381,4 @@ export function whyFor(s: TrackerState, claimId: string): { claim: Claim; ref: s
 
 export function allClaims(s: TrackerState): { ref: string; claim: Claim }[] {
   return Object.entries(s.saved).flatMap(([ref, i]) => i.claims.map((claim) => ({ ref, claim })));
-}
-
-const WAITING_FOR: Record<string, string> = { ask_user: "selection", approve: "approval", request_approval: "approval" };
-
-/** "waiting for <what>" when a person must act, "done" for a step that ends its run, else the recorded action. */
-export function nextLabel(s: StepView): string {
-  if (s.status === "waiting") return `waiting for ${WAITING_FOR[s.next_action ?? ""] ?? s.next_action ?? "a person"}`;
-  if (s.status === "blocked" && s.blocker?.startsWith("missing: ")) return `waiting for ${s.blocker.slice(9)}`;
-  if (s.next_action !== null) return s.next_action;
-  if (s.status === "blocked") return "waiting for a decision";
-  return s.status === "done" ? "done" : "Unknown";
 }

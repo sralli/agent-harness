@@ -20,13 +20,21 @@ from harness.api.agui.seams import (
 )
 from harness.api.approval_flow import ApprovalFlow, BadAnswer
 from harness.api.change_command import ChangeCommand
+from harness.api.change_summary import CommandReply
 from harness.api.chat_cards import question_card
-from harness.api.chat_tables import competitor_table
+from harness.api.chat_tables import competitor_table, recommendation_table
 from harness.api.patent_handoff import AGENT, SELECT_GATE, PatentHandoff
+from harness.api.recheck_command import RecheckCommand
 from harness.core.loop import LoopResult, ParentLoop
 from harness.ports import ArtifactStore, IdFactory, RunStore
 
 type Answer = dict[str, object]
+ENDED = {
+    "done": "finished",
+    "partial": "stopped with a partial result",
+    "blocked": "is blocked",
+    "failed": "failed",
+}
 
 
 def _form(answer: JsonValue) -> Answer:
@@ -53,8 +61,10 @@ class ChatGraph:
         runs: RunStore,
         ids: IdFactory,
         changes: ChangeCommand,
+        rechecks: RecheckCommand,
     ) -> None:
         self._changes = changes
+        self._rechecks = rechecks
         self._loop = loop
         self._handoff = handoff
         self._approvals = approvals
@@ -74,7 +84,12 @@ class ChatGraph:
         self, user_id: UUID, thread_id: str, run_id: str, message: str
     ) -> AsyncIterator[GraphSignal]:
         if self._changes.matches(message):
-            yield self._say(await self._changes.apply(user_id, thread_id, run_id))
+            for signal in self._reply(await self._changes.apply(user_id, thread_id, run_id)):
+                yield signal
+            return
+        if self._rechecks.matches(message):
+            async for signal in self._recheck(user_id, thread_id, run_id):
+                yield signal
             return
         result = await self._loop.start(user_id, thread_id, run_id, message)
         async for signal in self._after_loop(user_id, thread_id, run_id, result):
@@ -87,10 +102,17 @@ class ChatGraph:
         if isinstance(answer, str) and self._changes.matches(answer):
             # The command does not answer the open card; the card is shown again unless the
             # change cancelled it.
-            yield self._say(await self._changes.apply(user_id, thread_id, pending.run_id))
+            for signal in self._reply(
+                await self._changes.apply(user_id, thread_id, pending.run_id)
+            ):
+                yield signal
             still = await self.pending_interrupt(user_id, thread_id)
             if still is not None:
                 yield AskInterrupt(interrupt=still)
+            return
+        if isinstance(answer, str) and self._rechecks.matches(answer):
+            async for signal in self._recheck(user_id, thread_id, pending.run_id):
+                yield signal
             return
         if pending.reason == "approval":
             async for signal in self._approvals.decide(user_id, pending, answer):
@@ -118,6 +140,22 @@ class ChatGraph:
             async for signal in self._after_loop(user_id, thread_id, pending.run_id, result):
                 yield signal
 
+    async def _recheck(
+        self, user_id: UUID, thread_id: str, run_id: str
+    ) -> AsyncIterator[GraphSignal]:
+        """Rerun the stale work, then show whatever now waits for a person (a fresh approval)."""
+        for signal in self._reply(await self._rechecks.recheck(user_id, thread_id, run_id)):
+            yield signal
+        still = await self.pending_interrupt(user_id, thread_id)
+        if still is not None:
+            yield AskInterrupt(interrupt=still)
+
+    def _reply(self, reply: CommandReply) -> list[GraphSignal]:
+        events: list[GraphSignal] = []
+        if reply.event is not None and reply.value is not None:
+            events.append(CustomSignal(name=reply.event, value=reply.value))
+        return [self._say(reply.text), *events]
+
     async def _thread_of(self, user_id: UUID, pending: PendingInterrupt) -> str:
         run = await self._runs.get(user_id, pending.run_id)
         if run is None:
@@ -142,6 +180,9 @@ class ChatGraph:
         if result.agent == AGENT and result.gate == SELECT_GATE:
             card = await self._handoff.pending_selection(user_id, thread_id)
             if card is not None:
+                table = await recommendation_table(self._artifacts, user_id, result.refs)
+                if table is not None:
+                    yield CustomSignal(name="table.recommendations", value=table)
                 yield AskInterrupt(interrupt=card)
                 return
         if result.agent == "research":
@@ -149,10 +190,12 @@ class ChatGraph:
             if table is not None:
                 yield CustomSignal(name="table.competitors", value=table)
         head = result.reason.strip().splitlines()[0][:160] if result.reason.strip() else ""
-        yield self._say(
-            f"The {result.agent} run ended {result.status}{f' ({head})' if head else ''}; "
-            f"{len(result.refs)} artifacts saved."
-        )
+        n = len(result.refs)
+        saved = f"{n} output{'' if n == 1 else 's'} saved."
+        who = result.agent.capitalize() if result.agent else "The run"
+        verb = ENDED.get(result.status, f"ended {result.status}")
+        note = f" ({head})" if head else ""
+        yield self._say(f"{who} {verb}{note}. {saved}")
 
     def _say(self, text: str) -> TextReply:
         return TextReply(message_id=self._ids.new_id("msg"), text=text.strip())
