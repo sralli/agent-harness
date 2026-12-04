@@ -25,6 +25,14 @@ export function parseTable(v: unknown): TableData | null {
   return v as TableData;
 }
 
+/** A source ref in words: `notes/INV-1-self-calibration v2` is "INV-1 notes v2" and `SYN-US-4100001@34e0dd62` is "Publication SYN-US-4100001". Anything else stays as it came. */
+export function friendlyRef(label: string): string {
+  const notes = /^notes\/(INV-\d+)[^ ]* v(\d+)$/.exec(label);
+  if (notes) return `${notes[1]} notes v${notes[2]}`;
+  const pub = /^(SYN-[A-Z]{2}-\d+)@[0-9a-f]+$/.exec(label);
+  return pub ? `Publication ${pub[1]}` : label;
+}
+
 export type ChipAction = { kind: "artifact"; id: string; version: number | null } | { kind: "why"; ids: string[] };
 export interface ChipView { label: string; action: ChipAction }
 
@@ -35,9 +43,9 @@ export interface ChipView { label: string; action: ChipAction }
 export function chipView(c: SourceChip, nameOf?: (id: string, version: number) => string | null): ChipView {
   const at = c.id.lastIndexOf("@");
   const version = at >= 0 && /^\d+$/.test(c.id.slice(at + 1)) ? Number(c.id.slice(at + 1)) : null;
-  if (!c.research || version === null) return { label: c.label, action: { kind: "why", ids: [c.sourceId] } };
+  if (!c.research || version === null) return { label: friendlyRef(c.label), action: { kind: "why", ids: [c.sourceId] } };
   const name = nameOf?.(c.sourceId, version) ?? null;
-  return { label: name === null ? c.label : `${name} v${version}`, action: { kind: "artifact", id: c.sourceId, version } };
+  return { label: name === null ? friendlyRef(c.label) : `${name} v${version}`, action: { kind: "artifact", id: c.sourceId, version } };
 }
 
 /** Every source chip in a row, in column order: what the row's recommendation rests on. */

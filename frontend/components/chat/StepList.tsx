@@ -1,32 +1,29 @@
 import { StatusMark } from "../ui";
 import { formatDuration, type StepRow } from "../tracker/views";
+import { freshByStep, phrases, problemText } from "./traceWords";
 
-const callTone = (outcome: string) => (outcome === "ok" ? "text-slate-600" : "text-red-700");
-
-/** One row per step: verb, status, duration, and the step's tool calls grouped with counts. */
+/** One row per step: its verb, how long it took, and what its tool calls did in plain words. Exceptions show in colour. */
 export function StepList({ rows }: { rows: StepRow[] }) {
+  const fresh = freshByStep(rows);
   return (
-    <ol aria-label="Steps" className="divide-y divide-slate-100">
-      {rows.map((r) => (
-        <li key={r.id} data-status={r.status} className="space-y-1 py-2 text-sm">
+    <ol aria-label="Steps" className="space-y-3">
+      {rows.map((r) => {
+        const calls = fresh.get(r.id) ?? [];
+        return (
+        <li key={r.id} data-status={r.status} className="space-y-0.5 text-[13px] leading-5">
           <div className="flex items-center gap-2">
             <StatusMark status={r.status} />
-            <span className="font-medium text-slate-900">{r.label}</span>
-            <span className="ml-auto text-xs tabular-nums text-slate-500">{formatDuration(r.durationMs)}</span>
+            <span className="font-medium text-ink">{r.label}</span>
+            <span className="ml-auto tabular-nums text-ink-3">{r.durationMs !== null && r.durationMs >= 100 ? formatDuration(r.durationMs) : ""}</span>
           </div>
-          {r.blocker && <p className="pl-6 text-xs text-slate-600">{r.blocker}</p>}
-          {r.groups.length > 0 && (
-            <p className="flex flex-wrap gap-x-3 gap-y-0.5 pl-6 font-mono text-xs text-slate-600">
-              {r.groups.map((g) => <span key={g.tool}>{g.tool} &times;{g.count}</span>)}
-            </p>
-          )}
-          {r.problems.map((c) => (
-            <p key={c.callId} className={`pl-6 font-mono text-xs ${callTone(c.outcome)}`}>
-              {c.tool} {c.outcome}{c.argsSummary && <span className="text-slate-500"> {c.argsSummary}</span>}
-            </p>
+          {r.blocker && <p className="pl-6 text-ink-2">{r.blocker}</p>}
+          {phrases(calls).length > 0 && <p className="pl-6 text-ink-2">{phrases(calls).join(", ")}</p>}
+          {calls.filter((c) => c.outcome !== "ok").map((c) => (
+            <p key={c.callId} className="pl-6 text-bad">{problemText(c)}{c.argsSummary && <span className="text-ink-3"> ({c.argsSummary})</span>}</p>
           ))}
         </li>
-      ))}
+        );
+      })}
     </ol>
   );
 }

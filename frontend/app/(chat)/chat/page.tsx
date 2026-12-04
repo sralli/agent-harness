@@ -10,42 +10,54 @@ import { approvalFacts, replacesReply, turnCards } from "../../../components/car
 import { TurnCards } from "../../../components/cards/TurnCards";
 import { CapabilitiesCard } from "../../../components/report/CapabilitiesCard";
 import { ReportCard } from "../../../components/report/ReportCard";
-import type { Capabilities, ReportSource, SourceAction } from "../../../components/report/model";
+import { citedFindings, sourceUrls, type Capabilities, type ReportSource, type SourceAction } from "../../../components/report/model";
+import { Composer } from "../../../components/chat/Composer";
+import { FollowUps } from "../../../components/chat/FollowUps";
+import { AssistantMessage, UserMessage } from "../../../components/chat/Message";
+import type { Cites } from "../../../components/chat/Markdown";
 import { OutputChips } from "../../../components/chat/OutputChips";
-import { RunTimeline } from "../../../components/chat/RunTimeline";
+import { handledBy, RunTimeline } from "../../../components/chat/RunTimeline";
+import { ScrollToLatest } from "../../../components/chat/ScrollToLatest";
 import { needsRecheck } from "../../../components/tracker/views";
 import type { ArtifactTarget } from "../../../components/artifacts/open";
 import type { WhyPick } from "../../../components/tracker/why";
 import { TrackerView, useTrackerState, type InspectorTab } from "../../../components/tracker/Tracker";
-import { humanizeKind } from "../../../components/tracker/model";
+import { emptyTracker } from "../../../components/tracker/model";
 import { TrackerController } from "../../../components/tracker/controller";
 import { ChatEventSource } from "../../../components/tracker/chatEventSource";
 import type { ApprovalInterrupt } from "../lib/contract";
 import { AgUiClient } from "../lib/client";
 import { API_BASE, getToken, sessionStore } from "../lib/browser";
 import { exchanges, initialState, recheckOff, type ChatState, type Exchange } from "../lib/chatState";
-import { btnGhost, btnPrimary, input } from "../../../components/ui";
+import { btnGhost } from "../../../components/ui";
 import { ChatController } from "../lib/controller";
+import { useStickToBottom } from "../lib/useStickToBottom";
+
+const NO_URLS: ReadonlySet<string> = new Set();
 
 export default function ChatPage() {
   const client = useMemo(() => new AgUiClient(API_BASE, (i, init) => fetch(i, init), getToken), []);
-  const controller = useMemo(() => new ChatController(client, sessionStore, () => crypto.randomUUID()), [client]);
+  const controller = useMemo(() => new ChatController(client, sessionStore, () => crypto.randomUUID(), (run) => { requestAnimationFrame(run); }), [client]);
   const tracker = useMemo(
     () => new TrackerController(new ChatEventSource((id) => client.history(id), (fn) => controller.observe(fn))),
     [client, controller],
   );
   const [state, setState] = useState<ChatState>(initialState);
   const [text, setText] = useState("");
+  const [focusTick, setFocusTick] = useState(0);
   const [tab, setTab] = useState<InspectorTab>("plan");
   const [focusId, setFocusId] = useState<string | null>(null);
   const [pick, setPick] = useState<WhyPick | null>(null);
-  const [details, setDetails] = useState(false); // narrow screens: the run details are folded away until asked for
+  const [details, setDetails] = useState(false); // narrow screens: the run details replace the chat until asked for
   const [welcome, setWelcome] = useState<Capabilities | null>(null); // the empty chat shows what the agents can do
   const [flow, setFlow] = useState<EditFlow>(idleFlow);
   const flowRef = useRef<EditFlow>(idleFlow); // the guard against a second submit before the first re-renders
+  const scroller = useRef<HTMLDivElement>(null);
   const load = useMemo(() => (t: { id: string; version: number | null }) => client.artifact(t.id, t.version), [client]);
   const viewer = useArtifactViewer(load);
   const inspector = useTrackerState(tracker, state.runId);
+  const list = exchanges(state);
+  const { showLatest, toLatest } = useStickToBottom(scroller, [state, list.length]);
   const recheck = () => void controller.send("/recheck");
   const openOutput = (id: string | null) => { setTab("outputs"); setFocusId(id); setDetails(true); };
   /** A saved artifact's name, from any turn: research chips point at work an earlier run saved. */
@@ -75,11 +87,15 @@ export default function ChatPage() {
     return off;
   }, [controller]);
 
+  const sent = list.length;
+  useEffect(() => { if (sent > 0) toLatest(); }, [sent]); // eslint-disable-line react-hooks/exhaustive-deps -- a new message pins to the bottom once
+
   const p = state.pending;
   const blocked = state.running || p !== null;
   const send = (prompt: string) => void controller.send(prompt);
-  const openSource = (a: SourceAction, s: ReportSource) => (a.kind === "artifact" ? viewer.open({ id: a.id, version: a.version }) : openWhy({ title: `Source ${s.id}`, ids: [s.id] }));
-  const list = exchanges(state);
+  const submit = (t: string) => { setText(""); send(t); };
+  const fill = (prompt: string) => { setText(prompt); setFocusTick((n) => n + 1); };
+  const openSource = (a: SourceAction, s: ReportSource) => (a.kind === "artifact" ? viewer.open({ id: a.id, version: a.version }) : openWhy({ title: `Source: ${s.label}`, ids: [s.id] }));
   const rechecked = state.turns.some((t) => t.tracker.changeResult !== null);
   const owner = list.findLastIndex((x) => x.turn?.runId === state.runId); // the turn the open card belongs to
   const card = (
@@ -90,50 +106,88 @@ export default function ChatPage() {
       )}
     </>
   );
+  const composer = (
+    <Composer value={text} onChange={setText} onSend={submit} onStop={() => void controller.stop()} running={state.running} answering={state.answering} canSend={!blocked}
+      placeholder={p !== null ? "Answer the question above first" : "Ask for research or a patent review"} autoFocus focusTick={focusTick} />
+  );
+  const empty = list.length === 0 && !state.running;
   return (
-    <div className="mx-auto grid min-h-screen max-w-7xl grid-cols-1 gap-6 p-4 max-lg:pb-28 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:items-start">
-      <main className="flex min-w-0 flex-col gap-4 lg:self-stretch">
-        <header className="flex items-center justify-between border-b border-slate-200 pb-3">
-          <h1 className="text-lg font-semibold">Chat</h1>
-          <div className="flex items-center gap-2">
-            {state.agent && <span aria-label="Agent" className="rounded-md bg-slate-100 px-2 py-1 text-xs font-medium text-slate-700">Agent: {state.agent}</span>}
-            <button type="button" aria-expanded={details} onClick={() => setDetails(!details)} className={`${btnGhost} lg:hidden`}>{details ? "Hide run details" : "Show run details"}</button>
+    <div className="flex h-dvh flex-col">
+      <div className="flex items-center justify-between px-4 py-2 lg:hidden">
+        <span className="text-sm font-medium text-ink-2">Agent harness</span>
+        <button type="button" aria-expanded={details} onClick={() => setDetails(!details)} className={btnGhost}>{details ? "Back to chat" : "Show run details"}</button>
+      </div>
+      <div className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[minmax(0,1fr)_400px]">
+        <main className={`relative flex min-h-0 min-w-0 flex-col ${details ? "max-lg:hidden" : ""}`}>
+          <div ref={scroller} tabIndex={0} aria-label="Conversation" className="min-h-0 flex-1 overflow-y-auto [overflow-anchor:none] focus:outline-none">
+            <div className="mx-auto w-full max-w-[728px] px-4 pb-6 pt-6">
+              {empty ? (
+                <div className="flex min-h-[calc(100dvh-10rem)] flex-col justify-center gap-8">
+                  <h1 className="text-center text-[28px] font-semibold leading-9 text-ink">What should we look into?</h1>
+                  {composer}
+                  {welcome && <CapabilitiesCard welcome data={welcome} disabled={blocked} onSend={send} />}
+                </div>
+              ) : (
+                <ol aria-label="Messages" className="space-y-8">
+                  {list.map((x, i) => (
+                    <ExchangeView key={x.user?.id ?? i} x={x} state={state} last={i === list.length - 1} runId={state.runId} onOpen={openOutput} onRecheck={recheck} onPick={openWhy} onArtifact={viewer.open} nameOf={nameOf}
+                      locked={blocked} onSend={send} onFill={fill} onSource={openSource} stale={needsRecheck(inspector)} rechecked={rechecked}>
+                      {i === owner ? card : null}
+                    </ExchangeView>
+                  ))}
+                </ol>
+              )}
+              {!empty && owner < 0 && card}
+              {state.error && <p role="alert" className="mt-4 rounded-xl bg-bad-soft px-3 py-2 text-sm text-bad">{state.error}</p>}
+            </div>
           </div>
-        </header>
-        <ol aria-label="Messages" className="space-y-4">
-          {list.map((x, i) => <ExchangeView key={x.user?.id ?? i} x={x} running={state.running} busy={recheckOff(state)} runId={state.runId} onOpen={openOutput} onRecheck={recheck} onPick={openWhy} onArtifact={viewer.open} nameOf={nameOf} locked={blocked} onSend={send} onSource={openSource} stale={needsRecheck(inspector)} rechecked={rechecked}>{i === owner ? card : null}</ExchangeView>)}
-        </ol>
-        {list.length === 0 && welcome && <CapabilitiesCard data={welcome} disabled={blocked} onSend={send} />}
-        {owner < 0 && card}
-        {state.error && <p role="alert" className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">{state.error}</p>}
-        <form className="flex gap-2 border-t border-slate-300 bg-white px-4 py-3 shadow-[0_-6px_10px_-8px_rgba(15,23,42,0.35)] max-lg:fixed max-lg:inset-x-0 max-lg:bottom-0 max-lg:z-30 lg:sticky lg:bottom-0 lg:z-10 lg:-mx-4 lg:mt-auto" onSubmit={(e) => { e.preventDefault(); const t = text; setText(""); void controller.send(t); }}>
-          <input className={input} value={text} onChange={(e) => setText(e.target.value)} aria-label="Message" placeholder="Ask the agent…" disabled={state.running || p !== null} />
-          <button className={btnPrimary} type="submit" disabled={state.running || p !== null || text === ""}>Send</button>
-        </form>
-      </main>
-      <TrackerView state={inspector} tab={tab} focusId={focusId} pick={pick} className={details ? "" : "max-lg:hidden"} running={recheckOff(state)} onTab={setTab} onClaim={openClaim} onRecheck={recheck} onArtifact={viewer.open} />
+          {!empty && (
+            <div className="px-4 pb-4 pt-1">
+              <div className="relative mx-auto w-full max-w-[728px]">
+                <ScrollToLatest show={showLatest} onClick={toLatest} />
+                {composer}
+              </div>
+            </div>
+          )}
+        </main>
+        <TrackerView state={inspector} tab={tab} focusId={focusId} pick={pick} className={details ? "" : "max-lg:hidden"} running={recheckOff(state)} onTab={setTab} onClaim={openClaim} onRecheck={recheck} onArtifact={viewer.open} />
+      </div>
       {viewer.state && <ArtifactViewer {...viewer.state} onClose={viewer.close} onOpen={viewer.open} />}
     </div>
   );
 }
 
-function ExchangeView({ x, running, busy, runId, stale, rechecked, locked, onSend, onSource, onOpen, onRecheck, onPick, onArtifact, nameOf, children }: { x: Exchange; locked: boolean; onSend: (prompt: string) => void; onSource: (a: SourceAction, s: ReportSource) => void; running: boolean; busy: boolean; runId: string | null; stale: boolean; rechecked: boolean; onOpen: (id: string | null) => void; onRecheck: () => void; onPick: (p: WhyPick) => void; onArtifact: (t: ArtifactTarget) => void; nameOf: (id: string, version: number) => string | null; children?: ReactNode }) {
-  const live = running && x.turn !== null && x.turn.runId === runId;
+interface ExchangeProps {
+  x: Exchange; state: ChatState; last: boolean; locked: boolean; stale: boolean; rechecked: boolean; runId: string | null; children?: ReactNode;
+  onSend: (prompt: string) => void; onFill: (prompt: string) => void; onSource: (a: SourceAction, s: ReportSource) => void; onOpen: (id: string | null) => void;
+  onRecheck: () => void; onPick: (p: WhyPick) => void; onArtifact: (t: ArtifactTarget) => void; nameOf: (id: string, version: number) => string | null;
+}
+
+function ExchangeView({ x, state, last, locked, stale, rechecked, runId, children, onSend, onFill, onSource, onOpen, onRecheck, onPick, onArtifact, nameOf }: ExchangeProps) {
+  const running = state.running;
+  const live = running && (x.turn === null ? last : x.turn.runId === runId);
   const cards = x.turn ? turnCards(x.turn.tracker) : [];
   const route = x.turn?.tracker.route ?? null;
+  const report = x.turn?.report ?? null;
+  const cites: Cites | null = report && report.citations.length > 0 ? { byNumber: citedFindings(report), onSource } : null;
+  const urls = report ? sourceUrls(report) : NO_URLS;
+  const answering = x.replies.some((m) => m.content !== "");
+  const shownReplies = replacesReply(cards) ? [] : x.replies;
+  const retry = last && !locked && x.user ? () => onSend(x.user?.content ?? "") : null;
   return (
-    <li className="space-y-2">
-      {x.user && <p className="ml-auto max-w-[85%] rounded-lg bg-slate-900 px-3 py-2 text-sm text-white">{x.user.content}</p>}
-      {route && <p className="text-xs text-slate-500">Routed to {humanizeKind(route.agent)} agent{route.reason ? `: ${route.reason}` : ""}</p>}
-      {x.turn && <RunTimeline tracker={x.turn.tracker} running={live} />}
+    <li className={`space-y-4 ${last ? "min-h-[calc(100dvh-16rem)]" : ""}`}>
+      {x.user && <UserMessage text={x.user.content} />}
+      {(x.turn || live) && <RunTimeline tracker={x.turn?.tracker ?? emptyTracker} running={live} answering={answering} stopped={x.turn?.stopped ?? false} agentLine={route ? handledBy(route.agent, route.reason) : null} />}
       {x.turn?.competitors && <CompetitorTable data={x.turn.competitors} />}
       {x.turn?.recommendations && <RecommendationTable data={x.turn.recommendations} onPick={onPick} onArtifact={onArtifact} nameOf={nameOf} />}
-      {x.turn?.report && <ReportCard report={x.turn.report} disabled={locked} onSend={onSend} onSource={onSource} />}
-      {!replacesReply(cards) && x.replies.map((m) => <p key={m.id} className="max-w-[85%] rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900">{m.content}</p>)}
+      {shownReplies.map((m) => <AssistantMessage key={m.id} text={m.content} streamingNow={state.streamingId === m.id} cites={cites} urls={urls} onRetry={m === shownReplies[shownReplies.length - 1] ? retry : null} />)}
+      {x.turn?.stopped && <p className="text-[13px] text-ink-3">Stopped. What was written stays; ask again any time.</p>}
+      {report && <ReportCard report={report} showOverview={!answering && !live} onSource={onSource} />}
       {x.turn?.capabilities && <CapabilitiesCard data={x.turn.capabilities} disabled={locked} onSend={onSend} />}
       {x.turn && <OutputChips tracker={x.turn.tracker} onOpen={onOpen} onArtifact={onArtifact} />}
-      <TurnCards cards={cards} running={busy} stale={stale} rechecked={rechecked} onRecheck={onRecheck} />
+      <TurnCards cards={cards} running={locked} stale={stale} rechecked={rechecked} onRecheck={onRecheck} />
       {children}
+      {last && !running && report && <FollowUps items={report.follow_ups} onPick={onFill} />}
     </li>
   );
 }

@@ -124,7 +124,7 @@ test("activity shows running skill and code, SDK calls, sub-agent lanes and the 
   s = reduceTracker(s, { type: "CUSTOM", name: "subagent.started", value: { subtask_id: "t1", label: "check acme" } });
   const a = activity(s);
   assert.deepEqual([a.currentSkill, a.currentCodeHash, a.mode], ["check-pages@1", "h1", "fake"]);
-  assert.deepEqual(a.calls, [{ callId: "c1", tool: "pages.fetch", stepId: "a", argsSummary: "url=https://a.example", outcome: "ok" }]);
+  assert.deepEqual(a.calls, [{ callId: "c1", tool: "pages.fetch", stepId: "a", argsSummary: "url=https://a.example", argsHash: "", outcome: "ok" }]);
   assert.deepEqual(a.lanes, [{ subtaskId: "t1", label: "check acme", status: "running" }]);
 });
 
