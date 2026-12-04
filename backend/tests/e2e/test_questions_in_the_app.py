@@ -81,12 +81,26 @@ async def test_the_demo_request_asks_nothing() -> None:
     assert events[-1]["outcome"]["type"] == "success"
 
 
-async def test_an_unclear_message_gets_one_clarifying_question_then_runs() -> None:
+def reply_text(events: list[dict[str, object]]) -> str:
+    return "".join(str(e["delta"]) for e in events if e["type"] == "TEXT_MESSAGE_CONTENT")
+
+
+async def test_an_unclear_message_gets_a_clarifying_reply_then_the_next_message_runs() -> None:
+    """Like any chat harness: the question is the assistant's reply, the turn ends, nothing
+    waits, and the next message carries the conversation so a short answer routes."""
     chat = Chat()
-    card = interrupt_of(await chat.say("t-hi", "hi"))
-    assert card["reason"] == "question" and "research" in card["message"].lower()
+    first = await chat.say("t-hi", "hi")
+    assert first[-1]["type"] == "RUN_FINISHED" and first[-1]["outcome"]["type"] == "success"
+    question = reply_text(first)
+    assert "research" in question.lower() and "patent" in question.lower()
+    assert await chat.stack.graph.pending_interrupt(ALICE, "t-hi") is None
     assert not await chat.stack.artifacts.list_for_user(ALICE)  # no Research run happened
-    done = await chat.resume("t-hi", card, answer(card, "competitor research please"))
+    history = [
+        {"id": "u1", "role": "user", "content": "I want to look at competitors"},
+        {"id": "a1", "role": "assistant", "content": question},
+        {"id": "u2", "role": "user", "content": "go ahead"},
+    ]
+    done = await chat.post("t-hi", messages=history)
     assert done[-1]["outcome"]["type"] == "success"
     assert any(a.kind == "company-list" for a in await chat.stack.artifacts.list_for_user(ALICE))
 
@@ -110,18 +124,15 @@ async def test_an_open_scope_question_is_shown_again_after_a_restart(
 
 
 @pytest.mark.db
-async def test_an_open_clarifying_question_is_shown_again_after_a_restart(
-    database_url: str,
-) -> None:
+async def test_a_clarifying_reply_leaves_nothing_open_after_a_restart(database_url: str) -> None:
     first = Chat(database_url)
     await first.stack.open()
-    card = interrupt_of(await first.say("t-rc", "hello"))
+    assert reply_text(await first.say("t-rc", "hello"))
     await first.stack.close()
     reborn = Chat(database_url)
     await reborn.stack.open()
-    shown = await reborn.stack.graph.pending_interrupt(ALICE, "t-rc")
-    assert shown is not None and shown.interrupt_id == card["id"]
-    done = await reborn.resume("t-rc", card, answer(card, "market research on sensors"))
+    assert await reborn.stack.graph.pending_interrupt(ALICE, "t-rc") is None
+    done = await reborn.say("t-rc", "market research on sensors")
     assert done[-1]["outcome"]["type"] == "success"
     await reborn.stack.close()
 

@@ -59,9 +59,14 @@ class RootGraph(Protocol):
         ...
 
     def start(
-        self, user_id: UUID, thread_id: str, run_id: str, message: str
+        self,
+        user_id: UUID,
+        thread_id: str,
+        run_id: str,
+        message: str,
+        history: list[dict[str, str]] | None = None,
     ) -> AsyncIterator[GraphSignal]:
-        """New run: hand to the router."""
+        """New run: hand to the router. `history`: earlier turns the client sent, oldest first."""
         ...
 
 

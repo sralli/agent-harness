@@ -74,7 +74,12 @@ class FakeGraph:
         )
 
     async def start(
-        self, user_id: UUID, thread_id: str, run_id: str, message: str
+        self,
+        user_id: UUID,
+        thread_id: str,
+        run_id: str,
+        message: str,
+        history: list[dict[str, str]] | None = None,
     ) -> AsyncIterator[GraphSignal]:
         self.calls.append(f"start:{run_id}")
         await self._step(user_id, run_id, f"{run_id}-s1", StepStatus.RUNNING)
@@ -317,7 +322,12 @@ class LateWriter(FakeGraph):
     """Writes a step row and an event after its last yielded signal."""
 
     async def start(
-        self, user_id: UUID, thread_id: str, run_id: str, message: str
+        self,
+        user_id: UUID,
+        thread_id: str,
+        run_id: str,
+        message: str,
+        history: list[dict[str, str]] | None = None,
     ) -> AsyncIterator[GraphSignal]:
         await self._step(user_id, run_id, f"{run_id}-s1", StepStatus.RUNNING)
         yield TextReply(message_id="m1", text="working")

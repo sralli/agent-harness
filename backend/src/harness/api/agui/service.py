@@ -49,6 +49,22 @@ def _last_user_text(request: RunAgentInput) -> str | None:
     return None
 
 
+_HISTORY_TURNS = 6
+
+
+def _history(request: RunAgentInput) -> list[dict[str, str]]:
+    """The text turns before the newest user message, as AG-UI clients send them. Data the
+    client holds about its own conversation: it only helps routing, it grants nothing."""
+    turns = [
+        {"role": m.role, "text": m.content.strip()}
+        for m in request.messages
+        if m.role in ("user", "assistant") and isinstance(m.content, str) and m.content.strip()
+    ]
+    if turns and turns[-1]["role"] == "user":
+        turns = turns[:-1]
+    return turns[-_HISTORY_TURNS:]
+
+
 def _answer(request: RunAgentInput, pending: PendingInterrupt) -> JsonValue | None:
     """The person's answer, or None when the request carries none (a reload reconnecting)."""
     for entry in request.resume or []:
@@ -101,7 +117,9 @@ class AguiService:
                 message = _last_user_text(request)
                 if message is None:
                     raise EmptyRequest("a new run needs a user message")
-                signals = self._graph.start(user_id, request.thread_id, run_id, message)
+                signals = self._graph.start(
+                    user_id, request.thread_id, run_id, message, _history(request)
+                )
             async for signal in signals:
                 for event in self._signal_events(signal):
                     yield event
