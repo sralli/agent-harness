@@ -64,3 +64,11 @@ async def test_a_save_about_one_invention_leaves_out_the_others_work() -> None:
 def test_the_subject_is_read_from_json_content() -> None:
     assert save_subject({"kind": "form", "content": '{"candidate": "INV-4"}'}) == "INV-4"
     assert save_subject({"kind": "form", "content": "not json"}) is None
+
+
+def test_a_fallback_reason_is_one_line() -> None:
+    from harness.api.code_summary import one_line
+
+    trace = 'run.failed: le "<sandbox>", line 82\n  File "x"\nToolError: failed: bad input\n'
+    assert one_line(trace) == "run.failed: ToolError: failed: bad input"
+    assert one_line("contract.rule: rows is empty") == "contract.rule: rows is empty"

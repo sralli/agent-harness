@@ -19,36 +19,36 @@ comparison (tokens, quality) needs `ANTHROPIC_API_KEY` and is not part of this r
 | metric | code | tools |
 | --- | --- | --- |
 | tool calls (whole story, loop steps and direct steps) | 195 | 193 |
-| model calls (whole story) | 52 | 379 |
+| model calls (whole story) | 43 | 379 |
 |   model calls: next_action | 24 | 24 |
 |   model calls: route | 2 | 2 |
 |   model calls: tool_call | 0 | 353 |
-|   model calls: write_code | 26 | 0 |
+|   model calls: write_code | 17 | 0 |
 
 ## Wall-clock per phase (seconds)
 
 | story part | code | tools |
 | --- | --- | --- |
-| 1 agents | 0.83 | 0.43 |
-| 2 selection, approval, send | 0.49 | 0.11 |
-| 3 change, restart, recheck | 0.29 | 0.13 |
+| 1 agents | 0.50 | 0.26 |
+| 2 selection, approval, send | 0.26 | 0.07 |
+| 3 change, restart, recheck | 0.18 | 0.08 |
 
 | loop phase (step records) | code | tools |
 | --- | --- | --- |
-| patent/compare | 0.070 | 0.039 |
-| patent/handoff | 0.150 | 0.011 |
-| patent/intake | 0.127 | 0.035 |
-| patent/packet | 0.043 | 0.004 |
-| patent/prepare | 0.150 | 0.035 |
-| patent/prior_art | 0.053 | 0.015 |
-| patent/recommend | 0.061 | 0.043 |
-| patent/select | 0.040 | 0.001 |
-| research/check | 0.065 | 0.041 |
-| research/discover | 0.092 | 0.031 |
-| research/publish | 0.055 | 0.004 |
-| research/scope | 0.047 | 0.006 |
-| research/synthesize | 0.145 | 0.206 |
-| research/voice | 0.055 | 0.009 |
+| patent/compare | 0.043 | 0.022 |
+| patent/handoff | 0.078 | 0.007 |
+| patent/intake | 0.069 | 0.021 |
+| patent/packet | 0.031 | 0.002 |
+| patent/prepare | 0.088 | 0.022 |
+| patent/prior_art | 0.032 | 0.009 |
+| patent/recommend | 0.036 | 0.024 |
+| patent/select | 0.025 | 0.000 |
+| research/check | 0.035 | 0.024 |
+| research/discover | 0.062 | 0.019 |
+| research/publish | 0.029 | 0.003 |
+| research/scope | 0.033 | 0.004 |
+| research/synthesize | 0.089 | 0.122 |
+| research/voice | 0.035 | 0.005 |
 
 ## Tool calls per step
 
