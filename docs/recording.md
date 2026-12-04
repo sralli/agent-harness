@@ -17,7 +17,7 @@ Costs and safety:
 * The model only chooses the next skill; the skills are the repo's own tested scripts. The subprocess sandbox that runs them is not a security boundary (D31, #34), so do not point this at untrusted code.
 * The live model may choose differently from the fake one; the approval, change and recovery steps of the story are scripted and behave the same.
 
-## Why the live recording shows Patent `paused` with 0 saved artifacts (REF2 finding)
+## Why the live recording shows Patent `paused` with 0 saved artifacts
 
 `recordings/claude_run.json` prints `[patent] routed to 'patent': paused; 0 saved artifacts`, while the fake run prints 8 saved artifacts. The recorded phases show the live run did the work: `intake`, `prior_art`, `compare` and `recommend` are `done` and `select` is `waiting`. Two causes:
 
