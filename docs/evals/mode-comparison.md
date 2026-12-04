@@ -29,24 +29,24 @@ comparison (tokens, quality) needs `ANTHROPIC_API_KEY` and is not part of this r
 
 | story part | code | tools |
 | --- | --- | --- |
-| 1 agents | 0.71 | 0.41 |
-| 2 selection, approval, send | 0.35 | 0.12 |
-| 3 change, restart, recheck | 0.25 | 0.12 |
+| 1 agents | 0.70 | 0.47 |
+| 2 selection, approval, send | 0.34 | 0.12 |
+| 3 change, restart, recheck | 0.29 | 0.12 |
 
 | loop phase (step records) | code | tools |
 | --- | --- | --- |
 | patent/compare | 0.000 | 0.000 |
-| patent/intake | 0.104 | 0.030 |
+| patent/intake | 0.101 | 0.033 |
 | patent/packet | 0.000 | 0.000 |
-| patent/prior_art | 0.050 | 0.014 |
+| patent/prior_art | 0.048 | 0.015 |
 | patent/recommend | 0.000 | 0.000 |
 | patent/select | 0.000 | 0.000 |
-| research/check | 0.056 | 0.035 |
-| research/discover | 0.089 | 0.058 |
-| research/publish | 0.049 | 0.003 |
-| research/scope | 0.045 | 0.006 |
-| research/synthesize | 0.131 | 0.180 |
-| research/voice | 0.049 | 0.006 |
+| research/check | 0.056 | 0.040 |
+| research/discover | 0.088 | 0.030 |
+| research/publish | 0.044 | 0.004 |
+| research/scope | 0.044 | 0.005 |
+| research/synthesize | 0.137 | 0.215 |
+| research/voice | 0.046 | 0.007 |
 
 ## Tool calls per step
 

@@ -7,11 +7,12 @@ attempt fails, the skill's tested reference script runs instead and is marked as
 
 from __future__ import annotations
 
+import re
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Any
 
-from harness.core.loop.run_results import asks_person
+from harness.core.loop.run_results import asks_person, question_of
 from harness.core.loop.state import MAX_CODE_ATTEMPTS
 from harness.core.loop.step_brief import write_facts, write_instructions
 from harness.core.loop.step_checks import CheckFailure, StepChecker
@@ -44,6 +45,7 @@ class WriteJob:
     limits: Limits
     inputs: list[dict[str, Any]]  # Any: JSON artifact summaries
     answered: set[str]  # questions the person already answered
+    documents: list[dict[str, Any]]  # Any: JSON samples of the documents the skill names
 
 
 @dataclass(frozen=True)
@@ -58,6 +60,14 @@ class Written:
 
 Execute = Callable[[str, Limits, Attempt], Awaitable[CodeRunResult]]
 GateNote = Callable[[], Awaitable[str]]
+
+
+_ASKS = re.compile(r"\b(ask|asks|question|questions)\b", re.IGNORECASE)
+
+
+def skill_asks(skill: Skill) -> bool:
+    """A skill whose instructions say it asks the person (or that reads the answers) may ask."""
+    return "answers" in skill.inputs or _ASKS.search(skill.instructions) is not None
 
 
 def failures_of(out: CodeRunResult) -> list[CheckFailure]:
@@ -82,7 +92,9 @@ class StepCodeWriter:
         history: list[dict[str, Any]] = []  # Any: JSON; append-only
         used = 0
         for n in range(1, MAX_CODE_ATTEMPTS + 1):
-            facts = write_facts(job.params, job.inputs, history, n, MAX_CODE_ATTEMPTS)
+            facts = write_facts(
+                job.params, job.inputs, history, n, MAX_CODE_ATTEMPTS, job.documents
+            )
             written = await self._model.decide(
                 Purpose.WRITE_CODE,
                 ModelInputs(facts=facts, instructions=instructions, reference=skill.script),
@@ -92,7 +104,7 @@ class StepCodeWriter:
             left = self.remaining(job.limits, used)
             out = await execute(written.code, left, Attempt(n, CodeSource.MODEL, written.plan))
             used += len(out.calls)
-            failures = await self.verdict(job, out)
+            failures = await self.verdict(job, out, n)
             if not failures or out.status is CodeRunStatus.LIMIT_EXCEEDED:
                 return Written(out, written.code, CodeSource.MODEL)
             history.append(
@@ -111,12 +123,23 @@ class StepCodeWriter:
         out = await execute(skill.script, self.remaining(job.limits, used), meta)
         return Written(out, skill.script, CodeSource.FALLBACK, reason)
 
-    async def verdict(self, job: WriteJob, out: CodeRunResult) -> list[CheckFailure]:
-        """Why this run is not accepted. A run that asks the person is accepted as it is."""
+    async def verdict(self, job: WriteJob, out: CodeRunResult, n: int) -> list[CheckFailure]:
+        """Why this run is not accepted. A run that asks the person is accepted, except that a
+        skill that does not ask is sent back to read its inputs before the last attempt."""
         if out.status is not CodeRunStatus.OK:
             return failures_of(out)
         if asks_person(out, job.answered):
-            return []
+            question = question_of(out.result)
+            if question is None or skill_asks(job.skill) or n >= MAX_CODE_ATTEMPTS:
+                return []
+            looked = [f"{a['artifact_id']}@{a['version']}" for a in job.inputs]
+            looked += [str(d["id"]) for d in job.documents]
+            where = ", ".join(looked) or "its inputs"
+            detail = (
+                f"You asked: {question['question']} Before asking, read {where}; "
+                "ask only if the answer is still missing."
+            )
+            return [CheckFailure("ask.too_early", detail)]
         return await self._checker.check(job.ctx, job.skill, out)
 
     @staticmethod

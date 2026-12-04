@@ -10,6 +10,7 @@ from harness.core.loop.input_summary import input_artifacts
 from harness.core.loop.phase_gate import PhaseGate
 from harness.core.loop.run_results import approvals_of, bind_params, question_of, refs_of
 from harness.core.loop.state import STEP_SECONDS, LoopState, LoopUpdate
+from harness.core.loop.step_inputs import document_samples
 from harness.domain.context import StepContext
 from harness.domain.errors import HarnessError
 from harness.domain.loop import AgentManifest
@@ -24,6 +25,8 @@ from harness.domain.types import (
     StepStatus,
 )
 from harness.ports import SandboxPort
+
+ARTIFACT_CHARS = 4000  # per input artifact shown to the model when it writes code
 
 
 class ScriptRunner(Protocol):
@@ -132,6 +135,12 @@ class CodeStep:
             if tools_mode
             else None
         )
+        # model-written code may read its input artifacts: a read-only tool, still the person's own
+        model_tools = (
+            tuple(dict.fromkeys([*tools, "artifacts.get"]))
+            if self.model_writes(skill) and "artifacts.get" in self._m.tools
+            else tools
+        )
         new_refs: list[str] = []  # every attempt's saved artifacts: they exist whether it passed
         used_calls = 0
 
@@ -139,8 +148,9 @@ class CodeStep:
             nonlocal used_calls
             bound = bind_params(source_code, params)
             await emit(self._d, ctx, EventKind.CODE_STARTED, {"skill": ref})
+            run_tools = tools if attempt.source is CodeSource.FALLBACK else model_tools
             out = await self._runner.run(
-                ctx, bound, modules, allowed, tools, skill, params, request
+                ctx, bound, modules, allowed, run_tools, skill, params, request
             )
             await self._d.code_runs.save(
                 CodeRunRecord(
@@ -177,11 +187,16 @@ class CodeStep:
             job = WriteJob(
                 ctx=ctx,
                 skill=skill,
-                tools=tools,
+                tools=model_tools,
                 params=params,
                 limits=limits,
-                inputs=await input_artifacts(self._d.artifacts, ctx.user_id, state.get("refs", [])),
+                inputs=await input_artifacts(
+                    self._d.artifacts, ctx.user_id, state.get("refs", []), ARTIFACT_CHARS
+                ),
                 answered={q["question"] for q in state.get("qa", [])},
+                documents=await document_samples(self._d.tools, ctx, skill)
+                if self._d.tools is not None
+                else [],
             )
             written = await self._writer.run(job, execute, gate_note)
             out, source, fallback_reason = written.out, written.source, written.fallback_reason

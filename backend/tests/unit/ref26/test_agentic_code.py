@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -17,15 +18,17 @@ from tests.unit.test_wp12_loop import (
     _policy_saver_then_finish,  # pyright: ignore[reportPrivateUsage]
 )
 
-from harness.adapters.memory import MemoryToolCallLog, SystemClock
+from harness.adapters.memory import MemoryArtifactStore, MemoryToolCallLog, SystemClock
 from harness.adapters.models.fake_rules.write_code import write_code_rule
 from harness.adapters.sandbox.subprocess_runner import SubprocessSandbox as LockedSandbox
 from harness.adapters.stub_gateway import StubGateway
 from harness.adapters.subprocess_sandbox import SubprocessSandbox
+from harness.core.loop.input_summary import input_artifacts
 from harness.core.loop.sdk_reference import sdk_reference
 from harness.core.loop.step_brief import write_facts
 from harness.core.loop.step_checks import CheckFailure, NoChecks
 from harness.domain.context import StepContext
+from harness.domain.records import ArtifactRecord
 from harness.domain.results import CodeRunResult, Limits, ModelInputs, Skill
 from harness.domain.types import (
     CodeRunStatus,
@@ -159,15 +162,82 @@ async def test_a_failing_check_three_times_also_falls_back(tmp_path: Path) -> No
     assert step.code_source is CodeSource.FALLBACK
 
 
-async def test_code_that_asks_the_person_is_not_a_failure(tmp_path: Path) -> None:
+async def test_a_question_is_pushed_back_twice_then_accepted_for_a_skill_that_does_not_ask(
+    tmp_path: Path,
+) -> None:
     spy = Spy([[CheckFailure("contract.missing_kind", "would fail if it were checked")]])
     model = Writer([ASKS])
     rig = _rig(tmp_path, model, checker=spy)
     result = await rig.loop.start(ALICE, "t1", "run1", "go")
     assert result.status == "paused" and result.question == "Which segment?"
-    assert len(model.writes) == 1 and spy.runs == []
+    assert len(model.writes) == 3 and spy.runs == []  # a question skips the contract checks
+    check = model.writes[1].facts["history"][0]["failed_checks"][0]
+    assert check["check"] == "ask.too_early"
+    assert check["detail"].startswith("You asked: Which segment? Before asking, read ")
     step = _skill_step(await rig.records())
     assert step.code_source is CodeSource.MODEL
+
+
+async def test_a_skill_that_asks_may_ask_at_once(tmp_path: Path) -> None:
+    model = Writer([ASKS])
+    rig = _rig(tmp_path, model, inputs="inputs: [answers]\n")
+    result = await rig.loop.start(ALICE, "t1", "run1", "go")
+    assert result.status == "paused" and len(model.writes) == 1
+
+
+async def test_the_brief_shows_input_content_cut_with_a_note_and_allows_artifacts_get(
+    tmp_path: Path,
+) -> None:
+    store = MemoryArtifactStore()
+    long = "x" * 5000
+    await store.save(
+        ArtifactRecord(
+            artifact_id="a1",
+            version=1,
+            kind="note",
+            user_id=ALICE,
+            content=long,
+            content_hash="h",
+            created_at=datetime(2026, 1, 1, tzinfo=UTC),
+        )  # fmt: skip
+    )
+    entries = await input_artifacts(store, ALICE, ["a1@1"], 4000)
+    assert len(entries[0]["content"]) == 4000 and "trimmed" in entries[0]["content_note"]
+    short = await input_artifacts(store, ALICE, ["a1@1"], 6000)
+    assert short[0]["content"] == long and "content_note" not in short[0]
+    sdk = sdk_reference(("artifacts.get",))
+    assert "artifacts.get(" in sdk
+
+
+async def test_documents_the_skill_names_are_sampled_through_the_door() -> None:
+    from harness.core.loop.step_inputs import document_samples
+    from harness.domain.results import ToolResult
+    from harness.domain.types import ToolOutcome
+
+    big = "\n".join(f"line {i}" for i in range(100))
+    calls: list[tuple[str, dict[str, Any]]] = []
+
+    class Door:
+        async def call(self, ctx: StepContext, tool: str, args: dict[str, Any]) -> ToolResult:
+            calls.append((tool, args))
+            data: dict[str, Any] = (
+                {"items": [{"id": "notes/a"}, {"id": "other/b"}]}
+                if tool == "docs.list"
+                else {"id": args["id"], "text": big if args["id"] == "venture/overview" else "tiny"}
+            )
+            return ToolResult(tool=tool, outcome=ToolOutcome.OK, call_key="k", data=data)
+
+    skill = Skill(
+        name="s", version="1", description="d", script="", scripts=[],
+        tools=["docs.list", "docs.read"],
+        instructions="Reads `venture/overview`, every note (`notes/...`) and `docs/rules.md`.",
+    )  # fmt: skip
+    got = await document_samples(Door(), make_ctx(), skill)
+    assert [d["id"] for d in got] == ["venture/overview"]  # folders and files are not sampled
+    assert got[0]["trimmed"] and got[0]["text"].count("\n") == 39
+    assert calls == [("docs.read", {"id": "venture/overview"})]
+    nodocs = skill.model_copy(update={"tools": ["artifacts.save"]})
+    assert await document_samples(Door(), make_ctx(), nodocs) == []
 
 
 async def test_the_call_budget_is_shared_by_every_attempt(tmp_path: Path) -> None:
@@ -222,7 +292,7 @@ async def test_model_written_code_sees_no_keys_or_database_url(
 ) -> None:
     monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-test-not-a-real-key-0000000000")
     monkeypatch.setenv("HARNESS_DATABASE_URL", "postgresql://u:p@db/x")
-    from harness.adapters.memory import MemoryArtifactStore, MemoryEventSink
+    from harness.adapters.memory import MemoryEventSink
 
     door = StubGateway(MemoryArtifactStore(), MemoryToolCallLog(), SystemClock(), MemoryEventSink())
     snoop = (
