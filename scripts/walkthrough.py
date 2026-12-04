@@ -121,8 +121,9 @@ def main() -> int:
         api = start_api(url)
         return drive("after-restart", state)
     finally:
-        if os.path.exists(state):
-            os.remove(state)  # holds a session token; never left on disk
+        for path in (state, f"{state}.url"):
+            if os.path.exists(path):
+                os.remove(path)  # the session token and the chat address; never left on disk
         if keep:
             print(
                 f"left running: {WEB}/chat (API pid {api.pid}, web pid {web.pid})",
