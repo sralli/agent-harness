@@ -48,10 +48,15 @@ def build_history_router(
         run = await runs.get(user_id, run_id)
         if run is None:
             raise HTTPException(status_code=404, detail="run not found")
-        if run.agent == CHANGES_AGENT:  # a change command: show the thread's work as it stands
+        own = await reader.read(user_id, run_id)
+        if run.agent == CHANGES_AGENT or not own.steps:
+            # A change command, or a reply with no work of its own (a router question): show the
+            # thread's work as it stands, so the inspector keeps the earlier runs.
             thread = [r.run_id for r in await runs.list_for_thread(user_id, run.thread_id)]
-            return await reader.read_thread(user_id, [r for r in thread if r != run_id], run_id)
-        return await reader.read(user_id, run_id)
+            others = [r for r in thread if r != run_id]
+            if others or run.agent == CHANGES_AGENT:
+                return await reader.read_thread(user_id, others, run_id)
+        return own
 
     @router.get("/artifacts/{artifact_id}")
     async def artifact(  # pyright: ignore[reportUnusedFunction]

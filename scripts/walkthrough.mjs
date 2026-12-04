@@ -52,7 +52,7 @@ async function beforeRestart() {
   await page.getByLabel("Email").fill("reviewer@example.com");
   await page.getByLabel("Password").fill("correct-horse-battery");
   await page.getByRole("button", { name: "Sign in" }).click();
-  await page.waitForURL("**/chat");
+  await page.waitForURL(/\/chat\/[^/]+$/); // a new chat, named in the address
 
   await caption("1. A research question. The harness routes it and says which agent took it and why.");
   await send("Research who already solves room occupancy sensing and what customers say is missing.");
@@ -111,6 +111,7 @@ async function beforeRestart() {
 
 async function afterRestart() {
   await page.goto(`${base}/chat`, { waitUntil: "networkidle" });
+  await page.getByRole("link", { name: /^Research who already/ }).click(); // the chat is in the sidebar, whole
   await pause(1500);
   await caption("4. The API was restarted. The blocked steps and the recheck button come back from the database.");
   const button = page.getByRole("button", { name: "Recheck affected work" }).first();

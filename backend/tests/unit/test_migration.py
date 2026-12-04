@@ -20,6 +20,7 @@ TABLES = {
     "counsel_packets",
     "subtasks",
     "run_checkpoints",
+    "thread_turns",
 }
 SHARED = {"collection_versions"}  # fixture collections belong to nobody
 

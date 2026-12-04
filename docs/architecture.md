@@ -68,7 +68,8 @@ Loop contract types live in `harness.domain.loop` and `harness.domain.decisions`
 | Record | Key fields | Written by |
 |---|---|---|
 | users | FastAPI Users table; owned by WP01, not in migration 0000 | auth |
-| sessions | thread_id, user_id, agent | api, router |
+| sessions | thread_id, user_id, agent, title (null until the first message or a rename), created_at, updated_at, deleted_at (soft delete: hides the chat from its owner's list only) (migration 3401) | api |
+| thread_turns | run_id (unique), thread_id, user_id, user_message_id, user_text, items[] (AG-UI events in wire form: the reply text as one message, the cards, a typed answer, an error), created_at, updated_at; ordered by seq (migration 3401) | api (`TurnRecorder`) |
 | runs | run_id, thread_id, user_id, agent, status (running, paused, crashed, done, failed) | loop, recovery |
 | step_records | append-only; seq, step_id, run_id, thread_id, user_id, phase, skill@version, status, blocker, input_versions, outputs, next_action, attempt, started_at, finished_at, code_hash. A step's state is its latest row | loop, sub-agents, changes, recovery |
 | code_runs | code_hash, step_id, run_id, code, status, calls[], result, error | loop, via SandboxPort result |
@@ -213,6 +214,21 @@ The tracker loads saved step records first, then subscribes, so a reload or rest
 ### Documents (D38)
 
 `harness.api.documents` builds three documents from stored artifacts and nothing else: `landscape.py` (Research), `memo.py` and `packet_doc.py` (Patent). `DocumentService.sync(user, thread)` finds the newest saved version of each artifact the thread's steps made or read, builds every document those records allow, saves it through `ArtifactVersioner` (unchanged content and inputs keep the version; a stale source skips the document until it is rebuilt) and writes the `.md` file with `OutputWriter`. It runs after a Research or Patent answer (inside `RunReport.signals`), after the selection builds the packets, and after `/recheck`; the compare-modes script calls it on the demo story's stores, so both execution modes are checked to write the same documents. `narrative.py` validates the optional `summary` and `meaning` paragraphs of the `Purpose.REPORT` call. The download route reads the artifact only and checks its kind and owner.
+
+### Threads (D39)
+
+A person's chats live in `sessions` (the list) and `thread_turns` (what each run showed). All routes need a token and read only the caller's rows; another person's thread id, a missing one and a deleted one are all `404 thread not found`.
+
+| Route | What it does |
+|---|---|
+| `GET /threads` | the caller's visible threads, newest update first: `{id, title, created_at, updated_at, agent, status}`. `agent` is the agent that did the newest run (an Unknown object before any run); `status` is `new` (no run yet), `running`, `waiting` (a question or an approval is open), `done`, `stopped` or `failed` |
+| `POST /threads` | an empty chat, claimed by the caller before its first message (201, title "New chat") |
+| `PATCH /threads/{id}` | rename: `{title}`, 1 to 120 characters after whitespace is folded (422 otherwise). A later message never replaces a name |
+| `DELETE /threads/{id}` | soft delete: sets `deleted_at`. Runs, steps, artifacts, approvals, sends and `thread_turns` stay, so the audit trail and `GET /runs/{id}/history` still work; `POST /agui` on the id is a 404 |
+| `GET /threads/{id}/messages` | `{thread, turns[{run_id, user{id,text}, events[], status}], pending}`. `events` are the stored AG-UI events of the run in the order they were sent (the reply as one TEXT_MESSAGE, CUSTOM cards such as `table.*`, `report.ready`, `document.ready`, `capabilities`, `change.*`, `route.decided`, a typed answer as `USER_MESSAGE`, `RUN_ERROR`); events the run's own records rebuild (`artifact.saved`, `tool.call`, `code.*`, `subagent.*`, `context.compacted`) are not copied, the page reads them from `GET /runs/{id}/history`. `pending` is the open card in the shape RUN_FINISHED sends it, or null |
+| `GET /auth/me` | `{id, email}` for the sidebar's user menu |
+
+The title is the first user message with whitespace folded and cut at a word near 60 characters, set once when the first run starts. `AguiService.stream` hands each request to a `TurnRecorder`, which stores the turn row when the run starts and again at each message end, card and error, and at the end of the stream (so a stopped run keeps its text so far). A run answered over several requests (a selection, then gap questions, then an approval) is one turn. `GET /runs/{id}/history` for a run with no steps of its own (a router question or a readiness answer) returns the thread's work, so the inspector keeps the earlier runs; a readiness answer now writes a run row, so its history loads.
 
 ## 11. Profiles
 

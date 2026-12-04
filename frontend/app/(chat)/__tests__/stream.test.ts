@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { AgUiClient } from "../lib/client";
-import { ChatController, type SavedSession, type SessionStore } from "../lib/controller";
+import { ChatController } from "../lib/controller";
 import type { AgUiEvent } from "../lib/contract";
 import { initialState, reduce, type ChatState } from "../lib/chatState";
 import { repairMarkdown } from "../lib/markdownRepair";
@@ -95,13 +95,9 @@ function stoppableFetch(first: AgUiEvent[], closing: AgUiEvent[]) {
   };
   return { fetchFn, calls };
 }
-const memoryStore = (): SessionStore & { saved: SavedSession[] } => {
-  const saved: SavedSession[] = [];
-  return { saved, load: () => null, save: (v) => { saved.push(v); } };
-};
-const newController = (fetchFn: (url: string, init?: RequestInit) => Promise<Response>, store: SessionStore = memoryStore()) => {
+const newController = (fetchFn: (url: string, init?: RequestInit) => Promise<Response>) => {
   let n = 0;
-  const controller = new ChatController(new AgUiClient("http://api.test", fetchFn, () => "tok"), store, () => `id${++n}`);
+  const controller = new ChatController(new AgUiClient("http://api.test", fetchFn, () => "tok"), () => `id${++n}`);
   controller.stopWaitMs = 40;
   return controller;
 };
@@ -125,10 +121,9 @@ test("Stop tells the server and takes the server's own closing events, keeping t
   assert.equal(calls.filter((c) => c.url.endsWith("/agui")).length, 1); // nothing was invented: no second request was needed
 });
 
-test("Stop while a selection card is waiting on the server keeps the card, saved as pending, and typed text is not its answer", async () => {
-  const store = memoryStore();
+test("Stop while a selection card is waiting on the server keeps the card, and typed text is not its answer", async () => {
   const { fetchFn, calls } = stoppableFetch(WORKING, [{ type: "CUSTOM", name: "run.stopped", value: { run_id: "r1" } }, SELECTION]);
-  const controller = newController(fetchFn, store);
+  const controller = newController(fetchFn);
   const sending = controller.send("Review our patent disclosures");
   await waitFor(() => controller.snapshot.messages.at(-1)?.content === "Working on");
   await controller.stop();
@@ -136,7 +131,6 @@ test("Stop while a selection card is waiting on the server keeps the card, saved
   const s = controller.snapshot;
   assert.equal(s.running, false);
   assert.equal(s.pending?.id, "select-r1"); // the card the server still holds is shown
-  assert.equal(store.saved.at(-1)?.pending, true); // and a reload reconnects to it
   assert.equal(calls.filter((c) => c.url.endsWith("/agui")).length, 1);
   // the page passes canSend = !blocked, and `blocked` holds while a card is open, so the box cannot send text as an answer
 });
@@ -177,7 +171,7 @@ test("Stop does nothing while an answer is being processed", async () => {
 test("the page redraws once per frame however many words arrived", () => {
   const frames: (() => void)[] = [];
   const client = new AgUiClient("http://api.test", async () => new Response(null), () => null);
-  const controller = new ChatController(client, memoryStore(), () => "id", (f) => frames.push(f));
+  const controller = new ChatController(client, () => "id", (f) => frames.push(f));
   let draws = 0;
   controller.subscribe(() => draws++);
   const apply = (e: AgUiEvent) => (controller as unknown as { apply: (e: AgUiEvent) => void }).apply(e);

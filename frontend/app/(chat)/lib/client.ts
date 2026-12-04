@@ -1,6 +1,6 @@
 import type { ArtifactDetail } from "../../../components/artifacts/open";
 import { parseCapabilities, type Capabilities } from "../../../components/report/model";
-import { ROUTES, type AgUiEvent, type ChatMessage, type ResumePayload, type RunAgentInput, type RunHistory } from "./contract";
+import { ROUTES, type AgUiEvent, type ChatMessage, type RawThread, type ResumePayload, type RunAgentInput, type RunHistory, type ThreadMessages } from "./contract";
 import { readEvents } from "./sse";
 
 export type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
@@ -71,6 +71,42 @@ export class AgUiClient {
     const res = await this.fetchFn(this.baseUrl + ROUTES.runHistory(runId), { headers: this.headers() });
     if (!res.ok) throw new HttpError(res.status, `history failed (${res.status})`);
     return (await res.json()) as RunHistory;
+  }
+
+  private async json<T>(path: string, what: string, init: RequestInit = {}): Promise<T> {
+    const res = await this.fetchFn(this.baseUrl + path, { ...init, headers: this.headers(init.headers as Record<string, string> | undefined) });
+    if (!res.ok) throw new HttpError(res.status, `${what} failed (${res.status})`);
+    return (await res.json()) as T;
+  }
+
+  /** The signed-in person, for the sidebar's user menu. */
+  me(): Promise<{ email: string }> {
+    return this.json(ROUTES.me, "profile");
+  }
+
+  /** The person's chats, newest first. */
+  threads(): Promise<RawThread[]> {
+    return this.json(ROUTES.threads, "chats");
+  }
+
+  /** An empty chat, owned by the person before its first message. */
+  createThread(): Promise<RawThread> {
+    return this.json(ROUTES.threads, "new chat", { method: "POST" });
+  }
+
+  renameThread(id: string, title: string): Promise<RawThread> {
+    return this.json(ROUTES.thread(id), "rename", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ title }) });
+  }
+
+  /** Hide the chat from the person's list; its runs and outputs stay on the server. */
+  async deleteThread(id: string): Promise<void> {
+    const res = await this.fetchFn(this.baseUrl + ROUTES.thread(id), { method: "DELETE", headers: this.headers() });
+    if (!res.ok) throw new HttpError(res.status, `delete failed (${res.status})`);
+  }
+
+  /** The whole conversation of a chat: turns with their cards, and the open card if any. A 404 means not yours or gone. */
+  threadMessages(id: string): Promise<ThreadMessages> {
+    return this.json(ROUTES.threadMessages(id), "chat");
   }
 
   /** What each registered agent can do, for the empty-chat welcome. */

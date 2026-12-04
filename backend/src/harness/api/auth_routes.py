@@ -59,6 +59,13 @@ class Auth:
         router.include_router(
             self._users.get_register_router(UserRead, UserCreate), prefix="/auth", tags=["auth"]
         )
+        current = self._current_user
+
+        @router.get("/auth/me", tags=["auth"])
+        async def me(user: User = Depends(current)) -> UserRead:  # pyright: ignore[reportUnusedFunction]  # noqa: B008
+            """The signed-in person, for the sidebar's user menu."""
+            return UserRead.model_validate(user)
+
         return router
 
     @property

@@ -1,9 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { AgUiClient } from "../lib/client";
-import { ChatController, type SavedSession, type SessionStore } from "../lib/controller";
+import { ChatController } from "../lib/controller";
 import { ROUTES, toInterrupt, type AgUiEvent, type ApprovalInterrupt, type QuestionInterrupt, type RawInterrupt } from "../lib/contract";
-import { parseSession } from "../lib/session";
 import { reduce, initialState, exchanges, recheckOff, type ChatState } from "../lib/chatState";
 import { buildAnswer, fieldsFromSchema } from "../lib/resume";
 import { cellText } from "../../../components/cards/tables";
@@ -22,15 +21,12 @@ const rawApproval: RawInterrupt = {
 const question = toInterrupt(rawQuestion) as QuestionInterrupt;
 const approval = toInterrupt(rawApproval) as ApprovalInterrupt;
 
-function memoryStore(): SessionStore & { value: SavedSession | null } {
-  return { value: null, load() { return this.value; }, save(v) { this.value = v; } };
-}
 let n = 0;
-function setup(interrupt: RawInterrupt, store = memoryStore()) {
+function setup(interrupt: RawInterrupt) {
   const mock = new MockEndpoint(interrupt);
   const client = new AgUiClient("http://api.test", mock.fetch, () => "tok");
-  const make = () => new ChatController(client, store, () => `id${++n}`);
-  return { mock, store, controller: make(), make };
+  const make = () => new ChatController(client, () => `id${++n}`);
+  return { mock, controller: make(), make };
 }
 
 test("answering a question card resumes the paused run", async () => {
@@ -71,34 +67,6 @@ for (const [name, run, expected] of [
   });
 }
 
-test("a reload mid-run reconnects, shows history and the pending card, and runs nothing", async () => {
-  const { mock, store, make } = setup(rawQuestion);
-  const before = make();
-  await before.send("hi"); // run pauses on the question; the session is saved
-  const reloaded = make(); // fresh controller = fresh page, same store and server
-  const runsBefore = mock.requests.length;
-  await reloaded.restore();
-  assert.equal(Object.keys(reloaded.snapshot.steps).length, 1);
-  assert.equal(reloaded.snapshot.agent, "research");
-  assert.deepEqual(reloaded.snapshot.pending, question);
-  assert.equal(mock.requests.length, runsBefore + 1);
-  assert.deepEqual(mock.requests.at(-1)?.messages, []);
-  assert.equal(mock.requests.at(-1)?.resume, undefined); // never answers the card by itself
-  assert.equal(store.value?.pending, true);
-  // and the restored card can still resume the same run
-  await reloaded.answer(question, { region: "US" });
-  assert.equal(mock.resumes.length, 1);
-});
-
-test("a reload with no open card loads history only and starts no run", async () => {
-  const { mock, store, make } = setup(rawQuestion);
-  store.save({ threadId: "t", runId: "r", pending: false });
-  const c = make();
-  await c.restore();
-  assert.equal(mock.requests.length, 0);
-  assert.equal(Object.keys(c.snapshot.steps).length, 1);
-});
-
 test("routes match WP01 and WP02", () => {
   assert.equal(ROUTES.login, "/auth/login");
   assert.equal(ROUTES.register, "/auth/register");
@@ -134,7 +102,7 @@ test("requests carry the bearer token", async () => {
 
 test("a failed stream becomes an error in state, not a crash", async () => {
   const client = new AgUiClient("", async () => new Response("x", { status: 500 }), () => null);
-  const c = new ChatController(client, memoryStore(), () => `e${++n}`);
+  const c = new ChatController(client, () => `e${++n}`);
   await c.send("hi");
   assert.match(c.snapshot.error ?? "", /500/);
   assert.equal(c.snapshot.running, false);
@@ -168,18 +136,6 @@ test("toInterrupt refuses approval args that are missing or not all strings", ()
   assert.equal(toInterrupt({ ...rawApproval, metadata: noArgs }), null);
   assert.equal(toInterrupt({ ...rawApproval, metadata: { ...ok, args: { n: 1 } } }), null);
   assert.equal(toInterrupt({ ...rawApproval, metadata: { ...ok, args: { o: {} } } }), null);
-});
-
-test("an unreadable saved session becomes an error in state, not a silent empty chat", async () => {
-  const store: SessionStore = { load() { return parseSession("{not json"); }, save() {} };
-  const c = new ChatController(new AgUiClient("", async () => new Response("x"), () => null), store, () => "id");
-  await c.restore();
-  assert.match(c.snapshot.error ?? "", /unreadable/);
-});
-
-test("parseSession refuses an old-shape value", () => {
-  assert.throws(() => parseSession(JSON.stringify({ threadId: "t", runId: "r" })), /unreadable/);
-  assert.deepEqual(parseSession(JSON.stringify({ threadId: "t", runId: "r", pending: false })), { threadId: "t", runId: "r", pending: false });
 });
 
 test("sign-in refuses a 200 with no access_token", async () => {
