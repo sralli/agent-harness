@@ -1,5 +1,6 @@
 // View-models for the table cards. A missing value is shown as "Unknown", never blank or 0 (AGENTS.md).
-export type Cell = { state: "known"; text: string; sourceId?: string } | { state: "unknown" } | { state: "unverified" };
+export interface SourceChip { id: string; sourceId: string; label: string; research: boolean } // research: from a research run, not a patent source
+export type Cell = { state: "known"; text: string; sourceId?: string; chips?: SourceChip[]; items?: string[] } | { state: "unknown" } | { state: "unverified" };
 
 export interface TableData {
   columns: string[];
@@ -22,4 +23,9 @@ export function parseTable(v: unknown): TableData | null {
     if (typeof row.key !== "string" || typeof row.label !== "string" || !Array.isArray(row.cells) || row.cells.length !== width) return null;
   }
   return v as TableData;
+}
+
+/** Every source chip in a row, in column order: what the row's recommendation rests on. */
+export function rowChips(row: TableData["rows"][number]): SourceChip[] {
+  return row.cells.flatMap((c) => (c.state === "known" && c.chips ? c.chips : []));
 }

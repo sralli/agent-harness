@@ -43,8 +43,10 @@ export function stepRows(s: TrackerState): StepRow[] {
   }
   return steps.filter((st) => owner.get(st.step_id) === st.step_id).map((st) => {
     const calls = s.calls.filter((c) => c.stepId !== null && owner.get(c.stepId) === st.step_id);
+    const status = shownStatus(st, steps);
     return {
-      id: st.step_id, label: st.label ?? humanizeKind(st.phase), status: shownStatus(st, steps), agent: st.agent, phase: st.phase, blocker: st.blocker,
+      // a wait for a person ("missing: selection") is over once the step shows done
+      id: st.step_id, label: st.label ?? humanizeKind(st.phase), status, agent: st.agent, phase: st.phase, blocker: status === "done" ? null : st.blocker,
       durationMs: duration(st), groups: groupCalls(calls), problems: calls.filter((c) => c.outcome !== "ok"), callCount: calls.length, outputs: st.outputs,
     };
   });

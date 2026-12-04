@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import { btnPrimary } from "../ui";
-import { CHIPS_SHOWN, splitChips, type ChipGroup, type NamedChip, type TurnCard } from "./scenarios";
+import { CHIPS_SHOWN, recheckShown, splitChips, type ChipGroup, type NamedChip, type TurnCard } from "./scenarios";
 
 const SHELL = "space-y-3 rounded-lg border border-slate-300 bg-white p-4 shadow-sm";
 
@@ -27,7 +27,8 @@ function Group({ group }: { group: ChipGroup }) {
 }
 
 /** `running` is true while a run streams or a question or approval is open: the recheck must not run then. */
-export function ChangeCard({ card, running, onRecheck }: { card: Extract<TurnCard, { type: "change" }>; running: boolean; onRecheck: () => void }) {
+export function ChangeCard({ card, running, stale, rechecked, onRecheck }: { card: Extract<TurnCard, { type: "change" }>; running: boolean; stale: boolean; rechecked: boolean; onRecheck: () => void }) {
+  const shown = recheckShown(card.recheck, stale, rechecked);
   return (
     <section aria-label="Change" className={SHELL}>
       <div className="flex flex-wrap items-center gap-2">
@@ -41,7 +42,8 @@ export function ChangeCard({ card, running, onRecheck }: { card: Extract<TurnCar
           <ul className="list-disc space-y-0.5 pl-5 text-sm text-slate-800">{card.questions.map((q) => <li key={q}>{q}</li>)}</ul>
         </section>
       )}
-      {card.recheck && <button type="button" className={btnPrimary} disabled={running} onClick={onRecheck}>Recheck affected work</button>}
+      {shown === "button" && <button type="button" className={btnPrimary} disabled={running} onClick={onRecheck}>Recheck affected work</button>}
+      {shown === "rechecked" && <p className="text-sm font-medium text-emerald-800">Rechecked</p>}
     </section>
   );
 }

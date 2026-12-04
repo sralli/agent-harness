@@ -64,6 +64,13 @@ try {
   await page.waitForTimeout(1000);
   await center(approval);
   await shot("05-approval-card");
+  await page.getByRole("button", { name: "Edit", exact: true }).click(); // an edit needs a fresh approval
+  await page.getByLabel("Recipient").fill("ip-counsel@firm.example");
+  await page.getByRole("button", { name: "Send edit for fresh approval" }).click();
+  await page.getByText("Edited. This is a new request; the old one was cancelled.").waitFor({ timeout: 60000 });
+  await page.waitForTimeout(800);
+  await center(page.getByLabel("Approval required"));
+  await shot("05b-approval-edited");
   await page.getByRole("button", { name: "Approve" }).click();
   await page.getByText("Nothing more is waiting for approval").waitFor({ timeout: 60000 });
 
@@ -81,6 +88,25 @@ try {
   await page.waitForTimeout(1500);
   await center(result);
   await shot("07-recheck-result");
+
+  await page.getByRole("tab", { name: "Outputs" }).click(); // open an artifact: the rebuilt packet has two versions
+  await page.getByRole("button", { name: /^Open Counsel packet/ }).first().click();
+  const viewer = page.getByRole("dialog");
+  await viewer.getByRole("group", { name: "Versions" }).waitFor({ timeout: 30000 });
+  await page.waitForTimeout(800);
+  await shot("08-artifact-viewer");
+  await viewer.getByRole("button", { name: "Close" }).click();
+
+  await page.setViewportSize({ width: 950, height: 900 }); // a narrow pane: composer pinned, details folded away
+  await page.waitForTimeout(500);
+  const recs = page.getByRole("table", { name: "Recommendations" });
+  await center(recs);
+  await shot("09-narrow-recommendations");
+  await recs.getByRole("button", { name: /notes\// }).first().click();
+  await page.getByRole("button", { name: "Hide run details" }).waitFor(); // clicking a chip opened the details
+  await page.waitForTimeout(500);
+  await center(page.getByRole("region", { name: "Why" }));
+  await shot("10-narrow-why-panel");
 } catch (e) {
   await shot("error").catch(() => {});
   console.error(String(e));

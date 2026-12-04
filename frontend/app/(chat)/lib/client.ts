@@ -1,3 +1,4 @@
+import type { ArtifactDetail } from "../../../components/artifacts/open";
 import { ROUTES, type AgUiEvent, type ChatMessage, type ResumePayload, type RunAgentInput, type RunHistory } from "./contract";
 import { readEvents } from "./sse";
 
@@ -62,6 +63,13 @@ export class AgUiClient {
     const res = await this.fetchFn(this.baseUrl + ROUTES.runHistory(runId), { headers: this.headers() });
     if (!res.ok) throw new HttpError(res.status, `history failed (${res.status})`);
     return (await res.json()) as RunHistory;
+  }
+
+  /** One artifact version with its content, for the viewer. */
+  async artifact(id: string, version: number | null): Promise<ArtifactDetail> {
+    const res = await this.fetchFn(this.baseUrl + ROUTES.artifact(id, version), { headers: this.headers() });
+    if (!res.ok) throw new HttpError(res.status, `artifact failed (${res.status})`);
+    return (await res.json()) as ArtifactDetail;
   }
 }
 

@@ -17,6 +17,15 @@ export type TurnCard =
 // The backend names every ref (labels.py); an approval ref carries the approval id, so it falls back to what it is.
 const chips = (s: TrackerState, refs: Ref[]): NamedChip[] => refs.map((r) => ({ key: `${r.id}@${r.version}`, name: nameOfRef(s, r), version: r.version }));
 
+export type RecheckShown = "button" | "rechecked" | "none";
+
+/** The change card offers the recheck while work is stale (the inspector's rule), and says "Rechecked" once a recheck has run and nothing is stale. */
+export function recheckShown(offered: boolean, stale: boolean, rechecked: boolean): RecheckShown {
+  if (!offered) return "none";
+  if (stale) return "button";
+  return rechecked ? "rechecked" : "none";
+}
+
 /** How many chips a group shows before "+N more". */
 export const CHIPS_SHOWN = 6;
 

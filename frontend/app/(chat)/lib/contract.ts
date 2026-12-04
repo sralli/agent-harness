@@ -7,6 +7,7 @@ export const ROUTES = {
   register: "/auth/register", // JSON { email, password }
   agent: "/agui", // POST RunAgentInput, responds with an SSE stream of AG-UI events
   runHistory: (runId: string) => `/runs/${encodeURIComponent(runId)}/history`,
+  artifact: (id: string, version: number | null) => `/artifacts/${encodeURIComponent(id)}${version === null ? "" : `?version=${version}`}`,
 } as const;
 
 export interface RunAgentInput {
