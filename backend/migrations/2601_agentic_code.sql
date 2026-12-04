@@ -5,3 +5,4 @@ ALTER TABLE code_runs ADD COLUMN source text NOT NULL DEFAULT 'script';
 ALTER TABLE code_runs ADD COLUMN attempt_n integer NOT NULL DEFAULT 1;
 ALTER TABLE code_runs ADD COLUMN plan text;
 ALTER TABLE code_runs ADD COLUMN fallback_reason text;
+ALTER TABLE code_runs ADD COLUMN failed_checks jsonb NOT NULL DEFAULT '[]';

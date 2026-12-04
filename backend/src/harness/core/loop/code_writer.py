@@ -60,6 +60,7 @@ class Written:
 
 Execute = Callable[[str, Limits, Attempt], Awaitable[CodeRunResult]]
 GateNote = Callable[[], Awaitable[str]]
+Mark = Callable[[int, list[CheckFailure]], Awaitable[None]]  # attempt n, why it was rejected
 
 
 _ASKS = re.compile(r"\b(ask|asks|question|questions)\b", re.IGNORECASE)
@@ -83,7 +84,9 @@ class StepCodeWriter:
         self._checker = checker
         self._m = manifest
 
-    async def run(self, job: WriteJob, execute: Execute, gate_note: GateNote) -> Written:
+    async def run(
+        self, job: WriteJob, execute: Execute, gate_note: GateNote, mark: Mark
+    ) -> Written:
         """Write, run and check up to MAX_CODE_ATTEMPTS times, then fall back to the script."""
         ctx, skill = job.ctx, job.skill
         instructions = write_instructions(
@@ -107,6 +110,7 @@ class StepCodeWriter:
             failures = await self.verdict(job, out, n)
             if not failures or out.status is CodeRunStatus.LIMIT_EXCEEDED:
                 return Written(out, written.code, CodeSource.MODEL)
+            await mark(n, failures)
             history.append(
                 {
                     "attempt": n,

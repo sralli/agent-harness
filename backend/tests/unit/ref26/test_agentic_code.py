@@ -330,3 +330,52 @@ def test_the_report_names_each_fallback_in_one_line() -> None:
         row("c", None, None),
     ]
     assert fallback_lines(rows) == [f"Fallback: {why} (find-competitors@1)"]
+
+
+def test_the_code_summary_counts_first_try_feedback_and_fallback() -> None:
+    from datetime import UTC, datetime
+
+    from harness.api.code_summary import code_rows, render, totals, totals_line
+    from harness.domain.records import CodeRunRecord, StepRecord
+
+    def step(sid: str, source: CodeSource) -> StepRecord:
+        return StepRecord(
+            step_id=sid, run_id="r", thread_id="t", user_id=ALICE, agent="research",
+            phase="p", skill=f"{sid}@1", status=StepStatus.DONE, code_source=source,
+            started_at=datetime(2026, 1, 1, tzinfo=UTC),
+        )  # fmt: skip
+
+    def run(sid: str, n: int, source: CodeSource, checks: list[str] | None = None) -> CodeRunRecord:
+        return CodeRunRecord(
+            code_hash=f"{sid}{n}", step_id=sid, run_id="r", user_id=ALICE, code="c",
+            status=CodeRunStatus.OK, created_at=datetime(2026, 1, 1, tzinfo=UTC),
+            source=source, attempt_n=n, failed_checks=checks or [],
+        )  # fmt: skip
+
+    steps = [
+        step("a", CodeSource.MODEL),
+        step("b", CodeSource.MODEL),
+        step("c", CodeSource.FALLBACK),
+        step("d", CodeSource.SCRIPT),
+        step("e", CodeSource.MODEL).model_copy(update={"code_source": None}),
+    ]
+    runs = [
+        run("a", 1, CodeSource.MODEL),
+        run("b", 1, CodeSource.MODEL, ["x: y"]),
+        run("b", 2, CodeSource.MODEL),
+        *[run("c", n, CodeSource.MODEL, [f"contract.k: bad {n}"]) for n in (1, 2, 3)],
+        run("c", 4, CodeSource.FALLBACK),
+        run("d", 1, CodeSource.SCRIPT),
+    ]
+    rows = code_rows(steps, runs)
+    assert [(r.skill, r.source.value, r.attempts) for r in rows] == [
+        ("a@1", "model", 1), ("b@1", "model", 2), ("c@1", "fallback", 3), ("d@1", "script", 0),
+    ]  # fmt: skip
+    assert rows[2].last_failure == "contract.k: bad 3"
+    t = totals(rows)
+    assert (t.skill_steps, t.first_try, t.after_feedback, t.fallbacks) == (3, 1, 1, 1)
+    assert totals_line(t) == (
+        "1 of 3 skill steps ran model-written code on the first attempt, 1 after feedback, "
+        "1 fell back"
+    )
+    assert render(rows)[-1] == totals_line(t) and "contract.k: bad 3" in render(rows)[4]

@@ -22,6 +22,7 @@ import demo  # pyright: ignore[reportMissingImports]  # next to this script
 from compare_modes import CountingModel  # pyright: ignore[reportMissingImports]
 from harness.adapters.models import ClaudeModel
 from harness.adapters.models.claude import ChatClient, ClientFactory
+from harness.api.code_summary import CodeRow, render
 from harness.core.models import ModelSwitch
 from harness.domain.types import ExecutionMode
 from harness.ports import ModelPort
@@ -104,6 +105,7 @@ class LiveRun:
     saved: Counter[str] = field(
         default_factory=Counter
     )  # artifact kind -> versions saved
+    code: list[CodeRow] = field(default_factory=list)  # who wrote each step's code
 
 
 async def run_mode(mode: ExecutionMode, env: Mapping[str, str]) -> LiveRun:
@@ -151,6 +153,7 @@ async def count_saved(run: LiveRun, w: demo.World) -> None:
     run.saved.clear()
     for row in await w.artifacts.list_for_user(demo.USER):
         run.saved[row.kind] += 1
+    run.code = await demo.code_table(w)
 
 
 def _late_send(r: LiveRun) -> str:
@@ -204,6 +207,10 @@ def report(code: LiveRun, tools: LiveRun) -> str:
             f"| {k} | {code.saved[k]} | {tools.saved[k]} |"
             for k in sorted(set(code.saved) | set(tools.saved))
         ],
+        "",
+        "## Who wrote the code (code mode)",
+        "",
+        *[f"    {line}" for line in render(code.code)],
         "",
         "## Differences",
         "",

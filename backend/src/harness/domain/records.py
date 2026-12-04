@@ -101,6 +101,7 @@ class CodeRunRecord(Record):
     attempt_n: int = 1  # which of the step's code attempts this was
     plan: str | None = None  # the model's one-line plan for this code
     fallback_reason: str | None = None  # set on the code run of a fallback
+    failed_checks: list[str] = Field(default_factory=lambda: [])  # "check: detail", if rejected
 
     @property
     def fallback(self) -> bool:

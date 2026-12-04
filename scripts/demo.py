@@ -56,6 +56,8 @@ from harness.adapters.plugins.agents import YamlAgentRegistry
 from harness.adapters.plugins.skills import PluginSkills
 from harness.adapters.subprocess_sandbox import SubprocessSandbox
 from harness.adapters.tools.registry import build_toolbox
+from harness.api.code_summary import CodeRow, code_rows, render
+from harness.api.legal_boundary import LegalBoundary
 from harness.core.approvals import (
     ApprovalService,
     Decision,
@@ -79,6 +81,7 @@ from harness.core.loop import (
     ParentLoop,
 )
 from harness.core.loop.input_summary import input_artifacts
+from harness.core.loop.step_checks import ContractChecker
 from harness.core.loop.tool_turns import ToolTurnRunner
 from harness.core.models import FakeEngine, ModelSwitch, RuleRegistry
 from harness.core.recovery import BootRecovery
@@ -269,8 +272,10 @@ class Process:
         w.processes.append(self)
         self.approvals = ApprovalService(w.approvals, w.clock, w.ids)
         self.sender = SendOnce(w.approvals, w.artifacts, w.ledger, w.firm, w.clock)
+        self.code_runs = MemoryCodeRunStore()
         self.tool_log = MemoryToolCallLog()
         self.registry = YamlAgentRegistry(w.agents_dir, BACKEND / "skills")
+        evidence = MemoryEvidenceStore()
         door = self.door = Gateway(
             with_artifact_events(
                 backend_handlers(build_toolbox(w.fixtures, w.artifacts, w.clock)),
@@ -279,7 +284,7 @@ class Process:
             ),
             self.tool_log,
             CallBudget(1000),
-            MemoryEvidenceStore(),
+            evidence,
             w.clock,
             approvals=SendApprovalRaiser(self.approvals, w.artifacts),
             agents=self.registry,
@@ -291,12 +296,15 @@ class Process:
             sandbox=self.sandbox,
             resolver=SkillResolver(self.registry, self.skills),
             steps=w.steps,
-            code_runs=MemoryCodeRunStore(),
+            code_runs=self.code_runs,
             artifacts=w.artifacts,
             events=w.events,
             clock=w.clock,
             gates=ModuleGates(w.agents_dir),
             mode=w.mode,
+            checker=ContractChecker(
+                w.artifacts, evidence, LegalBoundary(BACKEND / "skills")
+            ),
             tools=door,
             model_calls=w.model_calls,
         )
@@ -659,6 +667,9 @@ async def story(
         w.say(
             "\nDone. Every number above comes from stored records, not from model prose."
         )
+        w.say()
+        for line in render(await code_table(w)):
+            w.say(line)
         result = await collect(w, old, statuses, blocked)
         if observe is not None:
             await observe(w, result)
@@ -674,6 +685,18 @@ def _status_by_invention(rows: list[ArtifactRecord]) -> dict[str, list[str]]:
             if ref.id.startswith("INV-"):
                 out.setdefault(ref.id, []).append(f"{row.kind}:{row.status.value}")
     return out
+
+
+async def code_table(w: World) -> list[CodeRow]:
+    """Who wrote the code of each skill step, from every process's stored code runs."""
+    runs = [r for p in w.processes for r in await p.code_runs.list_for_user(USER)]
+    ids = list(dict.fromkeys(r.step_id for r in runs))
+    latest = [
+        (await w.steps.history(USER, i))[-1]
+        for i in ids
+        if await w.steps.history(USER, i)
+    ]
+    return code_rows(latest, runs)
 
 
 async def collect(

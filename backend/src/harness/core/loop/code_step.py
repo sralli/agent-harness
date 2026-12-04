@@ -10,6 +10,7 @@ from harness.core.loop.input_summary import input_artifacts
 from harness.core.loop.phase_gate import PhaseGate
 from harness.core.loop.run_results import approvals_of, bind_params, question_of, refs_of
 from harness.core.loop.state import STEP_SECONDS, LoopState, LoopUpdate
+from harness.core.loop.step_checks import CheckFailure
 from harness.core.loop.step_inputs import document_samples
 from harness.domain.context import StepContext
 from harness.domain.errors import HarnessError
@@ -141,6 +142,7 @@ class CodeStep:
             if self.model_writes(skill) and "artifacts.get" in self._m.tools
             else tools
         )
+        saved_runs: dict[int, CodeRunRecord] = {}
         new_refs: list[str] = []  # every attempt's saved artifacts: they exist whether it passed
         used_calls = 0
 
@@ -152,24 +154,24 @@ class CodeStep:
             out = await self._runner.run(
                 ctx, bound, modules, allowed, run_tools, skill, params, request
             )
-            await self._d.code_runs.save(
-                CodeRunRecord(
-                    code_hash=out.code_hash,
-                    step_id=ctx.step_id,
-                    run_id=ctx.run_id,
-                    user_id=ctx.user_id,
-                    code=bound,
-                    status=out.status,
-                    calls=[c.model_dump(mode="json") for c in out.calls],
-                    result=out.result,
-                    error=out.error,
-                    created_at=self._d.clock.now(),
-                    source=attempt.source,
-                    attempt_n=attempt.n,
-                    plan=attempt.plan,
-                    fallback_reason=attempt.fallback_reason,
-                )
+            record = CodeRunRecord(
+                code_hash=out.code_hash,
+                step_id=ctx.step_id,
+                run_id=ctx.run_id,
+                user_id=ctx.user_id,
+                code=bound,
+                status=out.status,
+                calls=[c.model_dump(mode="json") for c in out.calls],
+                result=out.result,
+                error=out.error,
+                created_at=self._d.clock.now(),
+                source=attempt.source,
+                attempt_n=attempt.n,
+                plan=attempt.plan,
+                fallback_reason=attempt.fallback_reason,
             )
+            saved_runs[attempt.n] = record
+            await self._d.code_runs.save(record)
             await emit(self._d, ctx, EventKind.CODE_FINISHED, {"status": out.status.value})
             new_refs.extend(refs_of(out))  # kept even when the run stopped early
             used_calls += len(out.calls)
@@ -198,7 +200,14 @@ class CodeStep:
                 if self._d.tools is not None
                 else [],
             )
-            written = await self._writer.run(job, execute, gate_note)
+
+            async def mark(n: int, failures: list[CheckFailure]) -> None:
+                rejected = saved_runs[n].model_copy(
+                    update={"failed_checks": [f"{f.check}: {f.detail}" for f in failures]}
+                )
+                await self._d.code_runs.save(rejected)
+
+            written = await self._writer.run(job, execute, gate_note, mark)
             out, source, fallback_reason = written.out, written.source, written.fallback_reason
             if fallback_reason is not None:
                 payload = {"skill": ref, "reason": fallback_reason}
