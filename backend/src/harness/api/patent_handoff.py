@@ -9,11 +9,14 @@ is read from the step rows.
 from __future__ import annotations
 
 import json
+from collections.abc import Awaitable, Callable
+from dataclasses import replace
 from typing import Any
 from uuid import UUID
 
 from harness.api.agui.seams import PendingInterrupt
 from harness.api.chat_cards import selection_card
+from harness.api.handoff_records import HandoffRecords
 from harness.core.approvals import ApprovalService
 from harness.core.loop import LoopDeps
 from harness.core.loop.state import LoopState
@@ -22,7 +25,14 @@ from harness.domain.context import StepContext
 from harness.domain.errors import CodeRunFailed, NotFound
 from harness.domain.loop import AgentManifest
 from harness.domain.records import StepRecord
-from harness.domain.types import ArtifactStatus, StepStatus, VersionRef
+from harness.domain.types import (
+    ArtifactStatus,
+    CodeSource,
+    CodeWriter,
+    ExecutionMode,
+    StepStatus,
+    VersionRef,
+)
 from harness.ports import ArtifactStore, RunStore, StepStore
 
 type Json = dict[str, Any]  # Any: skill results and params are JSON
@@ -38,10 +48,30 @@ FINISHED = frozenset({StepStatus.DONE, StepStatus.STALE, StepStatus.BLOCKED})
 class Handoff:
     """What `select` produced: packets to ask about, and notes about the drafts left out."""
 
-    def __init__(self, approval_ids: list[str], notes: list[str], asked: list[str]) -> None:
+    def __init__(
+        self,
+        approval_ids: list[str],
+        notes: list[str],
+        asked: list[str],
+        built: list[str] | None = None,
+    ) -> None:
         self.approval_ids = approval_ids
         self.notes = notes
         self.asked = asked  # the candidates a send was requested for
+        self.built = built  # the candidates whose packet exists; None: not a build
+
+
+class Built:
+    """What `build` made: the ready-to-ask packets and notes about candidates it could not
+    prepare."""
+
+    def __init__(self, packets: list[Json], notes: list[str]) -> None:
+        self.packets = packets  # `{candidate, packet_id, version, readiness}` as saved
+        self.notes = notes
+
+    @property
+    def built(self) -> list[str]:
+        return sorted(str(p["candidate"]) for p in self.packets)
 
 
 class PatentHandoff:
@@ -56,6 +86,9 @@ class PatentHandoff:
     ) -> None:
         self._deps = deps
         self._code = step_runner(deps, manifest)
+        # the tested scripts, run when the model's code saved nothing usable (code mode only)
+        self._script = step_runner(replace(deps, code_writer=CodeWriter.SCRIPT), manifest)
+        self._records = HandoffRecords(artifacts)
         self._approvals = approvals
         self._artifacts = artifacts
         self._steps = steps
@@ -131,25 +164,112 @@ class PatentHandoff:
         other_forms: dict[str, list[str]] | None = None,
         save_selection: bool = True,
     ) -> Handoff:
-        """Forms, field checks and packets for `chosen`, then one approval request for each
-        ready packet of `ask_for`. A recheck calls this with a `prefix` so its steps are its own,
-        with `other_forms` (forms kept as they are) so the field checks still cover them, and
-        with `save_selection` off so the person's own selection is left as it is."""
-        sel = {"selected": chosen}
-        fill = {**sel, "save_selection": save_selection}
-        filled = await self._step(
-            user_id, thread_id, run_id, "prepare", prefix + "fill", "fill-disclosure-forms", fill
+        """Forms, field checks and packets for `chosen` (`build`), then one approval request
+        for each ready packet of `ask_for`. A recheck calls this with a `prefix` so its steps
+        are its own, with `other_forms` (forms kept as they are) so the field checks still cover
+        them, and with `save_selection` off so the person's own selection is left as it is."""
+        built = await self.build(
+            user_id, thread_id, run_id, chosen, prefix, other_forms, save_selection
         )
-        forms = {f["candidate"]: f["form_ids"] for f in filled["forms"]}
-        await self._list_forms(user_id, run_id, prefix + "fill", forms)
-        await self._step(
-            user_id, thread_id, run_id, "prepare", prefix + "validate", "validate-fields",
-            {"forms": {**(other_forms or {}), **forms}},
+        asked = await self.ask(user_id, thread_id, run_id, prefix, built.packets, ask_for)
+        return Handoff(asked.approval_ids, [*built.notes, *asked.notes], asked.asked, built.built)
+
+    async def build(
+        self,
+        user_id: UUID,
+        thread_id: str,
+        run_id: str,
+        chosen: list[str],
+        prefix: str = "",
+        other_forms: dict[str, list[str]] | None = None,
+        save_selection: bool = True,
+    ) -> Built:
+        """The fill, field-check and packet steps. What each saved is read from the saved
+        artifacts, by kind and candidate. A candidate whose step saved nothing usable gets the
+        tested script as a fallback step, and one still missing is named in `notes`; nothing
+        here raises for a bad step."""
+        fill = {"selected": chosen, "save_selection": save_selection}
+        who = (user_id, thread_id, run_id)
+        forms, notes = await self._skill(
+            *who, "prepare", prefix + "fill", "fill-disclosure-forms", chosen, fill,
+            lambda _: self._records.forms(user_id, chosen),
         )  # fmt: skip
-        built = await self._step(
-            user_id, thread_id, run_id, "packet", prefix + PACKET_STEP, "build-counsel-packet", sel
+        have = [c for c in chosen if c in forms]
+        if have:
+            await self._list_forms(user_id, run_id, prefix + "fill", forms)
+            _, said = await self._skill(
+                *who, "prepare", prefix + "validate", "validate-fields", have,
+                {"forms": {**(other_forms or {}), **forms}},
+                lambda r: self._validated(user_id, r, have),
+            )  # fmt: skip
+            notes += said
+        packets, said = await self._skill(
+            *who, "packet", prefix + PACKET_STEP, "build-counsel-packet", have,
+            {"selected": have}, lambda r: self._packets_of(user_id, r),
+        )  # fmt: skip
+        return Built(list(packets.values()), [*notes, *said])
+
+    async def request(
+        self,
+        user_id: UUID,
+        thread_id: str,
+        run_id: str,
+        name: str,
+        packets: list[Json],
+        recipient: str = RECIPIENT,
+    ) -> list[Json]:
+        """The `request-handoff` skill as a step: the tool door raises an approval for each
+        ready packet. Returns the saved `handoff-request` rows (candidate, packet, status)."""
+        params = {"packets": packets, "recipient": recipient}
+        record = await self._run(
+            user_id, thread_id, run_id, "handoff", name, "request-handoff", params
         )
-        return await self.ask(user_id, thread_id, run_id, prefix, built["packets"], ask_for)
+        return await self._records.requests(user_id, record.outputs)
+
+    async def _validated(
+        self, user_id: UUID, record: StepRecord, who: list[str]
+    ) -> dict[str, bool]:
+        """The candidates the step's saved `field-validation` covers."""
+        for ref in reversed(record.outputs):
+            row = await self._artifacts.get(user_id, ref.id, ref.version)
+            if row is not None and row.kind == "field-validation":
+                body = json.loads(row.content)
+                return {c: True for c in who if isinstance(body, dict) and c in body}
+        return {}
+
+    async def _packets_of(self, user_id: UUID, record: StepRecord) -> dict[str, Json]:
+        packets = await self._records.packets(user_id, record.outputs)
+        return {p["candidate"]: p for p in packets}
+
+    async def _skill[T](
+        self,
+        user_id: UUID,
+        thread_id: str,
+        run_id: str,
+        phase: str,
+        name: str,
+        skill: str,
+        who: list[str],
+        params: Json,
+        read: Callable[[StepRecord], Awaitable[dict[str, T]]],
+    ) -> tuple[dict[str, T], list[str]]:
+        """One skill step for `who`, then what it saved by candidate. When the model's code
+        saved nothing usable for someone, the tested script runs as a fallback step; whoever
+        is still missing after that is named in a note. Never raises for a bad run."""
+        record = await self._run(user_id, thread_id, run_id, phase, name, skill, params)
+        found = await read(record) if record.status is StepStatus.DONE else {}
+        if all(c in found for c in who):
+            return found, []
+        reason = record.fallback_reason or record.blocker or "nothing usable was saved"
+        ran = ""
+        if self._deps.mode is ExecutionMode.CODE and record.code_source is CodeSource.MODEL:
+            ran = "; the tested script ran as a fallback"
+            record = await self._run(
+                user_id, thread_id, run_id, phase, f"{name}-fallback", skill, params,
+                fallback=reason,
+            )  # fmt: skip
+            found = await read(record) if record.status is StepStatus.DONE else {}
+        return found, [f"Preparing {c} failed: {reason}{ran}" for c in who if c not in found]
 
     async def ask(
         self,
@@ -217,7 +337,7 @@ class PatentHandoff:
             fill.model_copy(update={"outputs": [*fill.outputs, *refs], "seq": None})
         )
 
-    async def _step(
+    async def _run(
         self,
         user_id: UUID,
         thread_id: str,
@@ -227,9 +347,12 @@ class PatentHandoff:
         skill: str | None,
         params: Json,
         code: str | None = None,
-    ) -> Json:
+        fallback: str | None = None,
+    ) -> StepRecord:
         """One skill (or a small piece of glue code) through `CodeStep`, recorded before and
-        after."""
+        after. With `fallback` (the reason) the tested script runs instead of the model's code
+        and the step is recorded as a fallback. Returns the finished record; a bad run is a
+        record with its status, not an exception."""
         ctx = StepContext(
             user_id=user_id, run_id=run_id, thread_id=thread_id, step_id=f"{run_id}-{name}",
             agent=AGENT, phase=phase,
@@ -247,19 +370,30 @@ class PatentHandoff:
             "run_id": run_id,
             "message": "",
         }
-        record, _ = await self._code.run(state, ctx, base, skill, glue, params)
-        await self._steps.append(record.model_copy(update={"finished_at": self._deps.clock.now()}))
+        runner = self._code if fallback is None else self._script
+        record, _ = await runner.run(state, ctx, base, skill, glue, params)
+        update: Json = {"finished_at": self._deps.clock.now()}
+        if fallback is not None:
+            update |= {"code_source": CodeSource.FALLBACK, "fallback_reason": fallback}
+        record = record.model_copy(update=update)
+        await self._steps.append(record)
+        return record
+
+    async def _step(
+        self,
+        user_id: UUID,
+        thread_id: str,
+        run_id: str,
+        phase: str,
+        name: str,
+        skill: str | None,
+        params: Json,
+        code: str | None = None,
+    ) -> None:
+        """A step whose failure ends the caller's work (the selection, a gap answer, a redo)."""
+        record = await self._run(user_id, thread_id, run_id, phase, name, skill, params, code)
         if record.status is not StepStatus.DONE:
             raise CodeRunFailed(f"{skill or 'selection'}: {record.blocker}")
-        code_run = (
-            await self._deps.code_runs.get(user_id, ctx.step_id, record.code_hash)
-            if record.code_hash
-            else None
-        )
-        if code_run is None or code_run.result is None:
-            raise CodeRunFailed(f"step {ctx.step_id} has no stored result")
-        result: Json = json.loads(code_run.result)
-        return result
 
 
 _SAVE_SELECTION = """import json

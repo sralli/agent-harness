@@ -3,7 +3,7 @@ name: request-handoff
 description: Request the send of each packet to counsel. A draft packet is never requested; the request pauses for a separate approval.
 metadata:
   version: "1"
-tools: [artifacts.get, packets.request_send]
+tools: [artifacts.get, artifacts.save, packets.request_send]
 outputs:
   - kind: handoff-request
     required: false
