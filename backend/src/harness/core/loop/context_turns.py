@@ -23,6 +23,7 @@ from harness.core.loop.context_policy import (
 )
 from harness.domain.context import StepContext
 from harness.domain.decisions import SummarizeOut
+from harness.domain.errors import EmptyModelReply
 from harness.domain.results import ModelInputs
 from harness.domain.types import EventKind, Purpose
 from harness.ports import Clock, ModelCallStore, ModelPort
@@ -101,12 +102,15 @@ class ContextTurns:
             "summary_so_far": plan.state.summary,
             "summarize": {"from": plan.state.folded, "through": window.through(rows)},
         }
-        out = await self._model.decide(
-            Purpose.SUMMARIZE,
-            ModelInputs(facts=asked, instructions=instructions, context=plan.view),
-            SummarizeOut,
-            ctx,
-        )
+        try:
+            out = await self._model.decide(
+                Purpose.SUMMARIZE,
+                ModelInputs(facts=asked, instructions=instructions, context=plan.view),
+                SummarizeOut,
+                ctx,
+            )
+        except EmptyModelReply:  # the step goes on with the trimmed history
+            return window.skip_summary(rows, plan)
         return window.fold(rows, plan, out.text)
 
     async def finish(self, window: ContextWindow, ctx: StepContext, turn: Turn) -> None:

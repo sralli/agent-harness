@@ -29,7 +29,7 @@ CHARS_PER_TOKEN = 4
 PREVIEW_CHARS = 120
 TRIM_NOTE = "Result trimmed to save context. The full result is in the tool call log."
 type Row = dict[str, Any]  # Any: one JSON history row
-type Kind = Literal["trim", "idle", "summary"]
+type Kind = Literal["trim", "idle", "summary", "summary_skipped"]
 
 
 @dataclass(frozen=True)
@@ -126,6 +126,7 @@ class ContextWindow:
         self._s = settings
         self._base = base_tokens  # the stable facts, the system text and the tool list
         self._state = WindowState()
+        self._hold = 0  # no summary is asked for until the history is this long
 
     @property
     def state(self) -> WindowState:
@@ -170,7 +171,7 @@ class ContextWindow:
         plan = trimmed or Plan(state, self._view(history, state))
         size = self.tokens(history, plan.state)
         foldable = len(history) - plan.state.folded > self._s.keep_recent
-        if size > self._s.summary_tokens and foldable:
+        if size > self._s.summary_tokens and foldable and len(history) >= self._hold:
             return Plan(plan.state, plan.view, plan.compactions, wants_summary=True)
         return plan
 
@@ -183,6 +184,14 @@ class ContextWindow:
         after = self.tokens(history, state)
         done = [*plan.compactions, Compaction("summary", before, after)]
         return Plan(state, self._view(history, state), done)
+
+    def skip_summary(self, history: list[Row], plan: Plan) -> Plan:
+        """The summary could not be written: keep the trimmed history, say so, and do not ask
+        again until `keep_recent` more rows exist."""
+        self._hold = len(history) + self._s.keep_recent
+        size = self.tokens(history, plan.state)
+        done = [*plan.compactions, Compaction("summary_skipped", size, size)]
+        return Plan(plan.state, plan.view, done)
 
     def through(self, history: list[Row]) -> int:
         """The position a summary would cover up to (exclusive): all but the last K rows."""

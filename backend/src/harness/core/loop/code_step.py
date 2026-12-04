@@ -191,8 +191,11 @@ class CodeStep:
             raised = _approvals(out)
             question = _question(out.result)
             reads_answers = skill is not None and "answers" in skill.inputs
+            if question and question["question"] in {q["question"] for q in state.get("qa", [])}:
+                question = None  # asked and answered already: it is not asked again
             if skill_name is not None and not (question and not raised and reads_answers):
-                # a skill that asked and reads the answers runs again once the person has answered
+                # a skill that asked something new and reads the answers runs again once the
+                # person has answered
                 update["done_skills"] = [*state.get("done_skills", []), skill_name]
             if raised:  # the run pauses on the first; the rest wait their turn
                 update["pending"], update["approval_queue"] = raised[0], raised[1:]
