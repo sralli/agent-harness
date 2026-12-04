@@ -222,3 +222,41 @@ test("half-written markdown is closed before it is drawn", () => {
   assert.equal(repairMarkdown("```js\nlet a = 1"), "```js\nlet a = 1\n```");
   assert.equal(repairMarkdown("All **done** and `ok` [1]."), "All **done** and `ok` [1].");
 });
+
+test("an open card stays visible when the run that answered it is rejected", async () => {
+  const rejected: AgUiEvent[] = [{ type: "RUN_STARTED", threadId: "t", runId: "r1" }, { type: "RUN_ERROR", message: "choose a candidate on the card above" }];
+  let s: ChatState = reduce(initialState, { type: "RUN_STARTED", threadId: "t", runId: "r1" });
+  s = reduce(s, SELECTION);
+  assert.equal(s.pending?.id, "select-r1");
+  for (const e of rejected) s = reduce(s, e);
+  assert.equal(s.pending?.id, "select-r1"); // RUN_STARTED no longer clears it
+  assert.equal(s.error, "choose a candidate on the card above");
+  assert.equal(reduce(s, { type: "RUN_FINISHED", threadId: "t", runId: "r1", outcome: { type: "success" } }).pending, null); // the server's own end says it is closed
+});
+
+test("a second answer to the same card is not sent while the first is processed", async () => {
+  const { fetchFn, calls } = stoppableFetch(WORKING, []);
+  const controller = newController(fetchFn);
+  const pending = reduce(initialState, SELECTION).pending;
+  (controller as unknown as { state: ChatState }).state = { ...initialState, threadId: "t", runId: "r1", pending, answering: true };
+  await controller.answer(pending as never, { first: "INV-1" });
+  assert.equal(calls.length, 0); // nothing went to the server
+});
+
+test("after Stop, a recovery that reconnects on a thread with nothing open adds no empty turn", async () => {
+  const { fetchFn, calls } = hangingFetch(WORKING, [{ type: "RUN_FINISHED", threadId: "t", runId: "r2", outcome: { type: "success" } }]);
+  const withNewRun = async (url: string, init?: RequestInit): Promise<Response> => {
+    const res = await fetchFn(url, init);
+    if (calls.filter((c) => c.url.endsWith("/agui")).length < 2) return res;
+    const text = (await res.text()).replaceAll('"runId":"r1"', '"runId":"r2"'); // the server names a fresh run for the reconnect
+    return new Response(text, { status: 200, headers: { "Content-Type": "text/event-stream" } });
+  };
+  const controller = newController(withNewRun);
+  const sending = controller.send("research");
+  await waitFor(() => controller.snapshot.messages.at(-1)?.content === "Working on");
+  await controller.stop();
+  await sending;
+  assert.equal(calls.filter((c) => c.url.endsWith("/agui")).length, 2);
+  assert.deepEqual(controller.snapshot.turns.map((t) => t.runId), ["r1"]); // no empty turn for r2
+  assert.equal(controller.snapshot.running, false);
+});

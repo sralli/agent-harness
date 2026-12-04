@@ -10,6 +10,7 @@ export const ROUTES = {
   stop: (runId: string) => `/agui/runs/${encodeURIComponent(runId)}/stop`, // POST: cancel the run's work, keep its text
   runHistory: (runId: string) => `/runs/${encodeURIComponent(runId)}/history`,
   artifact: (id: string, version: number | null) => `/artifacts/${encodeURIComponent(id)}${version === null ? "" : `?version=${version}`}`,
+  download: (id: string, version: number | null) => `/artifacts/${encodeURIComponent(id)}/download${version === null ? "" : `?version=${version}`}`,
 } as const;
 
 export interface RunAgentInput {

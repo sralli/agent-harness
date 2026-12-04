@@ -28,24 +28,24 @@ comparison (tokens, quality) needs `ANTHROPIC_API_KEY` and is not part of this r
 
 | story part | code | tools |
 | --- | --- | --- |
-| 1 agents | 0.69 | 0.37 |
-| 2 selection, approval, send | 0.36 | 0.12 |
-| 3 change, restart, recheck | 0.27 | 0.13 |
+| 1 agents | 0.49 | 0.28 |
+| 2 selection, approval, send | 0.25 | 0.08 |
+| 3 change, restart, recheck | 0.18 | 0.09 |
 
 | loop phase (step records) | code | tools |
 | --- | --- | --- |
 | patent/compare | 0.000 | 0.000 |
-| patent/intake | 0.105 | 0.034 |
+| patent/intake | 0.072 | 0.023 |
 | patent/packet | 0.000 | 0.000 |
-| patent/prior_art | 0.046 | 0.012 |
+| patent/prior_art | 0.034 | 0.009 |
 | patent/recommend | 0.000 | 0.000 |
 | patent/select | 0.000 | 0.000 |
-| research/check | 0.050 | 0.032 |
-| research/discover | 0.085 | 0.024 |
-| research/publish | 0.043 | 0.003 |
-| research/scope | 0.042 | 0.005 |
-| research/synthesize | 0.138 | 0.168 |
-| research/voice | 0.042 | 0.005 |
+| research/check | 0.037 | 0.026 |
+| research/discover | 0.059 | 0.019 |
+| research/publish | 0.029 | 0.002 |
+| research/scope | 0.032 | 0.003 |
+| research/synthesize | 0.100 | 0.131 |
+| research/voice | 0.030 | 0.005 |
 
 ## Tool calls per step
 
@@ -83,6 +83,7 @@ comparison (tokens, quality) needs `ANTHROPIC_API_KEY` and is not part of this r
 | competitor-matrix | 1 | 1 | yes |
 | counsel-questions | 1 | 1 | yes |
 | counsel_packet | 3 | 3 | yes |
+| document | 4 | 4 | yes |
 | experiment | 1 | 1 | yes |
 | feature-matrix | 2 | 2 | yes |
 | field-validation | 2 | 2 | yes |
@@ -100,6 +101,13 @@ comparison (tokens, quality) needs `ANTHROPIC_API_KEY` and is not part of this r
 | selection | 2 | 2 | yes |
 | typed-findings | 1 | 1 | yes |
 | voice-of-customer | 1 | 1 | yes |
+
+## Documents built from the stored records
+
+| mode | documents | files |
+| --- | --- | --- |
+| code | 4 | competitor-landscape-v1.md, counsel-packet-INV-1-v1.md, counsel-packet-INV-4-v1.md, invention-review-memo-v1.md |
+| tools | 4 | competitor-landscape-v1.md, counsel-packet-INV-1-v1.md, counsel-packet-INV-4-v1.md, invention-review-memo-v1.md |
 
 ## Quality (same checks, each mode)
 

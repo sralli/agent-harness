@@ -14,6 +14,8 @@ from uuid import UUID
 
 from harness.api.agui.artifact_view import ArtifactDescriber
 from harness.api.agui.seams import CustomSignal
+from harness.api.documents.narrative import Narrative, validated_narrative
+from harness.api.documents.service import DocumentService
 from harness.api.report_models import FollowUp, ReportFinding, ReportStats, RunReportBody
 from harness.api.report_patent import PatentFindings
 from harness.api.report_records import RunRecords
@@ -49,7 +51,10 @@ INSTRUCTIONS = (
     "and the `prompt` a person would send, inside the scope of the listed agents. You may reword "
     "`suggested_follow_ups`. Put the finding ids (F1...) and source ids you rely on in "
     "`mentions`; mention only ids that were given. Never say whether anything is patentable and "
-    "never give a legal opinion."
+    "never give a legal opinion. `summary`: one short paragraph (two or three sentences) for the "
+    "top of the written document, and `meaning`: one short paragraph on what the findings mean "
+    "for the person's next step. Both restate only the given findings, with the same [F2] "
+    "markers, no links and no new facts."
 )
 
 
@@ -87,7 +92,9 @@ class RunReport:
         model: ModelPort,
         agents: AgentRegistry,
         clock: Clock,
+        documents: DocumentService,
     ) -> None:
+        self._documents = documents
         self._artifacts = artifacts
         self._steps = steps
         self._tool_calls = tool_calls
@@ -128,7 +135,7 @@ class RunReport:
             agent=agent,
             phase="report",
         )
-        said, asked = await self.words(ctx, agent, status, findings, stats)
+        said, asked, narrative = await self.words(ctx, agent, status, findings, stats)
         shown, cited = numbered(said or overview(agent, findings, status), findings)
         body = RunReportBody(
             title=f"{agent.capitalize()} run report",
@@ -153,11 +160,13 @@ class RunReport:
             inputs,
         )
         summary = await self._describer.describe(user_id, saved)
+        cards = await self._documents.sync(user_id, thread_id, {agent: narrative}, agent)
         return [
             CustomSignal(name="report.ready", value=body.model_dump(mode="json")),
             CustomSignal(
                 name="artifact.saved", value={"run_id": run_id, **summary.model_dump(mode="json")}
             ),
+            *(CustomSignal(name="document.ready", value=c.model_dump(mode="json")) for c in cards),
         ]
 
     async def words(
@@ -167,8 +176,9 @@ class RunReport:
         status: str,
         findings: list[ReportFinding],
         stats: ReportStats,
-    ) -> tuple[str | None, list[FollowUp]]:
-        """The model's overview and follow-ups after validation; (None, []) when it cannot help."""
+    ) -> tuple[str | None, list[FollowUp], Narrative]:
+        """The model's overview, follow-ups and document paragraphs after validation; the
+        first two are (None, []) and the paragraphs empty when the call cannot help."""
         facts: dict[str, object] = {
             "agent": agent,
             "status": status,
@@ -196,5 +206,6 @@ class RunReport:
             )
         except Exception:  # noqa: BLE001  # the report must never fail the run: any model error falls back
             log.warning("the report model call failed; using the rule-based text", exc_info=True)
-            return None, []
-        return validated(out, findings, agent)
+            return None, [], Narrative()
+        shown, kept = validated(out, findings, agent)
+        return shown, kept, validated_narrative(out, findings, agent)

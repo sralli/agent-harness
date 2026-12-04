@@ -1,5 +1,5 @@
 import { AgUiClient } from "./client";
-import { initialState, reduce, withSteps, type ChatState } from "./chatState";
+import { initialState, reduceWith, withSteps, type ChatState } from "./chatState";
 import type { AgUiEvent, ApprovalInterrupt, QuestionInterrupt, ResumePayload } from "./contract";
 import { answerPayload, approvePayload, editPayload, rejectPayload } from "./resume";
 
@@ -59,8 +59,8 @@ export class ChatController {
     return () => this.observers.delete(fn);
   }
 
-  private apply(event: AgUiEvent): void {
-    this.state = reduce(this.state, event);
+  private apply(event: AgUiEvent, startsTurn = true): void {
+    this.state = reduceWith(this.state, event, startsTurn);
     if (event.type === "RUN_STARTED") this.startedRun = event.runId;
     if (event.type === "RUN_FINISHED" || event.type === "RUN_ERROR") this.terminal = true;
     if (event.type === "RUN_STARTED" || event.type === "RUN_FINISHED") {
@@ -81,13 +81,13 @@ export class ChatController {
     });
   }
 
-  private consume(open: (signal: AbortSignal) => Promise<AsyncGenerator<AgUiEvent>>): Promise<void> {
+  private consume(open: (signal: AbortSignal) => Promise<AsyncGenerator<AgUiEvent>>, startsTurn = true): Promise<void> {
     const abort = new AbortController();
     this.abort = abort;
     this.terminal = false;
     const work = (async () => {
       try {
-        for await (const e of await open(abort.signal)) this.apply(e);
+        for await (const e of await open(abort.signal)) this.apply(e, startsTurn);
         // A stream that closes without the server's last event is a lost connection, not a finished run.
         if (!this.terminal && !abort.signal.aborted) this.apply({ type: "RUN_ERROR", message: "Connection lost" });
       } catch (err) {
@@ -118,7 +118,7 @@ export class ChatController {
     }
     this.abort?.abort();
     if (runId !== null) this.apply({ type: "CUSTOM", name: "run.stopped", value: { run_id: runId } });
-    await this.consume(() => this.client.reconnect(threadId, runId ?? "")); // the server's closing event, with any open card
+    await this.consume(() => this.client.reconnect(threadId, runId ?? ""), false); // the server's closing event, with any open card; a fresh run id there adds no empty turn
   }
 
   async send(text: string): Promise<void> {
@@ -135,7 +135,7 @@ export class ChatController {
 
   private async resume(payload: ResumePayload): Promise<void> {
     const { threadId, runId } = this.state;
-    if (threadId === null || runId === null || this.state.pending === null) return;
+    if (threadId === null || runId === null || this.state.pending === null || this.state.answering) return;
     this.state = { ...this.state, answering: true }; // Stop hides until the server has taken the answer
     this.notify();
     await this.consume((signal) => this.client.resume(threadId, runId, payload, signal));

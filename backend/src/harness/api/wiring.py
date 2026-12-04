@@ -64,6 +64,8 @@ from harness.api.boot import BootLock, build_boot, recover
 from harness.api.capabilities import Capabilities
 from harness.api.change_command import ChangeCommand
 from harness.api.chat_graph import ChatGraph
+from harness.api.documents.files import OutputWriter
+from harness.api.documents.service import DocumentService
 from harness.api.gap_questions import GapQuestions
 from harness.api.mode_events import ModeStamped
 from harness.api.open_questions import OpenQuestions
@@ -108,6 +110,7 @@ from harness.ports import (
 
 log = logging.getLogger("harness.wiring")
 BACKEND = Path(__file__).resolve().parents[3]
+DEFAULT_OUTPUT_DIR = BACKEND / "var" / "outputs"  # HARNESS_OUTPUT_DIR overrides it
 MAX_CALLS_PER_RUN = 200
 
 
@@ -197,6 +200,7 @@ class ChatStack:
     ids: IdFactory
     clock: Clock
     model_mode: str
+    documents: DocumentService
     open: Callable[[], Awaitable[None]]  # run once in the serving event loop
     close: Callable[[], Awaitable[None]]
 
@@ -362,10 +366,13 @@ def build_chat(
     recheck = RecheckCommand(handoff, runs, artifacts, steps, approvals, ids, clock)
     gaps = GapQuestions(handoff, artifacts, steps, clock)
     capabilities = Capabilities(registry)
+    writer = OutputWriter(Path(env.get("HARNESS_OUTPUT_DIR") or DEFAULT_OUTPUT_DIR))
+    documents = DocumentService(artifacts, runs, steps, clock, writer)
     graph = ChatGraph(
         loop, handoff, flow, artifacts, runs, ids, change, recheck,
         OpenQuestions(runs, steps), gaps, ReadinessCommand(artifacts, gaps),
-        RunReport(artifacts, steps, tool_calls, model, registry, clock), capabilities,
+        RunReport(artifacts, steps, tool_calls, model, registry, clock, documents),
+        capabilities, documents,
     )  # fmt: skip
     lock = BootLock(database_url or None)
     boot = build_boot(
@@ -386,6 +393,7 @@ def build_chat(
         ids,
         clock,
         model_mode,
+        documents,
         opener(pool, saver, change.restore, lambda: recover(boot), lock),
         closer(pool, lock),
     )

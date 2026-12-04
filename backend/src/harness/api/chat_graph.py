@@ -25,6 +25,7 @@ from harness.api.change_command import ChangeCommand
 from harness.api.change_summary import CommandReply
 from harness.api.chat_cards import question_card
 from harness.api.chat_tables import competitor_table, recommendation_table
+from harness.api.documents.service import DocumentService
 from harness.api.gap_questions import GapQuestions
 from harness.api.open_questions import OpenQuestions
 from harness.api.patent_handoff import AGENT, SELECT_GATE, PatentHandoff
@@ -74,7 +75,9 @@ class ChatGraph:
         readiness: ReadinessCommand,
         reports: RunReport,
         capabilities: Capabilities,
+        documents: DocumentService,
     ) -> None:
+        self._documents = documents
         self._reports = reports
         self._capabilities = capabilities
         self._readiness = readiness
@@ -207,6 +210,8 @@ class ChatGraph:
             f"Selected {', '.join(chosen)}. Forms, field checks and packets are built. "
             + "; ".join(made.notes)
         )
+        for signal in await self._document_signals(user_id, thread_id, "patent"):
+            yield signal
         async for signal in self._next(user_id, thread_id):
             yield signal
 
@@ -214,11 +219,25 @@ class ChatGraph:
         self, user_id: UUID, thread_id: str, run_id: str
     ) -> AsyncIterator[GraphSignal]:
         """Rerun the stale work, then show whatever now waits for a person (a fresh approval)."""
-        for signal in self._reply(await self._rechecks.recheck(user_id, thread_id, run_id)):
+        text, *result = self._reply(await self._rechecks.recheck(user_id, thread_id, run_id))
+        yield text
+        # the rebuilt documents come before the result, which stays the last card of the run
+        for signal in await self._document_signals(user_id, thread_id, None, only_changed=True):
+            yield signal
+        for signal in result:
             yield signal
         still = await self.pending_interrupt(user_id, thread_id)
         if still is not None:
             yield AskInterrupt(interrupt=still)
+
+    async def _document_signals(
+        self, user_id: UUID, thread_id: str, agent: str | None, only_changed: bool = False
+    ) -> list[GraphSignal]:
+        """`document.ready` for the documents the thread's records now allow."""
+        cards = await self._documents.sync(
+            user_id, thread_id, None, agent, only_changed, stale_only=only_changed
+        )
+        return [CustomSignal(name="document.ready", value=c.model_dump(mode="json")) for c in cards]
 
     def _reply(self, reply: CommandReply) -> list[GraphSignal]:
         events: list[GraphSignal] = []

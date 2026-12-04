@@ -1,6 +1,8 @@
 "use client";
 import { useEffect, useRef } from "react";
 import { CopyChip } from "../CopyChip";
+import { DocumentView } from "../documents/DocumentView";
+import { documentText } from "../documents/model";
 import { Chip, btnGhost } from "../ui";
 import { renderBody, type ArtifactBody, type FieldRow } from "./render";
 import { staleNote, switchableVersions, targetOfInput, versionTarget, type ArtifactDetail, type ArtifactTarget } from "./open";
@@ -63,7 +65,7 @@ export function ArtifactViewer({ detail, error, loading, onClose, onOpen }: { de
   return (
     <div className="fixed inset-0 z-40 flex justify-end bg-ink/20" onClick={onClose}>
       <aside role="dialog" aria-modal="true" aria-label={detail ? `${detail.name} version ${detail.version}` : "Artifact"} onClick={(e) => e.stopPropagation()}
-        className="flex h-full w-full flex-col gap-3 overflow-y-auto bg-canvas p-5 shadow-float sm:max-w-xl">
+        className="flex h-full w-full flex-col gap-3 overflow-y-auto bg-canvas p-5 shadow-float sm:max-w-xl sm:data-[doc=true]:max-w-3xl" data-doc={detail?.kind === "document"}>
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0 space-y-1">
             <h2 className="text-base font-medium text-ink">{detail?.name ?? "Artifact"}</h2>
@@ -100,7 +102,9 @@ export function ArtifactViewer({ detail, error, loading, onClose, onOpen }: { de
               </section>
             )}
             {detail.detail && <p className="text-sm text-ink-2">{detail.detail}</p>}
-            <Body body={renderBody(detail.kind, detail.content)} />
+            {detail.kind === "document" && documentText(detail.content) !== null
+              ? <DocumentView markdown={documentText(detail.content) ?? ""} />
+              : <Body body={renderBody(detail.kind, detail.content)} />}
           </>
         )}
       </aside>

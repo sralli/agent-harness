@@ -96,8 +96,8 @@ async def test_changes_emits_a_summary_and_leaves_the_recheck_to_the_person() ->
         assert set(ref) == {"id", "version", "kind", "name"} and isinstance(ref["version"], int)
         assert ref["name"]
     assert {r["kind"] for r in value["rerun"]} == {
-        "feature-matrix", "recommendations", "form", "counsel_packet",
-    }  # fmt: skip
+        "feature-matrix", "recommendations", "form", "counsel_packet", "document",
+    }  # fmt: skip  # the documents built from them are rebuilt too
     assert value["blocked"]  # the contributor question holds the INV-1 work for a person
     kept = {r["kind"] for r in value["kept"]}
     assert {"form", "counsel_packet", "invention-record-inv-4"} <= kept  # INV-4 stays current

@@ -86,6 +86,13 @@ export class AgUiClient {
     if (!res.ok) throw new HttpError(res.status, `artifact failed (${res.status})`);
     return (await res.json()) as ArtifactDetail;
   }
+
+  /** A document as text, for Download. The server answers only its owner. */
+  async download(id: string, version: number | null): Promise<string> {
+    const res = await this.fetchFn(this.baseUrl + ROUTES.download(id, version), { headers: this.headers() });
+    if (!res.ok) throw new HttpError(res.status, `download failed (${res.status})`);
+    return res.text();
+  }
 }
 
 export async function signIn(base: string, f: FetchLike, email: string, password: string): Promise<string> {
