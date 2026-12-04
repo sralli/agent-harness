@@ -58,9 +58,12 @@ async function beforeRestart() {
   await send("Research who already solves room occupancy sensing and what customers say is missing.");
   const table = page.getByRole("table", { name: "Competitors" });
   await table.waitFor({ timeout: 90000 });
-  await page.getByText("Research finished").waitFor({ timeout: 30000 });
-  await caption("The run summary opens into its steps: real tool calls, counted per step; the failed page fetch stays visible.");
-  await page.getByText(/^Worked for/).first().click();
+  const report = page.getByRole("region", { name: "Run report" }).first();
+  await report.waitFor({ timeout: 60000 });
+  await page.getByRole("list", { name: "Follow-ups" }).waitFor({ timeout: 30000 });
+  await page.waitForFunction(() => document.querySelectorAll(".word-in").length === 0, null, { timeout: 30000 });
+  await caption("The answer streams in with numbered sources. The trace above it opens into the steps: real tool calls, counted per step; the failed page fetch stays visible.");
+  await page.getByRole("region", { name: "Run trace" }).first().getByRole("button").click();
   await center(page.getByLabel("Steps"));
   await pause(2500);
   await page.getByRole("tab", { name: "Outputs" }).click();

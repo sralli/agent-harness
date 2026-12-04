@@ -1,0 +1,86 @@
+// Plain words for the trace: what the run did, in sentences a person reads, never tool names.
+import { stepList, type CallView, type StepView, type TrackerState } from "../tracker/model";
+import { formatWorked, type StepRow } from "../tracker/views";
+
+// tool -> past-tense verb, singular noun, plural noun, and what a failed call says
+const TOOLS: Record<string, [string, string, string, string]> = {
+  "products.search": ["searched", "product", "products", "A product search failed"],
+  "pages.fetch": ["fetched", "page", "pages", "A page could not be fetched"],
+  "reviews.query": ["read", "review set", "review sets", "A review lookup failed"],
+  "keywords.query": ["looked up", "keyword", "keywords", "A keyword lookup failed"],
+  "companies.resolve": ["matched", "company", "companies", "A company match failed"],
+  "evidence.excerpt": ["saved", "excerpt", "excerpts", "An excerpt could not be saved"],
+  "patents.search": ["searched", "patent list", "patent lists", "A patent search failed"],
+  "patents.fetch": ["read", "patent", "patents", "A patent could not be read"],
+  "patents.family": ["checked", "patent family", "patent families", "A family check failed"],
+  "docs.list": ["listed", "document set", "document sets", "A document list failed"],
+  "docs.read": ["read", "document", "documents", "A document could not be read"],
+  "artifacts.save": ["saved", "output", "outputs", "An output could not be saved"],
+  "artifacts.get": ["opened", "output", "outputs", "An output could not be opened"],
+  "forms.fill": ["filled", "form", "forms", "A form could not be filled"],
+  "forms.validate": ["checked", "form", "forms", "A form check failed"],
+  "packets.build": ["built", "packet", "packets", "A packet could not be built"],
+  "packets.request_send": ["requested", "send", "sends", "A send request failed"],
+};
+
+const humanTool = (tool: string): string => tool.replace(/[._]+/g, " ");
+const cap = (s: string): string => s.slice(0, 1).toUpperCase() + s.slice(1);
+
+/** "searched 8 products": one phrase for the calls of one tool. */
+export function toolPhrase(tool: string, count: number): string {
+  const w = TOOLS[tool];
+  return w === undefined ? `used ${humanTool(tool)} ${count} ${count === 1 ? "time" : "times"}` : `${w[0]} ${count} ${count === 1 ? w[1] : w[2]}`;
+}
+
+/** What one problem call says, in words: "A page could not be fetched (limit reached)". */
+export function problemText(call: CallView): string {
+  const base = TOOLS[call.tool]?.[3] ?? `${cap(humanTool(call.tool))} failed`;
+  if (call.outcome === "denied") return `${cap(humanTool(call.tool))} was not allowed`;
+  return call.outcome === "limit" ? `${base} (limit reached)` : base;
+}
+
+const callKey = (c: CallView): string => (c.argsSummary === "" ? c.callId : `${c.tool} ${c.argsSummary}`);
+
+/** The calls of a list that no earlier call repeated. A skill that reads an earlier result asks the tool door again; that is a re-read, not new work, so the trace counts the first ask only. */
+export function newCalls(calls: CallView[], seen: Set<string> = new Set()): CallView[] {
+  return calls.filter((c) => {
+    const k = callKey(c);
+    if (seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
+}
+
+/** Each step's own new calls, in step order. */
+export function freshByStep(rows: StepRow[]): Map<string, CallView[]> {
+  const seen = new Set<string>();
+  return new Map(rows.map((r) => [r.id, newCalls(r.calls, seen)]));
+}
+
+/** "searched 8 products": the tool phrases of a list of calls, in the order tools first appear. */
+export function phrases(calls: CallView[]): string[] {
+  const counts = new Map<string, number>();
+  for (const c of calls) counts.set(c.tool, (counts.get(c.tool) ?? 0) + 1);
+  return [...counts].filter(([tool]) => tool !== "artifacts.save").map(([tool, n]) => toolPhrase(tool, n));
+}
+
+/** The finished trace in one line: "Searched 8 products, fetched 6 pages · 1 failed". Without calls it says how long the run took. */
+export function pastSummary(s: TrackerState): string {
+  const fresh = newCalls(s.calls);
+  const said = phrases(fresh).slice(0, 3);
+  const failed = fresh.filter((c) => c.outcome !== "ok").length;
+  const head = said.length > 0 ? cap(said.join(", ")) : null;
+  const steps = stepList(s);
+  const starts = steps.flatMap((x) => (x.started_at ? [Date.parse(x.started_at)] : []));
+  const ends = steps.flatMap((x) => (x.finished_at ? [Date.parse(x.finished_at)] : []));
+  const ms = starts.length > 0 && ends.length > 0 ? Math.max(0, Math.max(...ends) - Math.min(...starts)) : null;
+  const base = head ?? (ms === null ? "Worked on it" : `Worked for ${formatWorked(ms)}`);
+  return failed > 0 ? `${base} · ${failed} failed` : base;
+}
+
+/** The step the run is on, in the present tense; null before the first step row arrives. */
+export function currentLabel(s: TrackerState): string | null {
+  const steps = stepList(s).filter((x: StepView) => x.skill !== null);
+  const live = [...steps].reverse().find((x) => x.status === "running") ?? steps[steps.length - 1];
+  return live === undefined ? null : (live.present ?? live.label);
+}

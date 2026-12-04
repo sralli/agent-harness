@@ -8,7 +8,7 @@ export function CopyChip({ value }: { value: string }) {
     <button
       type="button"
       title="Copy id"
-      className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] text-slate-600 hover:bg-slate-200"
+      className="rounded bg-surface px-1.5 py-0.5 font-mono text-[11px] text-ink-2 hover:bg-pressed"
       onClick={() => { void navigator.clipboard?.writeText(value).then(() => setCopied(true)).catch(() => setCopied(false)); }}
     >
       {copied ? "copied" : value}

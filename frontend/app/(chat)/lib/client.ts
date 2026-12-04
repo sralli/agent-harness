@@ -30,25 +30,26 @@ export class AgUiClient {
     return token ? { ...extra, Authorization: `Bearer ${token}` } : extra;
   }
 
-  private async post(input: RunAgentInput): Promise<AsyncGenerator<AgUiEvent>> {
+  private async post(input: RunAgentInput, signal?: AbortSignal): Promise<AsyncGenerator<AgUiEvent>> {
     const res = await this.fetchFn(this.baseUrl + ROUTES.agent, {
       method: "POST",
       headers: this.headers({ "Content-Type": "application/json", Accept: "text/event-stream" }),
       body: JSON.stringify(input),
+      signal,
     });
     if (!res.ok || !res.body) throw new HttpError(res.status, `agent request failed (${res.status})`);
     return readEvents(res.body);
   }
 
   /** Send a user message (the server resumes a pending interrupt or routes it). */
-  send(threadId: string, runId: string, messages: ChatMessage[]): Promise<AsyncGenerator<AgUiEvent>> {
-    return this.post({ threadId, runId, messages, state: {}, tools: [], context: [], forwardedProps: {} });
+  send(threadId: string, runId: string, messages: ChatMessage[], signal?: AbortSignal): Promise<AsyncGenerator<AgUiEvent>> {
+    return this.post({ threadId, runId, messages, state: {}, tools: [], context: [], forwardedProps: {} }, signal);
   }
 
   /** Answer a paused interrupt by its id. The server resumes the run it paused, never a new one. */
-  resume(threadId: string, runId: string, payload: ResumePayload): Promise<AsyncGenerator<AgUiEvent>> {
+  resume(threadId: string, runId: string, payload: ResumePayload, signal?: AbortSignal): Promise<AsyncGenerator<AgUiEvent>> {
     const resume = [{ interruptId: payload.interruptId, status: "resolved" as const, payload }];
-    return this.post({ threadId, runId, messages: [], state: {}, tools: [], context: [], resume, forwardedProps: {} });
+    return this.post({ threadId, runId, messages: [], state: {}, tools: [], context: [], resume, forwardedProps: {} }, signal);
   }
 
   /**
@@ -58,6 +59,12 @@ export class AgUiClient {
    */
   reconnect(threadId: string, runId: string): Promise<AsyncGenerator<AgUiEvent>> {
     return this.post({ threadId, runId, messages: [], state: {}, tools: [], context: [], forwardedProps: {} });
+  }
+
+  /** Ask the server to cancel the run's work. The run keeps its saved steps and can be asked about again. */
+  async stop(runId: string): Promise<void> {
+    const res = await this.fetchFn(this.baseUrl + ROUTES.stop(runId), { method: "POST", headers: this.headers() });
+    if (!res.ok && res.status !== 404) throw new HttpError(res.status, `stop failed (${res.status})`); // 404: the run already ended
   }
 
   async history(runId: string): Promise<RunHistory> {

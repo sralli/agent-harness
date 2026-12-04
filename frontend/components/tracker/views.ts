@@ -5,7 +5,7 @@ import { humanizeKind, outputs, stepList, type CallView, type Compaction, type F
 export interface CallGroup { tool: string; count: number }
 export interface StepRow {
   id: string; label: string; status: string; agent: string; phase: string; blocker: string | null; durationMs: number | null;
-  groups: CallGroup[]; problems: CallView[]; callCount: number; outputs: VersionRef[];
+  groups: CallGroup[]; problems: CallView[]; callCount: number; outputs: VersionRef[]; calls: CallView[];
 }
 
 // A skill step is followed by a glue row that only moves the loop to the next phase. It adds no
@@ -47,7 +47,7 @@ export function stepRows(s: TrackerState): StepRow[] {
     return {
       // a wait for a person ("missing: selection") is over once the step shows done
       id: st.step_id, label: st.label ?? humanizeKind(st.phase), status, agent: st.agent, phase: st.phase, blocker: status === "done" ? null : st.blocker,
-      durationMs: duration(st), groups: groupCalls(calls), problems: calls.filter((c) => c.outcome !== "ok"), callCount: calls.length, outputs: st.outputs,
+      durationMs: duration(st), groups: groupCalls(calls), problems: calls.filter((c) => c.outcome !== "ok"), callCount: calls.length, outputs: st.outputs, calls,
     };
   });
 }

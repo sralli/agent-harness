@@ -191,7 +191,9 @@ On boot, before the API accepts requests:
 
 | Event | Used for |
 |---|---|
-| TEXT_MESSAGE_* | agent replies |
+| TEXT_MESSAGE_START / CONTENT / END | agent replies. A command reply is one CONTENT event. A run's answer (the report overview) is cut into one CONTENT event per word, sent as it is written, so a client appends each delta to its message. The stream stays open while the run works and sends each step row, tool call, table and card as it happens |
+| SSE comment `: keep-alive` | sent every 15 s of silence; clients ignore it. The response carries `Cache-Control: no-cache, no-transform` and `X-Accel-Buffering: no` so no proxy holds the stream back |
+| CUSTOM `run.stopped` | the run was stopped (`POST /agui/runs/{run_id}/stop`, the Stop button): its work was cancelled, the text sent so far stays, and the run keeps its checkpoint. `{run_id}`; RUN_FINISHED with a success outcome follows |
 | TOOL_CALL_* | not sent by the backend; the UI reads `tool.call` instead |
 | STATE_SNAPSHOT / STATE_DELTA | the step list (from step_records) |
 | CUSTOM `artifact.saved`, `artifact.stale`, `code.started`, `code.finished`, `subagent.*`, `recovery.*` | Outputs and Activity views |
@@ -200,7 +202,7 @@ On boot, before the API accepts requests:
 | CUSTOM `route.decided` | which agent the router chose, and why |
 | CUSTOM `table.competitors`, `table.recommendations` | the competitor table after research; the advice table before the selection question |
 | CUSTOM `capabilities` | with a router clarifying reply: what each agent can do, read from the agent manifests (`can`, `examples`). `{agents: [{name, title, purpose, can, examples}], note}`; the same body is served by `GET /agents` for the empty-chat welcome |
-| CUSTOM `report.ready` | after a Research run ends and when a Patent run reaches its selection question: the run report, built from stored records. `{title, agent, overview, findings: [{id, text, kind (fact, vendor_claim, inference, unknown, conflict), sources: [{id, label, excerpt, url, date, artifact}]}], stats: {steps, tool_calls, outputs, unverified}, follow_ups: [{label, prompt}], caveats}`; saved as the `run-report` artifact (announced by `artifact.saved`) |
+| CUSTOM `report.ready` | after a Research run ends and when a Patent run reaches its selection question: the run report, built from stored records. `{title, agent, overview, findings: [{id, text, kind (fact, vendor_claim, inference, unknown, conflict), sources: [{id, label, excerpt, url, date, artifact}]}], stats: {steps, tool_calls, outputs, unverified}, follow_ups: [{label, prompt}], caveats, citations: [{n, finding_id}]}`. The `overview` is the answer text that was streamed just before it; its `[n]` markers are the `citations`, each naming the finding (and so the sources and excerpts) it rests on, and only stored findings can be named. The chat shows the findings as the answer's expandable details and the follow-ups as rows under it; saved as the `run-report` artifact (announced by `artifact.saved`) |
 | CUSTOM `change.summary` | after `/changes`: what the change touched. `{changes, rerun, blocked, kept, approvals_cancelled, counsel_questions, recheck_available}`; every ref is `{id, version, kind, name}` |
 | CUSTOM `change.result` | last custom event of a `/recheck`: `{summary, shortlist_changed, still_blocked}`, refs as above |
 | RUN_FINISHED with interrupt outcome | question card, approval card |

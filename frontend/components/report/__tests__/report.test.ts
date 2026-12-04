@@ -60,11 +60,11 @@ test("a long group shows the first few and the rest on request", () => {
 test("a source tooltip shows the excerpt, id, date and URL; one with no excerpt says so", () => {
   const tip = sourceTip(src());
   assert.equal(tip.excerpt, "Price: $5 per sensor per month.");
-  assert.deepEqual(tip.lines, ["Source src_1", "Date 2026-05-01", "https://veltrix.example/product"]);
+  assert.deepEqual(tip.lines, ["Date 2026-05-01", "https://veltrix.example/product"]);
   const bare = sourceTip(src({ excerpt: null, url: null, date: null }));
   assert.equal(bare.excerpt, NO_EXCERPT);
   assert.equal(bare.hasExcerpt, false);
-  assert.deepEqual(bare.lines, ["Source src_1"]);
+  assert.deepEqual(bare.lines, []);
 });
 
 test("a finding with no excerpt, or an unknown, is shown as unverified", () => {

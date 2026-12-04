@@ -9,7 +9,8 @@ export interface ReportSource { id: string; label: string; excerpt: string | nul
 export interface Finding { id: string; text: string; kind: FindingKind; sources: ReportSource[] }
 export interface ReportStats { steps: number; tool_calls: number; outputs: number; unverified: number }
 export interface FollowUp { label: string; prompt: string }
-export interface Report { title: string; agent: string; overview: string; findings: Finding[]; stats: ReportStats; follow_ups: FollowUp[]; caveats: string[] }
+export interface Citation { n: number; finding_id: string }
+export interface Report { title: string; agent: string; overview: string; findings: Finding[]; stats: ReportStats; follow_ups: FollowUp[]; caveats: string[]; citations: Citation[] }
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -55,10 +56,11 @@ export function parseReport(v: unknown): Report | null {
   const s = v.stats;
   const nums = [s.steps, s.tool_calls, s.outputs, s.unverified];
   const followUps = v.follow_ups.map((f) => (isObj(f) && text(f.label) !== null && text(f.prompt) !== null ? { label: f.label as string, prompt: f.prompt as string } : null));
-  if (title === null || agent === null || overview === null || caveats === null) return null;
+  const cites = (Array.isArray(v.citations) ? v.citations : []).map((c) => (isObj(c) && typeof c.n === "number" && typeof c.finding_id === "string" ? { n: c.n, finding_id: c.finding_id } : null));
+  if (title === null || agent === null || overview === null || caveats === null || cites.some((c) => c === null)) return null;
   if (findings.some((f) => f === null) || followUps.some((f) => f === null) || !nums.every((n) => typeof n === "number")) return null;
   return {
-    title, agent, overview, caveats, findings: findings as Finding[], follow_ups: followUps as FollowUp[],
+    title, agent, overview, caveats, findings: findings as Finding[], follow_ups: followUps as FollowUp[], citations: cites as Citation[],
     stats: { steps: nums[0] as number, tool_calls: nums[1] as number, outputs: nums[2] as number, unverified: nums[3] as number },
   };
 }
@@ -106,9 +108,9 @@ export function statItems(s: ReportStats): StatItem[] {
 }
 
 export interface SourceTip { title: string; lines: string[]; excerpt: string; hasExcerpt: boolean }
-/** What a source chip's tooltip shows: the excerpt (or that there is none), the id, the date and the URL when known. */
+/** What a source chip's tooltip shows: the excerpt (or that there is none), the date and the URL when known. Ids stay in the viewer. */
 export function sourceTip(s: ReportSource): SourceTip {
-  const lines = [`Source ${s.id}`];
+  const lines: string[] = [];
   if (s.date !== null) lines.push(`Date ${s.date}`);
   if (s.url !== null) lines.push(s.url);
   return { title: s.label, lines, excerpt: s.excerpt ?? NO_EXCERPT, hasExcerpt: s.excerpt !== null };
@@ -125,3 +127,34 @@ export function sourceAction(s: ReportSource): SourceAction {
 
 /** A follow-up or an example chip sends this text as the next message. */
 export const promptOf = (c: FollowUp | string): string => (typeof c === "string" ? c : c.prompt);
+
+export interface CitedFinding { n: number; finding: Finding; source: ReportSource | null }
+
+/** What each [n] in the answer stands for: its finding and the first source that has an excerpt (else the first source). Only numbers the report lists resolve. */
+export function citedFindings(report: Report): Map<number, CitedFinding> {
+  const out = new Map<number, CitedFinding>();
+  for (const c of report.citations) {
+    const finding = report.findings.find((f) => f.id === c.finding_id);
+    if (finding === undefined) continue;
+    out.set(c.n, { n: c.n, finding, source: finding.sources.find((s) => s.excerpt !== null) ?? finding.sources[0] ?? null });
+  }
+  return out;
+}
+
+/** Split answer text into plain runs and [n] markers; a marker with no entry in `known` stays plain text. */
+export function splitCitations(text: string, known: ReadonlySet<number>): ({ text: string } | { cite: number })[] {
+  const out: ({ text: string } | { cite: number })[] = [];
+  let last = 0;
+  for (const m of text.matchAll(/\[(\d{1,2})\]/g)) {
+    const n = Number(m[1]);
+    if (!known.has(n)) continue;
+    if (m.index > last) out.push({ text: text.slice(last, m.index) });
+    out.push({ cite: n });
+    last = m.index + m[0].length;
+  }
+  if (last < text.length) out.push({ text: text.slice(last) });
+  return out;
+}
+
+/** How many follow-up rows sit under the newest answer. */
+export const FOLLOW_UPS_SHOWN = 3;

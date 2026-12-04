@@ -15,9 +15,11 @@ const center = async (locator) => {
   await locator.evaluate((el) => el.scrollIntoView({ block: "center" }));
   await page.waitForTimeout(400);
 };
+const settled = () => page.waitForFunction(() => document.querySelectorAll(".word-in").length === 0, null, { timeout: 30000 }); // every word has faded in
 const send = async (text) => {
   await page.getByRole("textbox", { name: "Message" }).fill(text);
   await page.getByRole("button", { name: "Send" }).click();
+  await page.mouse.move(0, 0);
 };
 try {
   await page.goto(`${base}/sign-in`, { waitUntil: "networkidle" });
@@ -42,14 +44,14 @@ try {
   await send("Research who already solves room occupancy sensing and what customers say is missing.");
   const table = page.getByRole("table", { name: "Competitors" });
   await table.waitFor({ timeout: 90000 });
-  await page.getByText("Research finished").waitFor({ timeout: 30000 });
-  await page.waitForTimeout(1500);
+  const researchReport = page.getByRole("region", { name: "Run report" }).first();
+  await researchReport.waitFor({ timeout: 60000 });
+  await page.getByRole("list", { name: "Follow-ups" }).waitFor({ timeout: 30000 }); // the answer has finished streaming
+  await settled();
   await center(table);
   await shot("02-research-competitor-table");
 
-  const researchReport = page.getByRole("region", { name: "Run report" }).first();
-  await researchReport.waitFor({ timeout: 30000 });
-  await researchReport.scrollIntoViewIfNeeded();
+  await researchReport.getByRole("button", { name: /^Details/ }).click(); // the findings behind the answer
   await researchReport.evaluate((el) => el.scrollIntoView({ block: "start" }));
   await page.waitForTimeout(400);
   await researchReport.getByRole("button", { name: /NimbleRoom Analytics page/ }).first().hover(); // the excerpt tooltip
@@ -57,7 +59,7 @@ try {
   await shot("12-research-report");
   await page.mouse.move(0, 0);
 
-  await page.getByText(/^Worked for/).first().click(); // open the run timeline
+  await page.getByRole("region", { name: "Run trace" }).first().getByRole("button").click(); // open the run trace
   await page.getByRole("tab", { name: "Outputs" }).click();
   await page.waitForTimeout(500);
   await center(page.getByLabel("Steps"));
@@ -66,10 +68,12 @@ try {
   await send("Review our patent disclosures: which inventions deserve counsel review?");
   const card = page.getByRole("form", { name: "Question" });
   await card.waitFor({ timeout: 120000 });
+  await settled();
   await page.getByRole("tab", { name: "Plan" }).click();
   await center(card);
   await shot("04-patent-selection-form");
   const patentReport = page.getByRole("region", { name: "Run report" }).last();
+  await patentReport.getByRole("button", { name: /^Details/ }).click();
   await patentReport.evaluate((el) => el.scrollIntoView({ block: "start" }));
   await page.waitForTimeout(400);
   await patentReport.getByRole("button", { name: /status record/ }).first().hover(); // one of the two conflicting status records
@@ -89,6 +93,7 @@ try {
   }
   const approval = page.getByLabel("Approval required");
   await approval.waitFor({ timeout: 120000 });
+  await settled();
   await page.waitForTimeout(1000);
   await center(approval);
   await shot("05-approval-card");
@@ -105,6 +110,7 @@ try {
   await send("apply the change files"); // CH-1 and CH-2: the app marks work stale and blocks what needs counsel
   const change = page.getByRole("region", { name: "Change" });
   await change.waitFor({ timeout: 60000 });
+  await settled();
   await page.waitForTimeout(1000);
   await center(change);
   await shot("06-stale-and-blocked-after-change");
@@ -112,6 +118,7 @@ try {
   await change.getByRole("button", { name: "Recheck affected work" }).click(); // only a person starts it
   const result = page.getByRole("region", { name: "Recheck result" });
   await result.waitFor({ timeout: 120000 });
+  await settled();
   await page.getByRole("textbox", { name: "Message" }).waitFor({ state: "visible" });
   await page.waitForTimeout(1500);
   await center(result);
@@ -131,12 +138,14 @@ try {
   await center(recs);
   await shot("09-narrow-recommendations");
   await recs.getByRole("button", { name: /notes\// }).first().click();
-  await page.getByRole("button", { name: "Hide run details" }).waitFor(); // clicking a chip opened the details
+  await page.getByRole("button", { name: "Back to chat" }).waitFor(); // clicking a chip opened the details
   await page.waitForTimeout(500);
   await center(page.getByRole("region", { name: "Why" }));
   await shot("10-narrow-why-panel");
 
+  await page.getByRole("button", { name: "Back to chat" }).click();
   const narrow = page.getByRole("region", { name: "Run report" }).first(); // tooltips at 950 px
+  if ((await narrow.getByRole("button", { name: /^Details/ }).getAttribute("aria-expanded")) !== "true") await narrow.getByRole("button", { name: /^Details/ }).click();
   await narrow.evaluate((el) => el.scrollIntoView({ block: "start" }));
   await narrow.getByRole("button", { name: /Veltrix Sensing page/ }).first().hover();
   await page.waitForTimeout(400);
