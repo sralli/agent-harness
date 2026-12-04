@@ -8,6 +8,7 @@ attempt fails, the skill's tested reference script runs instead and is marked as
 from __future__ import annotations
 
 import re
+import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Any
@@ -25,6 +26,8 @@ from harness.domain.types import CodeRunStatus, CodeSource, Purpose
 from harness.ports import ModelPort
 
 FALLBACK_REASON = "model code failed the contract {n} times; ran the tested script"
+TIME_REASON = "model code used the step's {s:g} s; ran the tested script"
+STEP_WALL_SECONDS = 90.0  # wall time all of a step's attempts may use together
 
 
 @dataclass(frozen=True)
@@ -86,10 +89,19 @@ def failures_of(out: CodeRunResult) -> list[CheckFailure]:
 
 
 class StepCodeWriter:
-    def __init__(self, model: ModelPort, checker: StepChecker, manifest: AgentManifest) -> None:
+    def __init__(
+        self,
+        model: ModelPort,
+        checker: StepChecker,
+        manifest: AgentManifest,
+        step_seconds: float = STEP_WALL_SECONDS,
+        now: Callable[[], float] = time.monotonic,
+    ) -> None:
         self._model = model
         self._checker = checker
         self._m = manifest
+        self._step_seconds = step_seconds
+        self._now = now
 
     async def run(
         self, job: WriteJob, execute: Execute, gate_note: GateNote, mark: Mark
@@ -106,7 +118,12 @@ class StepCodeWriter:
         )
         history: list[dict[str, Any]] = []  # Any: JSON; append-only
         used = 0
+        started = self._now()
+        reason = FALLBACK_REASON.format(n=MAX_CODE_ATTEMPTS)
         for n in range(1, MAX_CODE_ATTEMPTS + 1):
+            if self._left(started) <= 0:
+                reason = TIME_REASON.format(s=self._step_seconds)
+                break
             facts = write_facts(
                 job.params, job.inputs, history, n, MAX_CODE_ATTEMPTS, job.documents, job.available
             )
@@ -116,13 +133,20 @@ class StepCodeWriter:
                 WriteCodeOut,
                 ctx,
             )
-            left = self.remaining(job.limits, used)
-            out = await execute(written.code, left, Attempt(n, CodeSource.MODEL, written.plan))
+            allowed = self.remaining(job.limits, used).model_copy(
+                update={"wall_seconds": min(job.limits.wall_seconds, max(self._left(started), 0.1))}
+            )
+            before = used
+            out = await execute(written.code, allowed, Attempt(n, CodeSource.MODEL, written.plan))
             used += len(out.calls)
             failures = await self.verdict(job, out, n)
-            if not failures or out.status is CodeRunStatus.LIMIT_EXCEEDED:
+            # a limit that earlier attempts or the step's time caused fails the attempt and the
+            # step goes on to the script; the run's own limit on a first attempt ends the step
+            stopped = out.status is CodeRunStatus.LIMIT_EXCEEDED and not self._squeezed(
+                job.limits, allowed, before
+            )
+            if not failures or stopped:
                 return Written(out, written.code, CodeSource.MODEL)
-            await mark(n, failures)
             history.append(
                 {
                     "attempt": n,
@@ -134,51 +158,70 @@ class StepCodeWriter:
                     "phase_gate_for_information_only": await gate_note(),
                 }
             )
-        reason = FALLBACK_REASON.format(n=MAX_CODE_ATTEMPTS)
+            await mark(n, failures)
         meta = Attempt(MAX_CODE_ATTEMPTS + 1, CodeSource.FALLBACK, None, reason)
-        out = await execute(skill.script, self.remaining(job.limits, used), meta)
+        # the tested script has the step's whole allowance: failed attempts cannot starve it
+        out = await execute(skill.script, job.limits, meta)
         return Written(out, skill.script, CodeSource.FALLBACK, reason)
 
+    def _left(self, started: float) -> float:
+        return self._step_seconds - (self._now() - started)
+
+    @staticmethod
+    def _squeezed(limits: Limits, allowed: Limits, used_before: int) -> bool:
+        """The attempt had less than the step's allowance: earlier attempts or the step's time
+        took the rest."""
+        return used_before > 0 or allowed.wall_seconds < limits.wall_seconds
+
     async def verdict(self, job: WriteJob, out: CodeRunResult, n: int) -> list[CheckFailure]:
-        """Why this run is not accepted. A run that asks the person is accepted, except that a
-        skill that does not ask is sent back to read its inputs before the last attempt."""
+        """Why this run is not accepted. A run that asks the person is accepted once the artifacts
+        it already saved pass the contract, except that a skill that does not ask is sent back to
+        read its inputs before the last attempt."""
         if out.status is not CodeRunStatus.OK:
             return failures_of(out)
-        if asks_person(out, job.answered):
-            question = question_of(out.result)
-            if question is None or n >= MAX_CODE_ATTEMPTS:
-                return []
-            text = str(question["question"])
-            if job.available and CLAIMS_MISSING.search(text):
-                listed = ", ".join(job.available)
-                return [
-                    CheckFailure(
-                        "ask.inputs_exist",
-                        f"You asked: {text} These documents exist: {listed}. Read them with "
-                        "docs.read(id=...) using these exact ids before asking.",
-                    )
-                ]
-            if not skill_asks(job.skill):
-                looked = [f"{a['artifact_id']}@{a['version']}" for a in job.inputs]
-                looked += [str(d["id"]) for d in job.documents]
-                where = ", ".join(looked) or "its inputs"
-                detail = (
-                    f"You asked: {text} Before asking, read {where}; "
-                    "ask only if the answer is still missing."
-                )
-                return [CheckFailure("ask.too_early", detail)]
-            if n == 1:  # a skill that may ask first fills what the documents state
-                found = await self._checker.check(job.ctx, job.skill, out)
-                hint = CheckFailure(
-                    "ask.infer_first",
-                    "Derive each value from the inputs and documents when a line states it or "
-                    "clearly implies it; ask only for what is truly absent.",
-                )
-                return [*found, hint] if found else []
+        if not asks_person(out, job.answered):
+            return await self._checker.check(job.ctx, job.skill, out)
+        if n >= MAX_CODE_ATTEMPTS:
             return []
-        return await self._checker.check(job.ctx, job.skill, out)
+        question = question_of(out.result)
+        if question is None:  # an approval: what the run already saved still has to pass
+            return await self._checker.check(job.ctx, job.skill, out, asked=True)
+        text = str(question["question"])
+        if job.available and CLAIMS_MISSING.search(text):
+            listed = ", ".join(job.available)
+            return [
+                *await self._checker.check(job.ctx, job.skill, out, asked=True),
+                CheckFailure(
+                    "ask.inputs_exist",
+                    f"You asked: {text} These documents exist: {listed}. Read them with "
+                    "docs.read(id=...) using these exact ids before asking.",
+                ),
+            ]
+        if not skill_asks(job.skill):
+            looked = [f"{a['artifact_id']}@{a['version']}" for a in job.inputs]
+            looked += [str(d["id"]) for d in job.documents]
+            where = ", ".join(looked) or "its inputs"
+            detail = (
+                f"You asked: {text} Before asking, read {where}; "
+                "ask only if the answer is still missing."
+            )
+            return [
+                *await self._checker.check(job.ctx, job.skill, out, asked=True),
+                CheckFailure("ask.too_early", detail),
+            ]
+        # a skill that may ask: on the first attempt it must have filled what the documents state
+        # (the whole contract), later only the artifacts it already saved must pass
+        found = await self._checker.check(job.ctx, job.skill, out, asked=n > 1)
+        if n == 1 and found:
+            hint = CheckFailure(
+                "ask.infer_first",
+                "Derive each value from the inputs and documents when a line states it or "
+                "clearly implies it; ask only for what is truly absent.",
+            )
+            return [*found, hint]
+        return found
 
     @staticmethod
     def remaining(limits: Limits, used: int) -> Limits:
-        """The calls the earlier attempts of this step used are gone from the budget."""
+        """The calls the earlier attempts of this step used are gone from the attempts' budget."""
         return limits.model_copy(update={"max_sdk_calls": max(limits.max_sdk_calls - used, 0)})

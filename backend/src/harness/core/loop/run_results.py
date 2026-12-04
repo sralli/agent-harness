@@ -10,11 +10,16 @@ from pydantic import BaseModel
 from harness.domain.results import CodeRunResult
 from harness.domain.types import ToolOutcome
 
+SAVING_TOOLS = ("artifacts.save", "packets.build", "forms.fill")
+
 
 def refs_of(result: CodeRunResult) -> list[str]:
+    """The versions the run's saving tools wrote. A read (`artifacts.get`) saves nothing."""
     out: list[str] = []
     for call in result.calls:
         data = call.result.data
+        if call.tool not in SAVING_TOOLS or call.result.outcome is not ToolOutcome.OK:
+            continue
         if "artifact_id" in data and "version" in data:
             out.append(f"{data['artifact_id']}@{int(data['version'])}")
     return out

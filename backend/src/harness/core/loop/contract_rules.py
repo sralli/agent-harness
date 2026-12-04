@@ -12,7 +12,8 @@ from dataclasses import dataclass
 from typing import Protocol
 
 from harness.core.loop.contract_paths import Hit, as_list, as_obj, dotted, present, walk
-from harness.domain.results import RuleSpec
+from harness.domain.results import RuleSpec, SdkCall
+from harness.domain.types import ToolOutcome
 
 READY_STATUSES = ("complete", "missing", "needs_counsel")
 
@@ -26,7 +27,9 @@ class LegalWords(Protocol):
 @dataclass(frozen=True)
 class RuleEnv:
     legal: LegalWords
-    intake_ids: Callable[[], Awaitable[list[str]]]  # the inventions in this user's intake records
+    intake_ids: Callable[[], Awaitable[list[str]]]  # the inventions in this thread's intake records
+    cite_problem: Callable[[object], Awaitable[str | None]]  # why an id@version resolves to nothing
+    calls: list[SdkCall]  # what the run did, for rules that read what a tool answered
 
 
 type RuleFn = Callable[[RuleEnv, object, RuleSpec], Awaitable[list[str]]]
@@ -169,11 +172,32 @@ async def readiness_from_fields(_: RuleEnv, content: object, spec: RuleSpec) -> 
     return out
 
 
-async def unverified_means_more_evidence(_: RuleEnv, content: object, spec: RuleSpec) -> list[str]:
-    """When a publication could not be read, no candidate may be sent on to counsel review."""
+async def cites_resolve(env: RuleEnv, content: object, spec: RuleSpec) -> list[str]:
+    """Every citation names an artifact version or a document that exists."""
     hits, out = _hits(content, spec)
-    failed = dotted(content, "unverified_publications")
-    if not present(failed):
+    for h in hits:
+        problem = await env.cite_problem(h.value)
+        if problem:
+            out.append(f"{h.loc} cites {problem}")
+    return out
+
+
+async def unverified_means_more_evidence(
+    env: RuleEnv, content: object, spec: RuleSpec
+) -> list[str]:
+    """When a publication could not be read, no candidate may be sent on to counsel review.
+
+    The failed fetches come from what `patents.fetch` answered in the run, not from the content.
+    """
+    hits, out = _hits(content, spec)
+    failed = sorted(
+        {
+            str(c.args.get("id"))
+            for c in env.calls
+            if c.tool == "patents.fetch" and c.result.outcome is not ToolOutcome.OK
+        }
+    )
+    if not failed:
         return out
     for h in hits:
         node = as_obj(h.value)
@@ -242,6 +266,7 @@ RULES: dict[str, tuple[RuleFn, str]] = {
         "readiness follows the field statuses (any missing: draft; any needs_counsel: "
         "needs_counsel; else ready)",
     ),
+    "cites_resolve": (cites_resolve, "each citation in {at} names a saved artifact or a document"),
     "unverified_means_more_evidence": (
         unverified_means_more_evidence,
         "when a publication failed to fetch every action is more_evidence",

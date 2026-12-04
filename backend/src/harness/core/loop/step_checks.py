@@ -13,16 +13,18 @@ from dataclasses import dataclass
 from typing import Protocol
 from uuid import UUID
 
+from harness.core.loop.contract_cites import CiteLookup
 from harness.core.loop.contract_ground import EvidenceLookup, ground
 from harness.core.loop.contract_paths import as_list, as_obj, dotted, present
 from harness.core.loop.contract_rules import RULES, LegalWords, RuleEnv, describe
+from harness.core.loop.run_results import SAVING_TOOLS
+from harness.core.loop.thread_outputs import OutputScope
 from harness.domain.context import StepContext
 from harness.domain.records import ArtifactRecord
 from harness.domain.results import CodeRunResult, GroundSpec, OutputContract, SdkCall, Skill
 from harness.domain.types import ArtifactStatus, CodeRunStatus, ToolOutcome
 from harness.ports import ArtifactStore, EvidenceStore
 
-SAVING_TOOLS = ("artifacts.save", "packets.build", "forms.fill")
 INTAKE_KIND = "invention-record-"
 MARKERS = ("unknown", "unverified")
 
@@ -38,8 +40,11 @@ class StepChecker(Protocol):
         """The declared output contract as short text for the model's step brief."""
         ...
 
-    async def check(self, ctx: StepContext, skill: Skill, run: CodeRunResult) -> list[CheckFailure]:
-        """Problems in what the run saved; empty when the output passes."""
+    async def check(
+        self, ctx: StepContext, skill: Skill, run: CodeRunResult, asked: bool = False
+    ) -> list[CheckFailure]:
+        """Problems in what the run saved; empty when the output passes. When `asked` is set the
+        run stopped to ask the person, so artifacts it has not saved yet are not missing."""
         ...
 
 
@@ -54,6 +59,7 @@ class NoChecks:
         ctx: StepContext,  # noqa: ARG002
         skill: Skill,  # noqa: ARG002
         run: CodeRunResult,  # noqa: ARG002
+        asked: bool = False,  # noqa: ARG002
     ) -> list[CheckFailure]:
         return []
 
@@ -86,11 +92,16 @@ class ContractChecker:
     """Checks a run's saved artifacts against the skill's `outputs:` contract."""
 
     def __init__(
-        self, artifacts: ArtifactStore, evidence: EvidenceStore, legal: LegalWords
+        self,
+        artifacts: ArtifactStore,
+        evidence: EvidenceStore,
+        legal: LegalWords,
+        outputs: OutputScope,
     ) -> None:
         self._artifacts = artifacts
         self._evidence = evidence
         self._legal = legal
+        self._outputs = outputs
 
     def outputs_brief(self, skill: Skill) -> str:
         if not skill.outputs:
@@ -103,16 +114,24 @@ class ContractChecker:
         )
         return "\n".join(lines)
 
-    async def check(self, ctx: StepContext, skill: Skill, run: CodeRunResult) -> list[CheckFailure]:
+    async def check(
+        self, ctx: StepContext, skill: Skill, run: CodeRunResult, asked: bool = False
+    ) -> list[CheckFailure]:
         if run.status is not CodeRunStatus.OK or not skill.outputs:
             return []
         saved = await self._saved(ctx.user_id, run.calls)
         evidence = EvidenceLookup(self._evidence, ctx.user_id, run.calls)
-        env = RuleEnv(legal=self._legal, intake_ids=lambda: self._intake_ids(ctx.user_id))
+        cites = CiteLookup(self._artifacts, ctx.user_id, run.calls)
+        env = RuleEnv(
+            legal=self._legal,
+            intake_ids=lambda: self._intake_ids(ctx),
+            cite_problem=cites.problem,
+            calls=run.calls,
+        )
         out: list[CheckFailure] = []
         for contract in skill.outputs:
             rows = [r for r in saved if kind_matches(contract.kind, r.kind)]
-            if not rows and contract.required:
+            if not rows and contract.required and not asked:
                 out.append(
                     CheckFailure(
                         "contract.missing_kind",
@@ -141,10 +160,16 @@ class ContractChecker:
                 rows[(row.artifact_id, row.version)] = row
         return list(rows.values())
 
-    async def _intake_ids(self, user_id: UUID) -> list[str]:
+    async def _intake_ids(self, ctx: StepContext) -> list[str]:
+        """The inventions in this thread's current intake records, as its steps saved them."""
         latest: dict[str, ArtifactRecord] = {}
-        for row in await self._artifacts.list_for_user(user_id):
-            if row.kind.startswith(INTAKE_KIND) and row.status is ArtifactStatus.CURRENT:
+        for ref in await self._outputs.refs(ctx.user_id, ctx.thread_id):
+            row = await self._artifacts.get(ctx.user_id, ref.id, ref.version)
+            if (
+                row is not None
+                and row.kind.startswith(INTAKE_KIND)
+                and row.status is ArtifactStatus.CURRENT
+            ):
                 known = latest.get(row.artifact_id)
                 latest[row.artifact_id] = (
                     row if known is None or row.version > known.version else known

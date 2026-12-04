@@ -14,6 +14,7 @@ outputs:
       - {name: enum, at: ["recommendations[].action"], values: [counsel_review, more_evidence, deprioritise]}
       - {name: enum, at: ["recommendations[].rule"], values: ["1", "2", "3", "4"]}
       - {name: pattern, at: ["recommendations[].cites[]"], values: [".+@.+", "id@version"]}
+      - {name: cites_resolve, at: ["recommendations[].cites[]"]}
       - {name: unique, at: ["recommendations[].candidate"]}
       - {name: covers_intake, at: ["recommendations[].candidate"]}
       - {name: unverified_means_more_evidence, at: ["recommendations[]"]}

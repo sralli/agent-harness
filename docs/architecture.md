@@ -164,7 +164,7 @@ A skill declares in its `SKILL.md` front matter an `outputs:` list: for each art
 | partial-result-report | `partial-result-report` | status, present, missing | grounded: `missing[]`; rules: enum |
 | prior-art-search | `prior-art-families` | families | grounded: `families[]`, `families[].members[]` |
 | propose-experiment | `experiment` | label, design, thresholds, thresholds_are | rules: enum, contains, experiment_reading_rules, no_legal_words |
-| recommend-next-action | `recommendations` | recommendations, unverified_publications, research_refs, research_note | grounded: `recommendations[]`; rules: min_items, enum, pattern, unique, covers_intake, unverified_means_more_evidence, no_legal_words |
+| recommend-next-action | `recommendations` | recommendations, unverified_publications, research_refs, research_note | grounded: `recommendations[]`; rules: min_items, enum, pattern, cites_resolve, unique, covers_intake, unverified_means_more_evidence, no_legal_words |
 | request-handoff | `handoff-request` (when saved) | a list | grounded: `[]` |
 | resolve-companies | `company-list` | companies, manual_alternatives | grounded: `companies[]`, `manual_alternatives[]`; rules: unique |
 | scope-research | `research-scope` | segment, geography, boundary, questions | grounded: `segment\|geography\|boundary` |

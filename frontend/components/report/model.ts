@@ -7,7 +7,7 @@ export interface Capabilities { agents: AgentCapability[]; note: string }
 export type FindingKind = "fact" | "vendor_claim" | "inference" | "unknown" | "conflict";
 export interface ReportSource { id: string; label: string; excerpt: string | null; url: string | null; date: string | null; artifact: string | null }
 export interface Finding { id: string; text: string; kind: FindingKind; sources: ReportSource[] }
-export interface ReportStats { steps: number; tool_calls: number; distinct_tool_calls: number | null; outputs: number; unverified: number; code_steps: number; model_code_steps: number; fallback_steps: number }
+export interface ReportStats { steps: number; tool_calls: number; distinct_tool_calls: number | null; outputs: number; unverified: number; code_steps: number; model_code_steps: number; asking_steps: number; limit_steps: number; fallback_steps: number }
 export interface FollowUp { label: string; prompt: string }
 export interface Citation { n: number; finding_id: string }
 export interface Report { title: string; agent: string; overview: string; findings: Finding[]; stats: ReportStats; follow_ups: FollowUp[]; caveats: string[]; citations: Citation[] }
@@ -62,7 +62,7 @@ export function parseReport(v: unknown): Report | null {
   if (findings.some((f) => f === null) || followUps.some((f) => f === null) || !nums.every((n) => typeof n === "number")) return null;
   return {
     title, agent, overview, caveats, findings: findings as Finding[], follow_ups: followUps as FollowUp[], citations: cites as Citation[],
-    stats: { steps: nums[0] as number, tool_calls: nums[1] as number, distinct_tool_calls: typeof s.distinct_tool_calls === "number" ? s.distinct_tool_calls : null, outputs: nums[2] as number, unverified: nums[3] as number, code_steps: count(s.code_steps), model_code_steps: count(s.model_code_steps), fallback_steps: count(s.fallback_steps) },
+    stats: { steps: nums[0] as number, tool_calls: nums[1] as number, distinct_tool_calls: typeof s.distinct_tool_calls === "number" ? s.distinct_tool_calls : null, outputs: nums[2] as number, unverified: nums[3] as number, code_steps: count(s.code_steps), model_code_steps: count(s.model_code_steps), asking_steps: count(s.asking_steps), limit_steps: count(s.limit_steps), fallback_steps: count(s.fallback_steps) },
   };
 }
 
@@ -120,9 +120,11 @@ export function statsLine(s: ReportStats): string {
 
 /** "12 of 13 steps ran model-written code; 1 fallback"; null when no step ran skill code with a model writer. */
 export function codeLine(s: ReportStats): string | null {
-  if (s.model_code_steps + s.fallback_steps === 0) return null;
+  if (s.model_code_steps + s.asking_steps + s.limit_steps + s.fallback_steps === 0) return null;
   const fallback = s.fallback_steps === 0 ? "" : `; ${s.fallback_steps} ${s.fallback_steps === 1 ? "fallback" : "fallbacks"}`;
-  return `${s.model_code_steps} of ${s.code_steps} steps ran model-written code${fallback}`;
+  const asking = s.asking_steps === 0 ? "" : `; ${s.asking_steps} stopped to ask a question`;
+  const limit = s.limit_steps === 0 ? "" : `; ${s.limit_steps} stopped at a limit`;
+  return `${s.model_code_steps} of ${s.code_steps} steps ran model-written code${asking}${limit}${fallback}`;
 }
 
 /** The URLs the report's own sources name: the only addresses an answer may link to. */
