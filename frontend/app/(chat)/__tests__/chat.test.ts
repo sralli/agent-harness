@@ -4,7 +4,7 @@ import { AgUiClient } from "../lib/client";
 import { ChatController, type SavedSession, type SessionStore } from "../lib/controller";
 import { ROUTES, toInterrupt, type ApprovalInterrupt, type QuestionInterrupt, type RawInterrupt } from "../lib/contract";
 import { parseSession } from "../lib/session";
-import { reduce, initialState } from "../lib/chatState";
+import { reduce, initialState, exchanges, type ChatState } from "../lib/chatState";
 import { buildAnswer, fieldsFromSchema } from "../lib/resume";
 import { cellText } from "../../../components/cards/tables";
 import { MockEndpoint } from "./mockEndpoint";
@@ -193,4 +193,20 @@ test("a competitor table event becomes a card; a malformed one is dropped", () =
   assert.deepEqual(ok.competitors?.rows[0].key, "A");
   const bad = reduce(initialState, { type: "CUSTOM", name: "table.competitors", value: { columns: ["x"], rows: [{ key: "A", label: "A", cells: [] }] } });
   assert.equal(bad.competitors, null);
+});
+
+test("each run becomes a turn with its own tracker, and a resumed run keeps its turn", () => {
+  const send = (s: ChatState, text: string): ChatState => ({ ...s, messages: [...s.messages, { id: `u-${text}`, role: "user", content: text }] });
+  let s = send(initialState, "research");
+  s = reduce(s, { type: "RUN_STARTED", threadId: "t", runId: "r1" });
+  s = reduce(s, { type: "CUSTOM", name: "tool.call", value: { call_key: "k1", tool: "pages.fetch", step_id: "x", outcome: "ok", args_summary: "" } });
+  s = reduce(s, { type: "TEXT_MESSAGE_START", messageId: "m1", role: "assistant" });
+  s = reduce(s, { type: "TEXT_MESSAGE_CONTENT", messageId: "m1", delta: "done" });
+  s = reduce(s, { type: "RUN_FINISHED", threadId: "t", runId: "r1" });
+  s = send(s, "/recheck");
+  s = reduce(s, { type: "RUN_STARTED", threadId: "t", runId: "r2" });
+  s = reduce(s, { type: "RUN_STARTED", threadId: "t", runId: "r2" }); // a resume of the same run
+  assert.deepEqual(s.turns.map((t) => [t.runId, t.userMessageId, t.tracker.calls.length]), [["r1", "u-research", 1], ["r2", "u-/recheck", 0]]);
+  const ex = exchanges(s);
+  assert.deepEqual(ex.map((e) => [e.user?.content, e.turn?.runId, e.replies.map((m) => m.content)]), [["research", "r1", ["done"]], ["/recheck", "r2", []]]);
 });

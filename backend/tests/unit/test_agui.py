@@ -111,7 +111,7 @@ class Rig:
         self.graph = FakeGraph(self.steps, self.buffer)
         self.user = ALICE
         self.service = service = AguiService(
-            self.graph, self.steps, Owners(), self.buffer, UuidIds()
+            self.graph, self.steps, Owners(), self.buffer, UuidIds(), self.artifacts
         )
         app = FastAPI()
         app.include_router(
@@ -233,12 +233,15 @@ async def test_history_adds_this_runs_tool_calls_artifacts_and_unknown_mode(rig:
     await rig.artifacts.save(_artifact(BOB, "a1", content="bobs"))
     await rig.artifacts.mark_stale(ALICE, VersionRef(id="a1", version=1), "source changed")
     body = (await rig.client.get(f"/runs/{run_id}/history")).json()
-    assert body["tool_calls"] == [{"call_key": "k1", "tool": "web.fetch"}]
+    assert body["tool_calls"] == [
+        {"call_key": "k1", "tool": "web.fetch", "step_id": "s", "args_summary": "", "outcome": "ok"}
+    ]
     assert body["artifacts"] == [
         {
             "artifact_id": "a1", "version": 1, "kind": "brief", 
             "content": "text", "status": ArtifactStatus.STALE.value,
-            "stale_reason": "source changed",
+            "stale_reason": "source changed", "name": "Brief", "detail": "",
+            "made_from": [], "field_counts": None,
         }
     ]  # fmt: skip
     assert body["mode"]["kind"] == "unknown"

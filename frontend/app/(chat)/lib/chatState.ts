@@ -1,5 +1,14 @@
-import type { TableData } from "../../../components/cards/tables";
+import { parseTable, type TableData } from "../../../components/cards/tables";
+import { emptyTracker, reduceTracker, type TrackerEvent, type TrackerState } from "../../../components/tracker/model";
 import { toInterrupt, type AgUiEvent, type ChatMessage, type Interrupt, type RunOutcome, type StepSummary } from "./contract";
+
+/** One run as the chat shows it: its own tracker state, fed by the run's live events. */
+export interface Turn {
+  runId: string;
+  userMessageId: string | null; // the message that started the run; a resumed run keeps the same turn
+  tracker: TrackerState;
+  messageIds: string[]; // assistant messages written during the run
+}
 
 export interface ChatState {
   threadId: string | null;
@@ -11,15 +20,35 @@ export interface ChatState {
   pending: Interrupt | null; // the paused question or approval, if any
   error: string | null;
   competitors: TableData | null; // the competitor table card of the latest Research run
+  recommendations: TableData | null; // the recommendation table of the latest Patent run
+  turns: Turn[];
 }
 
 export const initialState: ChatState = {
   threadId: null, runId: null, running: false, agent: null,
-  messages: [], steps: {}, pending: null, error: null, competitors: null,
+  messages: [], steps: {}, pending: null, error: null, competitors: null, recommendations: null, turns: [],
 };
 
 /** Pure reducer: every AG-UI event maps to the next chat state. */
 export function reduce(state: ChatState, event: AgUiEvent): ChatState {
+  return withTurn(reduceChat(state, event), event);
+}
+
+/** Feed the event to the tracker state of the run it belongs to, starting a turn on RUN_STARTED. */
+function withTurn(state: ChatState, event: AgUiEvent): ChatState {
+  if (event.type === "RUN_STARTED" && !state.turns.some((t) => t.runId === event.runId)) {
+    const lastUser = [...state.messages].reverse().find((m) => m.role === "user");
+    const turn: Turn = { runId: event.runId, userMessageId: lastUser?.id ?? null, tracker: emptyTracker, messageIds: [] };
+    return { ...state, turns: [...state.turns, turn] };
+  }
+  const current = state.turns.find((t) => t.runId === state.runId);
+  if (current === undefined) return state;
+  const messageIds = event.type === "TEXT_MESSAGE_START" ? [...current.messageIds, event.messageId] : current.messageIds;
+  const next = { ...current, messageIds, tracker: reduceTracker(current.tracker, event as TrackerEvent) };
+  return { ...state, turns: state.turns.map((t) => (t === current ? next : t)) };
+}
+
+function reduceChat(state: ChatState, event: AgUiEvent): ChatState {
   switch (event.type) {
     case "RUN_STARTED":
       return { ...state, threadId: event.threadId, runId: event.runId, running: true, pending: null, error: null };
@@ -51,7 +80,8 @@ export function reduce(state: ChatState, event: AgUiEvent): ChatState {
       return withSteps(state, steps);
     }
     case "CUSTOM":
-      return event.name === "table.competitors" ? { ...state, competitors: parseTable(event.value) } : state;
+      if (event.name === "table.competitors") return { ...state, competitors: parseTable(event.value) };
+      return event.name === "table.recommendations" ? { ...state, recommendations: parseTable(event.value) } : state;
   }
 }
 
@@ -69,17 +99,21 @@ export function withSteps(state: ChatState, steps: Record<string, StepSummary>):
   return { ...state, steps, agent: newest?.agent ?? state.agent };
 }
 
+/** One user message with the run it started and the assistant messages that answered it. */
+export interface Exchange {
+  user: ChatMessage | null;
+  turn: Turn | null;
+  replies: ChatMessage[];
+}
 
-/** Accept only a table whose rows carry one cell per column; anything else is dropped, not guessed. */
-export function parseTable(v: unknown): TableData | null {
-  if (typeof v !== "object" || v === null) return null;
-  const t = v as { columns?: unknown; rows?: unknown };
-  if (!Array.isArray(t.columns) || !t.columns.every((c) => typeof c === "string") || !Array.isArray(t.rows)) return null;
-  const width = t.columns.length;
-  for (const r of t.rows) {
-    if (typeof r !== "object" || r === null) return null;
-    const row = r as { key?: unknown; label?: unknown; cells?: unknown };
-    if (typeof row.key !== "string" || typeof row.label !== "string" || !Array.isArray(row.cells) || row.cells.length !== width) return null;
+export function exchanges(state: ChatState): Exchange[] {
+  const out: Exchange[] = [];
+  for (const m of state.messages) {
+    if (m.role === "user" || out.length === 0) {
+      out.push({ user: m.role === "user" ? m : null, turn: state.turns.find((t) => t.userMessageId === m.id) ?? null, replies: m.role === "user" ? [] : [m] });
+    } else {
+      out[out.length - 1].replies.push(m);
+    }
   }
-  return v as TableData;
+  return out;
 }

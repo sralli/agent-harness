@@ -6,13 +6,14 @@ from typing import Any
 
 from ag_ui.core import CustomEvent, StateDeltaEvent, StateSnapshotEvent
 
+from harness.domain.labels import skill_label
 from harness.domain.records import StepRecord
 from harness.domain.results import HarnessEvent
 
 
 def step_view(step: StepRecord) -> dict[str, Any]:  # Any: JSON for the tracker
     """What the tracker shows for one step."""
-    return step.model_dump(mode="json", exclude={"user_id"})
+    return {**step.model_dump(mode="json", exclude={"user_id"}), "label": skill_label(step.skill)}
 
 
 def _pointer(token: str) -> str:

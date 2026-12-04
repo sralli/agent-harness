@@ -1,0 +1,93 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { emptyTracker, outputs, reduceTracker, type TrackerEvent, type TrackerState } from "../model";
+import { needsRecheck, phases, stepRows, summaryLine, turnSummary } from "../views";
+import { call, custom, delta, saved, step } from "./fixtures";
+
+const run = (events: TrackerEvent[]): TrackerState => events.reduce(reduceTracker, emptyTracker);
+
+const research = (): TrackerState => run([
+  delta(step("s0", 2, "done", { outputs: [{ id: "a1", version: 1 }] })),
+  delta(step("s1", 4, "done", { skill: null, label: null, next_action: "check", started_at: "2026-12-04T05:00:01.2Z", finished_at: "2026-12-04T05:00:01.3Z" })),
+  delta(step("s2", 6, "done", { phase: "check", skill: "check-pages@1", label: "Checked product pages", started_at: "2026-12-04T05:00:02Z", finished_at: "2026-12-04T05:00:04.4Z" })),
+  saved("a1", 1, "company-list", "Companies", { detail: "5 companies" }),
+  call("k1", "s0", "products.search"), call("k2", "s0", "products.search"),
+  call("k3", "s2", "pages.fetch"), call("k4", "s2", "pages.fetch", "failed", "url=https://q.example"), call("k5", "s2", "pages.fetch", "denied", "url=https://x.example"),
+  custom("route.decided", { agent: "research", reason: "The request asks about competitors." }),
+]);
+
+test("a skill step and its glue row become one row, with duration and grouped calls", () => {
+  const rows = stepRows(research());
+  assert.deepEqual(rows.map((r) => r.label), ["Found competitors", "Checked product pages"]);
+  assert.equal(rows[0].durationMs, 1100);
+  assert.deepEqual(rows[0].groups, [{ tool: "products.search", count: 2 }]);
+  assert.deepEqual(rows[1].groups, [{ tool: "pages.fetch", count: 3 }]);
+  assert.deepEqual(rows[1].problems.map((c) => c.outcome), ["failed", "denied"]); // bad calls are listed on their own
+});
+
+test("a call made by a glue row counts for the step before it", () => {
+  const s = reduceTracker(research(), call("k9", "s1", "docs.read"));
+  assert.equal(stepRows(s)[0].callCount, 3);
+});
+
+test("the run line counts steps, calls and outputs", () => {
+  const t = turnSummary(research());
+  assert.deepEqual(t, { seconds: 4, steps: 2, calls: 5, outputs: 1 });
+  assert.equal(summaryLine(t), "Worked for 4 s · 2 steps · 5 tool calls · 1 output");
+});
+
+test("a replayed tool call shows once and an unknown outcome is dropped", () => {
+  const s = run([call("k1", "s0", "pages.fetch"), call("k1", "s0", "pages.fetch"), call("k2", "s0", "pages.fetch", "weird")]);
+  assert.equal(s.calls.length, 1);
+});
+
+test("phases show step counts and the reason a phase cannot go on", () => {
+  const s = reduceTracker(research(), delta(step("s9", 8, "blocked", { phase: "select", skill: null, label: null, blocker: "missing: selection" })));
+  const list = phases(s);
+  assert.deepEqual(list.map((p) => [p.phase, p.steps, p.status]), [["discover", 1, "done"], ["check", 1, "done"], ["select", 0, "blocked"]]);
+  assert.equal(list[2].reason, "Waiting for selection");
+});
+
+test("outputs carry names and say what they were made from", () => {
+  const s = run([
+    delta(step("s0", 1, "done", { outputs: [{ id: "a1", version: 1 }] })),
+    delta(step("s1", 2, "done", { skill: "build@1", outputs: [{ id: "a2", version: 1 }], input_versions: [{ id: "a1", version: 1 }] })),
+    saved("a1", 1, "company-list", "Companies"), saved("a2", 1, "competitor-matrix", "Competitor matrix", { detail: "5 companies by 5 features" }),
+  ]);
+  const matrix = outputs(s).find((g) => g.id === "a2")?.latest;
+  assert.deepEqual([matrix?.name, matrix?.detail, matrix?.madeFrom.map((m) => m.name)], ["Competitor matrix", "5 companies by 5 features", ["Companies"]]);
+});
+
+test("a later artifact event adds to the earlier one and never blanks it", () => {
+  const s = run([custom("artifact.saved", { artifact_id: "a1", version: 1 }), saved("a1", 1, "form", "Disclosure form · INV-1"), custom("artifact.saved", { artifact_id: "a1", version: 1 })]);
+  assert.equal(s.saved["a1@1"].name, "Disclosure form · INV-1");
+});
+
+// The inspector's recheck button.
+const withOutput = (extra: Record<string, unknown>, more: TrackerEvent[] = []) =>
+  run([delta(step("s0", 1, "done", { outputs: [{ id: "a1", version: 1 }], ...extra })), saved("a1", 1, "feature-matrix", "Claim chart · INV-1"), ...more]);
+
+test("the recheck button shows when an output is stale", () => {
+  assert.equal(needsRecheck(withOutput({}, [custom("artifact.stale", { artifact_id: "a1", version: 1, reason: "new prior art" })])), true);
+});
+
+test("the recheck button shows when a change blocked a step, and still shows after a reload", () => {
+  assert.equal(needsRecheck(withOutput({ status: "blocked", blocker: "contributor P-5 is outside the company" })), true);
+});
+
+test("the recheck button stays hidden for a plain run, a wait for a selection, or a run that ended blocked", () => {
+  assert.equal(needsRecheck(withOutput({})), false);
+  assert.equal(needsRecheck(withOutput({ status: "blocked", skill: null, blocker: "missing: selection" })), false);
+  assert.equal(needsRecheck(withOutput({ status: "blocked", skill: null, blocker: "evidence is thin" })), false);
+});
+
+test("the recheck button goes away once a newer version replaces the stale one", () => {
+  const stale = withOutput({}, [custom("artifact.stale", { artifact_id: "a1", version: 1, reason: "new prior art" })]);
+  const after = run([
+    delta(step("s0", 1, "done", { outputs: [{ id: "a1", version: 1 }] })),
+    custom("artifact.stale", { artifact_id: "a1", version: 1, reason: "new prior art" }),
+    delta(step("s5", 5, "done", { outputs: [{ id: "a1", version: 2 }] })), saved("a1", 2, "feature-matrix", "Claim chart · INV-1"),
+  ]);
+  assert.equal(needsRecheck(stale), true);
+  assert.equal(needsRecheck(after), false);
+});

@@ -13,6 +13,7 @@ from harness.core.gateway.handlers import ApprovalRaiser, ToolHandler
 from harness.domain.context import StepContext
 from harness.domain.errors import ToolFailure, ToolTimeout
 from harness.domain.keys import stable_hash, tool_call_key
+from harness.domain.labels import args_summary
 from harness.domain.records import SourceRecord, ToolCallRecord
 from harness.domain.results import ToolResult
 from harness.domain.tools import CATALOG, PageOut, ToolSpec
@@ -195,6 +196,7 @@ class Gateway:
                 user_id=ctx.user_id,
                 tool=tool,
                 args_hash=stable_hash(args),
+                args_summary=args_summary(args),
                 outcome=outcome,
                 result=data,
                 attempt=charged,

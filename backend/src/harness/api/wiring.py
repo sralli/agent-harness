@@ -65,7 +65,13 @@ from harness.api.patent_handoff import PatentHandoff
 from harness.api.recheck_command import RecheckCommand
 from harness.api.settings import execution_mode
 from harness.core.approvals import ApprovalService, SendApprovalRaiser, SendOnce
-from harness.core.gateway import CallBudget, Gateway, backend_handlers, with_artifact_events
+from harness.core.gateway import (
+    CallBudget,
+    EventingGateway,
+    Gateway,
+    backend_handlers,
+    with_artifact_events,
+)
 from harness.core.loop import PHASE_SKILLS, LoopDeps, ModuleGates, ParentLoop
 from harness.core.models import FakeEngine, ModelSwitch, RuleRegistry
 from harness.core.router import Router
@@ -273,15 +279,19 @@ def build_chat(
     source = fixtures or BACKEND / "fixtures"
     working = Path(tempfile.mkdtemp(prefix="harness-fixtures-")) / "fixtures"
     shutil.copytree(source, working, ignore=shutil.ignore_patterns("changes"))
-    door = Gateway(
-        with_artifact_events(
-            backend_handlers(build_toolbox(working, artifacts, clock)),
-            events,
+    door = EventingGateway(
+        Gateway(
+            with_artifact_events(
+                backend_handlers(build_toolbox(working, artifacts, clock)),
+                events,
+                clock,
+            ),
+            tool_calls,
+            CallBudget(MAX_CALLS_PER_RUN),
+            evidence,
             clock,
         ),
-        tool_calls,
-        CallBudget(MAX_CALLS_PER_RUN),
-        evidence,
+        events,
         clock,
     )
     sandbox = SubprocessSandbox(door)

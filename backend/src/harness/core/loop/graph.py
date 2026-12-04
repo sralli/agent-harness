@@ -14,13 +14,13 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
 from langgraph.types import Command, interrupt
 
-from harness.core.loop.deps import LoopDeps
+from harness.core.loop.deps import LoopDeps, emit
 from harness.core.loop.state import LoopResult, LoopState, LoopUpdate, Outcome, PendingApproval
 from harness.core.loop.turns import TurnRunner
 from harness.core.router import Clarify, Router
 from harness.domain.context import StepContext
 from harness.domain.records import RunRecord
-from harness.domain.types import RunStatus
+from harness.domain.types import EventKind, RunStatus
 from harness.ports import AgentRegistry, Clock, RunStore
 
 ROUTER = "router"
@@ -101,6 +101,12 @@ class ParentLoop:
         outcome = await self._router.route(message, ctx)
         if isinstance(outcome, Clarify):
             return {"pending": {"question": outcome.question, "options": []}}
+        await emit(
+            self._deps,
+            ctx,
+            EventKind.ROUTE_DECIDED,
+            {"agent": outcome.agent, "reason": outcome.reason},
+        )
         return {"agent": outcome.agent, "pending": None}
 
     @staticmethod
