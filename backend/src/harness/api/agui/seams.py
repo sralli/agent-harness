@@ -32,6 +32,13 @@ class TextReply(Frozen):
     text: str
 
 
+class TextStream(Frozen):
+    """A reply written as it is sent: the stream cuts `text` into small chunks, one event each."""
+
+    message_id: str
+    text: str
+
+
 class AskInterrupt(Frozen):
     """The graph paused. Becomes RUN_FINISHED with an interrupt outcome."""
 
@@ -43,7 +50,7 @@ class CustomSignal(Frozen):
     value: dict[str, Any]  # Any: event JSON
 
 
-type GraphSignal = TextReply | AskInterrupt | CustomSignal
+type GraphSignal = TextReply | TextStream | AskInterrupt | CustomSignal
 
 
 class RootGraph(Protocol):
