@@ -29,6 +29,7 @@ from harness.core.changes import (
     ImpactedInput,
     MemberImpacts,
 )
+from harness.core.changes.tracker import questions_id
 from harness.core.evidence.collection_versions import CollectionVersioner
 from harness.core.evidence.versioning import ArtifactVersioner
 from harness.core.recovery import BootRecovery, RunResumer
@@ -267,7 +268,7 @@ async def test_outside_contributor_raises_counsel_question_and_blocks_readiness(
     out = await w.tracker.apply(diff_versions(old, new))
 
     assert refs["pkt-INV-1"] in out.work[0].blocked
-    questions = await w.artifacts.get(ALICE, "counsel-questions-INV-1")
+    questions = await w.artifacts.get(ALICE, questions_id(ALICE, "INV-1"))
     assert questions is not None
     assert "ownership" in json.loads(questions.content)["question"]
     steps = {s.step_id: s for s in await w.steps.list_for_run(ALICE, "r1")}
