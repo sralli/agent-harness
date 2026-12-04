@@ -44,6 +44,11 @@ export default function ChatPage() {
   const inspector = useTrackerState(tracker, state.runId);
   const recheck = () => void controller.send("/recheck");
   const openOutput = (id: string | null) => { setTab("outputs"); setFocusId(id); setDetails(true); };
+  /** A saved artifact's name, from any turn: research chips point at work an earlier run saved. */
+  const nameOf = (id: string, version: number): string | null => {
+    for (const t of state.turns) { const n = t.tracker.saved[`${id}@${version}`]?.name; if (n) return n; }
+    return null;
+  };
   const openWhy = (next: WhyPick | null) => { tracker.openClaim(null); setPick(next); if (next) setDetails(true); };
   const openClaim = (id: string | null) => { setPick(null); tracker.openClaim(id); };
   const edit = (a: ApprovalInterrupt, recipient: string, args: Record<string, string>) => {
@@ -83,7 +88,7 @@ export default function ChatPage() {
           </div>
         </header>
         <ol aria-label="Messages" className="space-y-4">
-          {list.map((x, i) => <ExchangeView key={x.user?.id ?? i} x={x} running={state.running} busy={recheckOff(state)} runId={state.runId} onOpen={openOutput} onRecheck={recheck} onPick={openWhy} onArtifact={viewer.open} stale={needsRecheck(inspector)} rechecked={rechecked}>{i === owner ? card : null}</ExchangeView>)}
+          {list.map((x, i) => <ExchangeView key={x.user?.id ?? i} x={x} running={state.running} busy={recheckOff(state)} runId={state.runId} onOpen={openOutput} onRecheck={recheck} onPick={openWhy} onArtifact={viewer.open} nameOf={nameOf} stale={needsRecheck(inspector)} rechecked={rechecked}>{i === owner ? card : null}</ExchangeView>)}
         </ol>
         {owner < 0 && card}
         {state.error && <p role="alert" className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">{state.error}</p>}
@@ -98,7 +103,7 @@ export default function ChatPage() {
   );
 }
 
-function ExchangeView({ x, running, busy, runId, stale, rechecked, onOpen, onRecheck, onPick, onArtifact, children }: { x: Exchange; running: boolean; busy: boolean; runId: string | null; stale: boolean; rechecked: boolean; onOpen: (id: string | null) => void; onRecheck: () => void; onPick: (p: WhyPick) => void; onArtifact: (t: ArtifactTarget) => void; children?: ReactNode }) {
+function ExchangeView({ x, running, busy, runId, stale, rechecked, onOpen, onRecheck, onPick, onArtifact, nameOf, children }: { x: Exchange; running: boolean; busy: boolean; runId: string | null; stale: boolean; rechecked: boolean; onOpen: (id: string | null) => void; onRecheck: () => void; onPick: (p: WhyPick) => void; onArtifact: (t: ArtifactTarget) => void; nameOf: (id: string, version: number) => string | null; children?: ReactNode }) {
   const live = running && x.turn !== null && x.turn.runId === runId;
   const cards = x.turn ? turnCards(x.turn.tracker) : [];
   const route = x.turn?.tracker.route ?? null;
@@ -108,7 +113,7 @@ function ExchangeView({ x, running, busy, runId, stale, rechecked, onOpen, onRec
       {route && <p className="text-xs text-slate-500">Routed to {humanizeKind(route.agent)} agent{route.reason ? `: ${route.reason}` : ""}</p>}
       {x.turn && <RunTimeline tracker={x.turn.tracker} running={live} />}
       {x.turn?.competitors && <CompetitorTable data={x.turn.competitors} />}
-      {x.turn?.recommendations && <RecommendationTable data={x.turn.recommendations} onPick={onPick} />}
+      {x.turn?.recommendations && <RecommendationTable data={x.turn.recommendations} onPick={onPick} onArtifact={onArtifact} nameOf={nameOf} />}
       {!replacesReply(cards) && x.replies.map((m) => <p key={m.id} className="max-w-[85%] rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900">{m.content}</p>)}
       {x.turn && <OutputChips tracker={x.turn.tracker} onOpen={onOpen} onArtifact={onArtifact} />}
       <TurnCards cards={cards} running={busy} stale={stale} rechecked={rechecked} onRecheck={onRecheck} />

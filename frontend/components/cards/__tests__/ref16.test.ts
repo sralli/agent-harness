@@ -8,7 +8,7 @@ import { stepRows } from "../../tracker/views";
 import { whyView, WHY_HINT } from "../../tracker/why";
 import { beginEdit, EDITED_NOTE, editedNote, endEdit, fieldLabel, idleFlow } from "../approvalEdit";
 import { recheckShown } from "../scenarios";
-import { parseTable, rowChips } from "../tables";
+import { chipView, parseTable, rowChips, type SourceChip } from "../tables";
 
 const run = (events: TrackerEvent[]) => events.reduce(reduceTracker, emptyTracker);
 const raw = (approvalId: string): RawInterrupt => ({
@@ -102,3 +102,23 @@ test("a recommendation table with source chips, lists and a research chip parses
   assert.deepEqual(rowChips(parsed.rows[0]).map((c) => [c.sourceId, c.research]), [["notes/inv-1", false], ["pages/x", true]]);
 });
 
+
+const chip = (over: Partial<SourceChip>): SourceChip => ({ id: "x@1", sourceId: "x", label: "x v1", research: false, ...over });
+
+test("a research chip opens the artifact at its version and shows the artifact's name", () => {
+  const names: Record<string, string> = { "matrix-1@1": "Competitor matrix", "findings-1@1": "Typed findings" };
+  const nameOf = (id: string, v: number) => names[`${id}@${v}`] ?? null;
+  const a = chipView(chip({ id: "matrix-1@1", sourceId: "matrix-1", label: "matrix-1 v1", research: true }), nameOf);
+  assert.deepEqual(a.action, { kind: "artifact", id: "matrix-1", version: 1 });
+  assert.equal(a.label, "Competitor matrix v1");
+  const b = chipView(chip({ id: "findings-1@1", sourceId: "findings-1", label: "findings-1 v1", research: true }), nameOf);
+  assert.equal(b.label, "Typed findings v1");
+});
+
+test("a research chip with no known name keeps its label; a source chip still opens the Why panel", () => {
+  const research = chipView(chip({ id: "m@2", sourceId: "m", label: "m v2", research: true }));
+  assert.deepEqual(research.action, { kind: "artifact", id: "m", version: 2 });
+  assert.equal(research.label, "m v2");
+  const source = chipView(chip({ id: "pub-7", sourceId: "pub-7", label: "pub-7" }));
+  assert.deepEqual(source.action, { kind: "why", ids: ["pub-7"] });
+});

@@ -1,25 +1,37 @@
 import type { WhyPick } from "../tracker/why";
-import { cellText, rowChips, type Cell, type SourceChip, type TableData } from "./tables";
+import type { ArtifactTarget } from "../artifacts/open";
+import { cellText, chipView, rowChips, type Cell, type SourceChip, type TableData } from "./tables";
 
-interface Props { title: string; data: TableData; onPick?: (p: WhyPick) => void; detailFrom?: number }
+/** What a chip can do: open the Why panel, or open an artifact (research chips) with its name. */
+interface Actions { onPick?: (p: WhyPick) => void; onArtifact?: (t: ArtifactTarget) => void; nameOf?: (id: string, version: number) => string | null }
+interface Props extends Actions { title: string; data: TableData; detailFrom?: number }
 
-function Chips({ chips, onPick }: { chips: SourceChip[]; onPick?: (p: WhyPick) => void }) {
+function Chips({ chips, onPick, onArtifact, nameOf }: { chips: SourceChip[] } & Actions) {
   return (
     <ul className="flex flex-wrap gap-1">
-      {chips.map((c) => (
-        <li key={c.id}>
-          <button type="button" title={`Show the excerpt for ${c.sourceId}`} onClick={() => onPick?.({ title: `Source ${c.sourceId}`, ids: [c.sourceId] })}
-            className="rounded-full border border-slate-300 bg-slate-50 px-2 py-0.5 text-xs text-slate-800 hover:bg-slate-100">
-            {c.research && <span className="mr-1 text-slate-500">research</span>}{c.label}
-          </button>
-        </li>
-      ))}
+      {chips.map((c) => {
+        const v = chipView(c, nameOf);
+        const open = v.action.kind === "artifact" && onArtifact !== undefined;
+        return (
+          <li key={c.id}>
+            <button type="button" title={open ? `Open ${v.label}` : `Show the excerpt for ${c.sourceId}`}
+              onClick={() => {
+                const a = v.action;
+                if (a.kind === "artifact" && onArtifact) onArtifact({ id: a.id, version: a.version });
+                else onPick?.({ title: `Source ${c.sourceId}`, ids: [c.sourceId] });
+              }}
+              className="rounded-full border border-slate-300 bg-slate-50 px-2 py-0.5 text-xs text-slate-800 hover:bg-slate-100">
+              {c.research && <span className="mr-1 text-slate-500">research</span>}{v.label}
+            </button>
+          </li>
+        );
+      })}
     </ul>
   );
 }
 
-function CellView({ c, onPick }: { c: Cell; onPick?: (p: WhyPick) => void }) {
-  if (c.state === "known" && c.chips) return <Chips chips={c.chips} onPick={onPick} />;
+function CellView({ c, ...actions }: { c: Cell } & Actions) {
+  if (c.state === "known" && c.chips) return <Chips chips={c.chips} {...actions} />;
   if (c.state === "known" && c.items) return <ul className="list-disc space-y-0.5 pl-4">{c.items.map((t) => <li key={t}>{t}</li>)}</ul>;
   return (
     <>
@@ -32,7 +44,8 @@ function CellView({ c, onPick }: { c: Cell; onPick?: (p: WhyPick) => void }) {
 const tone = (c: Cell) => (c.state === "known" ? "text-slate-800" : "italic text-slate-500");
 
 /** Columns from `detailFrom` on go in a details row under each candidate, so the table stays readable in a narrow pane. */
-function DataTable({ title, data, onPick, detailFrom }: Props) {
+function DataTable({ title, data, detailFrom, ...actions }: Props) {
+  const { onPick } = actions;
   const split = detailFrom ?? data.columns.length;
   return (
     <section className="rounded-lg border border-slate-200 bg-white shadow-sm">
@@ -55,7 +68,7 @@ function DataTable({ title, data, onPick, detailFrom }: Props) {
                       ? <button type="button" className="underline decoration-slate-300 hover:decoration-slate-700" onClick={() => onPick({ title: `Recommendation ${r.label}`, ids: chips.map((c) => c.sourceId) })}>{r.label}</button>
                       : r.label}
                   </th>
-                  {r.cells.slice(0, split).map((c, i) => <td key={i} className={`px-4 py-2 align-top ${tone(c)}`}><CellView c={c} onPick={onPick} /></td>)}
+                  {r.cells.slice(0, split).map((c, i) => <td key={i} className={`px-4 py-2 align-top ${tone(c)}`}><CellView c={c} {...actions} /></td>)}
                 </tr>
                 {split < data.columns.length && (
                   <tr>
@@ -64,7 +77,7 @@ function DataTable({ title, data, onPick, detailFrom }: Props) {
                         {r.cells.slice(split).map((c, i) => (
                           <div key={i} className="min-w-0">
                             <dt className="text-xs font-medium uppercase tracking-wide text-slate-500">{data.columns[split + i]}</dt>
-                            <dd className={tone(c)}><CellView c={c} onPick={onPick} /></dd>
+                            <dd className={tone(c)}><CellView c={c} {...actions} /></dd>
                           </div>
                         ))}
                       </dl>
@@ -80,6 +93,6 @@ function DataTable({ title, data, onPick, detailFrom }: Props) {
   );
 }
 
-export const RecommendationTable = ({ data, onPick }: { data: TableData; onPick?: (p: WhyPick) => void }) => <DataTable title="Recommendations" data={data} onPick={onPick} detailFrom={4} />;
+export const RecommendationTable = ({ data, ...actions }: { data: TableData } & Actions) => <DataTable title="Recommendations" data={data} detailFrom={4} {...actions} />;
 export const ClaimChartTable = ({ data }: { data: TableData }) => <DataTable title="Claim chart" data={data} />;
 export const CompetitorTable = ({ data }: { data: TableData }) => <DataTable title="Competitors" data={data} />;
