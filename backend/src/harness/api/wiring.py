@@ -61,6 +61,7 @@ from harness.adapters.tools.registry import build_toolbox
 from harness.api.agui import RunEventBuffer
 from harness.api.approval_flow import ApprovalFlow
 from harness.api.boot import BootLock, build_boot, recover
+from harness.api.capabilities import Capabilities
 from harness.api.change_command import ChangeCommand
 from harness.api.chat_graph import ChatGraph
 from harness.api.gap_questions import GapQuestions
@@ -69,6 +70,7 @@ from harness.api.open_questions import OpenQuestions
 from harness.api.patent_handoff import PatentHandoff
 from harness.api.readiness_command import ReadinessCommand
 from harness.api.recheck_command import RecheckCommand
+from harness.api.run_report import RunReport
 from harness.api.settings import execution_mode
 from harness.core.approvals import ApprovalService, SendApprovalRaiser, SendOnce
 from harness.core.gateway import (
@@ -182,6 +184,7 @@ class ChatStack:
     a database URL, in-memory otherwise (tests and the offline demo)."""
 
     graph: ChatGraph
+    capabilities: Capabilities
     buffer: RunEventBuffer
     steps: StepStore
     runs: RunStore
@@ -358,9 +361,11 @@ def build_chat(
     )
     recheck = RecheckCommand(handoff, runs, artifacts, steps, approvals, ids, clock)
     gaps = GapQuestions(handoff, artifacts, steps, clock)
+    capabilities = Capabilities(registry)
     graph = ChatGraph(
         loop, handoff, flow, artifacts, runs, ids, change, recheck,
         OpenQuestions(runs, steps), gaps, ReadinessCommand(artifacts, gaps),
+        RunReport(artifacts, steps, tool_calls, model, registry, clock), capabilities,
     )  # fmt: skip
     lock = BootLock(database_url or None)
     boot = build_boot(
@@ -368,6 +373,7 @@ def build_chat(
     )
     return ChatStack(
         graph,
+        capabilities,
         buffer,
         steps,
         runs,

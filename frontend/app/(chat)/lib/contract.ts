@@ -6,6 +6,7 @@ export const ROUTES = {
   login: "/auth/login", // form-encoded username + password -> { access_token }
   register: "/auth/register", // JSON { email, password }
   agent: "/agui", // POST RunAgentInput, responds with an SSE stream of AG-UI events
+  agents: "/agents", // GET: what each agent can do (the welcome card)
   runHistory: (runId: string) => `/runs/${encodeURIComponent(runId)}/history`,
   artifact: (id: string, version: number | null) => `/artifacts/${encodeURIComponent(id)}${version === null ? "" : `?version=${version}`}`,
 } as const;

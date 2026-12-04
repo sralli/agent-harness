@@ -17,6 +17,12 @@ NAME = re.compile(r"^[a-z][a-z0-9-]{1,30}$")
 
 AGENT_YAML = """name: {name}
 description: TODO one sentence on what this agent is for.
+can:
+  - TODO a short thing this agent does
+  - TODO another short thing it does
+examples:
+  - TODO an example request a person could type
+  - TODO another example request
 phases:
   - name: work
     gate: work_gate

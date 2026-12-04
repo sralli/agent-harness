@@ -36,6 +36,8 @@ class AgentFile(BaseModel):
     skills: list[str]
     limits: LimitsFile
     tool_mode_limits: LimitsFile | None = None  # tool mode makes one model call per tool call
+    can: list[str] = []  # noqa: RUF012  # 3 to 5 short things the agent does (welcome card)
+    examples: list[str] = []  # noqa: RUF012  # 2 or 3 example requests (welcome card)
 
 
 class YamlAgentRegistry:
@@ -94,4 +96,6 @@ class YamlAgentRegistry:
             tool_limits=Limits(**raw.tool_mode_limits.model_dump())
             if raw.tool_mode_limits
             else None,
+            can=raw.can,
+            examples=raw.examples,
         )

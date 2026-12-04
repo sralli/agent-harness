@@ -8,6 +8,9 @@ import { CompetitorTable, RecommendationTable } from "../../../components/cards/
 import { QuestionCard } from "../../../components/cards/QuestionCard";
 import { approvalFacts, replacesReply, turnCards } from "../../../components/cards/scenarios";
 import { TurnCards } from "../../../components/cards/TurnCards";
+import { CapabilitiesCard } from "../../../components/report/CapabilitiesCard";
+import { ReportCard } from "../../../components/report/ReportCard";
+import type { Capabilities, ReportSource, SourceAction } from "../../../components/report/model";
 import { OutputChips } from "../../../components/chat/OutputChips";
 import { RunTimeline } from "../../../components/chat/RunTimeline";
 import { needsRecheck } from "../../../components/tracker/views";
@@ -37,6 +40,7 @@ export default function ChatPage() {
   const [focusId, setFocusId] = useState<string | null>(null);
   const [pick, setPick] = useState<WhyPick | null>(null);
   const [details, setDetails] = useState(false); // narrow screens: the run details are folded away until asked for
+  const [welcome, setWelcome] = useState<Capabilities | null>(null); // the empty chat shows what the agents can do
   const [flow, setFlow] = useState<EditFlow>(idleFlow);
   const flowRef = useRef<EditFlow>(idleFlow); // the guard against a second submit before the first re-renders
   const load = useMemo(() => (t: { id: string; version: number | null }) => client.artifact(t.id, t.version), [client]);
@@ -60,12 +64,21 @@ export default function ChatPage() {
   };
 
   useEffect(() => {
+    let live = true;
+    client.agents().then((c) => { if (live) setWelcome(c); }, () => undefined); // no welcome card is better than a broken page
+    return () => { live = false; };
+  }, [client]);
+
+  useEffect(() => {
     const off = controller.subscribe(setState);
     void controller.restore();
     return off;
   }, [controller]);
 
   const p = state.pending;
+  const blocked = state.running || p !== null;
+  const send = (prompt: string) => void controller.send(prompt);
+  const openSource = (a: SourceAction, s: ReportSource) => (a.kind === "artifact" ? viewer.open({ id: a.id, version: a.version }) : openWhy({ title: `Source ${s.id}`, ids: [s.id] }));
   const list = exchanges(state);
   const rechecked = state.turns.some((t) => t.tracker.changeResult !== null);
   const owner = list.findLastIndex((x) => x.turn?.runId === state.runId); // the turn the open card belongs to
@@ -88,8 +101,9 @@ export default function ChatPage() {
           </div>
         </header>
         <ol aria-label="Messages" className="space-y-4">
-          {list.map((x, i) => <ExchangeView key={x.user?.id ?? i} x={x} running={state.running} busy={recheckOff(state)} runId={state.runId} onOpen={openOutput} onRecheck={recheck} onPick={openWhy} onArtifact={viewer.open} nameOf={nameOf} stale={needsRecheck(inspector)} rechecked={rechecked}>{i === owner ? card : null}</ExchangeView>)}
+          {list.map((x, i) => <ExchangeView key={x.user?.id ?? i} x={x} running={state.running} busy={recheckOff(state)} runId={state.runId} onOpen={openOutput} onRecheck={recheck} onPick={openWhy} onArtifact={viewer.open} nameOf={nameOf} locked={blocked} onSend={send} onSource={openSource} stale={needsRecheck(inspector)} rechecked={rechecked}>{i === owner ? card : null}</ExchangeView>)}
         </ol>
+        {list.length === 0 && welcome && <CapabilitiesCard data={welcome} disabled={blocked} onSend={send} />}
         {owner < 0 && card}
         {state.error && <p role="alert" className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">{state.error}</p>}
         <form className="flex gap-2 border-t border-slate-300 bg-white px-4 py-3 shadow-[0_-6px_10px_-8px_rgba(15,23,42,0.35)] max-lg:fixed max-lg:inset-x-0 max-lg:bottom-0 max-lg:z-30 lg:sticky lg:bottom-0 lg:z-10 lg:-mx-4 lg:mt-auto" onSubmit={(e) => { e.preventDefault(); const t = text; setText(""); void controller.send(t); }}>
@@ -103,7 +117,7 @@ export default function ChatPage() {
   );
 }
 
-function ExchangeView({ x, running, busy, runId, stale, rechecked, onOpen, onRecheck, onPick, onArtifact, nameOf, children }: { x: Exchange; running: boolean; busy: boolean; runId: string | null; stale: boolean; rechecked: boolean; onOpen: (id: string | null) => void; onRecheck: () => void; onPick: (p: WhyPick) => void; onArtifact: (t: ArtifactTarget) => void; nameOf: (id: string, version: number) => string | null; children?: ReactNode }) {
+function ExchangeView({ x, running, busy, runId, stale, rechecked, locked, onSend, onSource, onOpen, onRecheck, onPick, onArtifact, nameOf, children }: { x: Exchange; locked: boolean; onSend: (prompt: string) => void; onSource: (a: SourceAction, s: ReportSource) => void; running: boolean; busy: boolean; runId: string | null; stale: boolean; rechecked: boolean; onOpen: (id: string | null) => void; onRecheck: () => void; onPick: (p: WhyPick) => void; onArtifact: (t: ArtifactTarget) => void; nameOf: (id: string, version: number) => string | null; children?: ReactNode }) {
   const live = running && x.turn !== null && x.turn.runId === runId;
   const cards = x.turn ? turnCards(x.turn.tracker) : [];
   const route = x.turn?.tracker.route ?? null;
@@ -114,7 +128,9 @@ function ExchangeView({ x, running, busy, runId, stale, rechecked, onOpen, onRec
       {x.turn && <RunTimeline tracker={x.turn.tracker} running={live} />}
       {x.turn?.competitors && <CompetitorTable data={x.turn.competitors} />}
       {x.turn?.recommendations && <RecommendationTable data={x.turn.recommendations} onPick={onPick} onArtifact={onArtifact} nameOf={nameOf} />}
+      {x.turn?.report && <ReportCard report={x.turn.report} disabled={locked} onSend={onSend} onSource={onSource} />}
       {!replacesReply(cards) && x.replies.map((m) => <p key={m.id} className="max-w-[85%] rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900">{m.content}</p>)}
+      {x.turn?.capabilities && <CapabilitiesCard data={x.turn.capabilities} disabled={locked} onSend={onSend} />}
       {x.turn && <OutputChips tracker={x.turn.tracker} onOpen={onOpen} onArtifact={onArtifact} />}
       <TurnCards cards={cards} running={busy} stale={stale} rechecked={rechecked} onRecheck={onRecheck} />
       {children}

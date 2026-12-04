@@ -40,6 +40,7 @@ KIND_NAMES: Mapping[str, str] = {
     "prior-art-families": "Prior-art families",
     "feature-matrix": "Claim chart",
     "recommendations": "Recommendations",
+    "run-report": "Run report",
     "selection": "Your selection",
     "field-validation": "Field checks",
     "counsel_packet": "Counsel packet",
@@ -233,6 +234,9 @@ def _detail(kind: str, body: JsonValue) -> tuple[str, FieldCounts | None]:
     if kind == "recommendations":
         n = _list_size(body, "recommendations")
         return (_count(n, "recommendation") if n is not None else ""), None
+    if kind == "run-report":
+        n = _list_size(body, "findings")
+        return (_count(n, "finding") if n is not None else ""), None
     if kind == "selection" and isinstance(body, dict):
         picked = body.get("candidates")
         return (", ".join(str(c) for c in picked) if isinstance(picked, list) else ""), None

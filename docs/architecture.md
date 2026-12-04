@@ -199,6 +199,8 @@ On boot, before the API accepts requests:
 | CUSTOM `context.compacted` | tool mode trimmed or summarised old tool results: `{step_id, kind (trim, idle, summary, summary_skipped), before_tokens, after_tokens}`; the Activity tab shows one line ("Trimmed old tool results: 52k to 18k tokens") |
 | CUSTOM `route.decided` | which agent the router chose, and why |
 | CUSTOM `table.competitors`, `table.recommendations` | the competitor table after research; the advice table before the selection question |
+| CUSTOM `capabilities` | with a router clarifying reply: what each agent can do, read from the agent manifests (`can`, `examples`). `{agents: [{name, title, purpose, can, examples}], note}`; the same body is served by `GET /agents` for the empty-chat welcome |
+| CUSTOM `report.ready` | after a Research run ends and when a Patent run reaches its selection question: the run report, built from stored records. `{title, agent, overview, findings: [{id, text, kind (fact, vendor_claim, inference, unknown, conflict), sources: [{id, label, excerpt, url, date, artifact}]}], stats: {steps, tool_calls, outputs, unverified}, follow_ups: [{label, prompt}], caveats}`; saved as the `run-report` artifact (announced by `artifact.saved`) |
 | CUSTOM `change.summary` | after `/changes`: what the change touched. `{changes, rerun, blocked, kept, approvals_cancelled, counsel_questions, recheck_available}`; every ref is `{id, version, kind, name}` |
 | CUSTOM `change.result` | last custom event of a `/recheck`: `{summary, shortlist_changed, still_blocked}`, refs as above |
 | RUN_FINISHED with interrupt outcome | question card, approval card |

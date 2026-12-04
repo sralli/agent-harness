@@ -19,6 +19,16 @@ phases:
   - name: publish
     gate: publish_gate
     skills: [propose-experiment]
+can:
+  - Find who already solves a problem, with their products and pages
+  - Check each vendor page and keep the excerpt it came from
+  - Separate facts, vendor claims, inferences and unknowns
+  - Read customer reviews and keyword interest for themes
+  - Propose one customer test, marked as a proposal
+examples:
+  - Research who already solves room occupancy sensing
+  - Which competitors sell camera-free occupancy sensors, and at what price?
+  - What do customers complain about with occupancy sensors?
 tools:
   - docs.read
   - products.search

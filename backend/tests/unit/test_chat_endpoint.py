@@ -7,7 +7,6 @@ model. Assertions read stored records (steps, artifacts, approvals, deliveries),
 from __future__ import annotations
 
 import json
-import re
 from pathlib import Path
 from typing import Any
 
@@ -38,6 +37,7 @@ class Chat:
             build_router(
                 service, self.stack.steps, self.stack.runs, self.stack.tool_calls,
                 self.stack.artifacts, lambda: self.user, self.stack.model_mode,
+                self.stack.capabilities,
             )
         )  # fmt: skip
         self.http = httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t")
@@ -81,7 +81,8 @@ async def test_research_run_streams_steps_and_a_competitor_table() -> None:
     saved = {a.kind for a in await chat.stack.artifacts.list_for_user(ALICE)}
     assert {"company-list", "page-check"} <= saved
     text = "".join(e["delta"] for e in events if e["type"] == "TEXT_MESSAGE_CONTENT")
-    assert re.fullmatch(r"Research finished\. \d+ outputs saved\.", text)
+    assert text == "Research finished. The report is below."
+    assert any(e.get("name") == "report.ready" for e in events)
 
 
 @pytest.mark.asyncio

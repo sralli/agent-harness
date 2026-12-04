@@ -25,6 +25,15 @@ phases:
   - name: handoff
     gate: handoff_gate
     skills: [request-handoff]
+can:
+  - Read engineering notes and extract each invention
+  - Ask about technical details the notes leave out
+  - Compare each invention with prior-art families, claim by claim
+  - Recommend one next step per invention, with the trade-offs
+  - Fill disclosure forms and build a counsel packet, sent only after you approve
+examples:
+  - "Review our patent disclosures: which deserve counsel review?"
+  - What does INV-3 still need before it goes to counsel?
 tools:
   - docs.list
   - docs.read
