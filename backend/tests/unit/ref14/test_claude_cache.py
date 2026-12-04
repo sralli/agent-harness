@@ -104,9 +104,8 @@ def test_the_prefix_is_byte_identical_between_consecutive_turns() -> None:
 
 def test_the_stable_block_ignores_what_changes_per_turn() -> None:
     a = payload(tool_messages(inputs(1), "x"))
-    b = payload(tool_messages(inputs(3, finish_rejected="not json"), "x"))
+    b = payload(tool_messages(inputs(3, template="t"), "x"))
     assert a["messages"][0] == b["messages"][0]
-    assert b["messages"][-1]["content"][-1]["text"] == "not json"
 
 
 def test_tool_order_is_deterministic() -> None:

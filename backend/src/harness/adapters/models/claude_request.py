@@ -26,7 +26,7 @@ from harness.domain.results import ContextView, ModelInputs
 EPHEMERAL = {"type": "ephemeral"}
 # Facts that change from turn to turn or only exist for the summary request. They are rendered
 # after the stable block, never inside it.
-_VOLATILE = frozenset({"history", "finish_rejected", "template", "summary_so_far", "summarize"})
+_VOLATILE = frozenset({"history", "template", "summary_so_far", "summarize"})
 _TRIM_KEYS = ("tool", "args_summary", "outcome", "preview", "trimmed", "note")
 type Block = dict[str, Any]  # Any: one Anthropic content block
 
@@ -96,8 +96,6 @@ def tool_messages(inputs: ModelInputs, closing: str) -> list[BaseMessage]:
         call = {"name": wire_name(row["tool"]), "args": canonical(row["args"]), "id": call_id}
         messages.append(AIMessage("", tool_calls=[{**call, "type": "tool_call"}]))
         messages.append(ToolMessage(content([text_block(result_text(row))]), tool_call_id=call_id))
-    if facts.get("finish_rejected"):  # after the history, so the stable block never changes
-        messages.append(HumanMessage(content([text_block(str(facts["finish_rejected"]))])))
     mark_tail(messages)
     return messages
 

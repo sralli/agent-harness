@@ -55,7 +55,7 @@ class ContextTurns:
         self._announce = announce
 
     def window(self, facts: dict[str, Any], instructions: str) -> ContextWindow:  # Any: JSON
-        stable = {k: v for k, v in facts.items() if k not in ("history", "finish_rejected")}
+        stable = {k: v for k, v in facts.items() if k not in ("history",)}
         return ContextWindow(self._s, tokens_of(stable) + tokens_of(instructions))
 
     async def _activity(self, ctx: StepContext) -> tuple[int | None, bool]:

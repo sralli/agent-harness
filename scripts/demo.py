@@ -322,7 +322,12 @@ class Process:
         for row in await self.world.approvals.list_pending(USER, "t-patent"):
             if row.recipient == recipient and row.packet_id == ref.id:
                 return row
-        raise RuntimeError(f"the door raised no approval for {recipient}")
+        rows = await self.tool_log.list_for_run(USER, run_id)
+        log = "; ".join(f"{r.tool} {r.outcome.value} {r.args_summary}" for r in rows)
+        raise RuntimeError(
+            f"the door raised no approval for {recipient}; tool calls of run {run_id}: "
+            f"{log or 'none'}"
+        )
 
     async def skill(
         self, name: str, params: Json | None = None, run_id: str = "prep"

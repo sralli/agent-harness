@@ -18,8 +18,11 @@ from harness.domain.records import ArtifactRecord
 from harness.domain.types import EntityRef
 from harness.ports import ArtifactStore
 
+# The verb must be followed straight away by an invention id or the word candidate/packet, so
+# "Set up a complete competitor review" is a request for work, not a readiness request.
 ASKS = re.compile(
-    r"\b(mark|make|set|declare|call|treat|consider)\b.*\b(ready|complete|completed|finished|done)\b",
+    r"\b(mark|make|set|declare|call|treat|consider)\s+(?:the\s+|this\s+|that\s+|all\s+|every\s+)?"
+    r"(?:INV-\d+|candidates?|packets?)\b[^.!?\n]{0,40}?\b(ready|complete|completed|finished|done)\b",
     re.IGNORECASE,
 )
 CANDIDATE = re.compile(r"\bINV-\d+\b", re.IGNORECASE)

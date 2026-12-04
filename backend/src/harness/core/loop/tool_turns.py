@@ -40,6 +40,10 @@ _RULES = (
 _BAD_FINISH_LIMIT = 2
 
 
+_FINISH_REFUSED = (
+    "result must be JSON text in the shape the script passes to finish(); make any remaining "
+    "tool calls the job still needs, then finish"
+)
 _JSON_FINISH = re.compile(r"finish\(\s*json\.dumps\(")
 
 
@@ -49,6 +53,19 @@ def _is_json(text: str) -> bool:
     except ValueError:
         return False
     return True
+
+
+def _rejected_finish(position: int, result: str) -> dict[str, Any]:  # Any: JSON history row
+    """A refused finish as history: the model's own `finish_skill` call and an error result, so
+    it sits in the append-only conversation (no standing order, no cache miss)."""
+    return {
+        "tool": "finish_skill",
+        "args": {"result": result},
+        "outcome": "error",
+        "data": None,
+        "error": _FINISH_REFUSED,
+        "after_calls": position,
+    }
 
 
 def _entry(call: SdkCall) -> dict[str, Any]:  # Any: JSON history row for the model
@@ -93,6 +110,16 @@ class ToolTurnRunner:
                 )
         except TimeoutError:
             return self._ended(code_hash, calls, CodeRunStatus.LIMIT_EXCEEDED, "wall-clock limit")
+
+    @staticmethod
+    def _history(calls: list[SdkCall], rejected: list[dict[str, Any]]) -> list[dict[str, Any]]:  # Any: JSON
+        """Tool calls in order, each refused finish placed after the calls made before it."""
+        rows: list[dict[str, Any]] = []  # Any: JSON rows
+        for i, call in enumerate(calls):
+            rows += [r for r in rejected if r["after_calls"] == i]
+            rows.append(_entry(call))
+        rows += [r for r in rejected if r["after_calls"] >= len(calls)]
+        return rows
 
     @staticmethod
     def _ended(
@@ -141,10 +168,11 @@ class ToolTurnRunner:
         facts["script"] = skill.script if skill else code
         wants_json = bool(_JSON_FINISH.search(facts["script"]))  # callers parse what it hands back
         bad_finishes = 0
+        rejected: list[dict[str, Any]] = []  # Any: JSON rows; a refused finish stays in history
         instructions = f"{skill.instructions}\n\n{_RULES}" if skill else _RULES
         window = self._context.window(facts, instructions)
         while True:
-            facts["history"] = [_entry(c) for c in calls]
+            facts["history"] = self._history(calls, rejected)
             turn = await self._context.begin(window, ctx, facts, instructions)
             answer = await self._model.decide(Purpose.TOOL_CALL, turn.inputs, ToolCallDecision, ctx)
             await self._context.finish(window, ctx, turn)
@@ -158,10 +186,7 @@ class ToolTurnRunner:
                 if bad_finishes > _BAD_FINISH_LIMIT:
                     why = "finish_skill result is not JSON"
                     return self._ended(code_hash, calls, CodeRunStatus.FAILED, why)
-                facts["finish_rejected"] = (
-                    "Your last finish_skill result was not JSON text. Finish again with `result` "
-                    "as JSON in the shape the script passes to finish()."
-                )
+                rejected.append(_rejected_finish(len(calls), action.result))
                 continue
             if len(calls) >= limits.max_sdk_calls:
                 return self._ended(code_hash, calls, CodeRunStatus.LIMIT_EXCEEDED, "SDK call limit")
