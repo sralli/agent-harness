@@ -92,6 +92,7 @@ async def test_a_conflict_carries_both_sources_with_their_excerpts() -> None:
     conflict = next(f for f in ready.value["findings"] if f["kind"] == "conflict")  # pyright: ignore[reportIndexIssue,reportCallIssue,reportGeneralTypeIssues]
     excerpts = [s["excerpt"] for s in conflict["sources"]]
     assert len(excerpts) == 2 and len({s["id"] for s in conflict["sources"]}) == 2
-    assert any("$4" in e for e in excerpts) and any("$6" in e and "minimum 20" in e for e in excerpts)
+    assert any("$4" in e for e in excerpts)
+    assert any("$6" in e and "minimum 20" in e for e in excerpts)
     labels = [s["label"] for s in conflict["sources"]]
     assert len(set(labels)) == 2  # each side is named by its own value
