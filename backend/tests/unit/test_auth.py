@@ -247,3 +247,13 @@ async def test_seed_creates_two_demo_users_once(world: World, database_url: str)
         "/auth/login", data={"username": "founder@demo.local", "password": "from-env-pass"}
     )
     assert r.status_code == 200
+
+
+async def test_thread_ownership_survives_a_restart(database_url: str) -> None:
+    """A new owners object stands in for a restarted API: the first claim still holds."""
+    alice, bob = uuid.uuid4(), uuid.uuid4()
+    assert await PgThreadOwners(Database(database_url)).claim(alice, "t-restart")
+    after_restart = PgThreadOwners(Database(database_url))
+    assert await after_restart.claim(alice, "t-restart")
+    assert not await after_restart.claim(bob, "t-restart")
+    assert await after_restart.owner_of("t-restart") == alice

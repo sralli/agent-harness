@@ -40,7 +40,7 @@ def wait_for(url: str, seconds: int = 180) -> None:
     raise RuntimeError(f"{url} did not come up")
 
 
-def fresh_database() -> str:
+def fresh_database(name: str = "harness_shots") -> str:
     admin = (
         subprocess.run(
             [str(ROOT / "scripts" / "ensure_postgres.sh")],
@@ -51,12 +51,12 @@ def fresh_database() -> str:
         .stdout.strip()
         .splitlines()[-1]
     )
-    name = "harness_shots"
     import psycopg
+    from psycopg import sql
 
     with psycopg.connect(admin, autocommit=True) as conn:
-        conn.execute(f"DROP DATABASE IF EXISTS {name}")
-        conn.execute(f"CREATE DATABASE {name}")
+        conn.execute(sql.SQL("DROP DATABASE IF EXISTS {}").format(sql.Identifier(name)))
+        conn.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(name)))
     url = admin.rsplit("/", 1)[0] + f"/{name}"
     asyncio.run(apply_migrations(Database(url), BACKEND / "migrations"))
     return url

@@ -25,7 +25,6 @@ from harness.adapters.auth.users import UserSessions
 from harness.adapters.postgres import Database
 from harness.api.agui import AguiService, build_router
 from harness.api.auth_routes import Auth
-from harness.api.owners import MemoryThreadOwners
 from harness.api.settings import Settings
 from harness.api.wiring import ChatStack, build_chat
 
@@ -47,11 +46,8 @@ def create_app(
         await stack.close()
         await sessions.dispose()
 
-    auth = Auth(
-        sessions,
-        PgThreadOwners(Database(settings.database_url)),
-        settings.jwt_secret.get_secret_value(),
-    )
+    owners = PgThreadOwners(Database(settings.database_url))
+    auth = Auth(sessions, owners, settings.jwt_secret.get_secret_value())
     app = FastAPI(lifespan=lifespan)
     app.include_router(auth.router())
     app.include_router(
@@ -59,7 +55,7 @@ def create_app(
             AguiService(
                 stack.graph,
                 stack.steps,
-                MemoryThreadOwners(),
+                owners,
                 stack.buffer,
                 stack.ids,
                 stack.artifacts,
