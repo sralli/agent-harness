@@ -11,15 +11,17 @@ from __future__ import annotations
 
 import re
 from pathlib import Path
+from typing import cast
 from uuid import UUID
 
 from harness.api.change_files import ChangeFiles
+from harness.api.change_summary import ChangeSummary, CommandReply, counsel_sentence
 from harness.core.changes import ChangeTracker, MemberImpacts
 from harness.core.changes.models import ChangeOutcome, CollectionDelta, MemberChange
 from harness.core.evidence.collection_versions import CollectionVersioner
 from harness.domain.records import RunRecord
 from harness.domain.results import HarnessEvent
-from harness.domain.types import EntityRef, RunStatus, VersionRef
+from harness.domain.types import RunStatus, VersionRef
 from harness.ports import (
     ApprovalStore,
     ArtifactStore,
@@ -33,6 +35,7 @@ from harness.ports.stores import CollectionVersionStore
 COMMAND = re.compile(r"^\s*(/changes|apply (the )?(change files|changes))\b", re.IGNORECASE)
 CHANGES_AGENT = "changes"  # the agent name on the run that carries a change command
 COLLECTION = "world"
+SUMMARY_EVENT = "change.summary"
 
 
 class StoredWork:
@@ -49,7 +52,7 @@ class StoredWork:
 
 
 class NoRecheck:
-    """The app marks and blocks; it does not rebuild on its own (README, Limitations)."""
+    """The app marks and blocks. A person starts the recheck with /recheck (decisions.md, D33)."""
 
     async def start(
         self, user_id: UUID, thread_id: str, reason: str, stale: list[VersionRef]
@@ -88,6 +91,7 @@ class ChangeCommand:
         self._runs, self._artifacts, self._steps = runs, artifacts, steps
         self._approvals, self._sink, self._clock = approvals, sink, clock
         self._index = StoredWork(runs)
+        self._summaries = ChangeSummary(artifacts, approvals)
 
     @staticmethod
     def matches(message: str) -> bool:
@@ -99,7 +103,7 @@ class ChangeCommand:
         if latest is not None and latest.version >= 2:
             ChangeFiles(self._changes).merge(self._working)
 
-    async def apply(self, user_id: UUID, thread_id: str, run_id: str) -> str:
+    async def apply(self, user_id: UUID, thread_id: str, run_id: str) -> CommandReply:
         """Merge the change files once per collection version, run the tracker, say what it did."""
         await self._own_run(user_id, thread_id, run_id)
         files = ChangeFiles(self._changes)
@@ -107,7 +111,7 @@ class ChangeCommand:
         files.merge(self._working)
         after = await self._versions.record(COLLECTION, files.members(self._working))
         if after.version == before.version:
-            return "The change files are already applied; nothing new to track."
+            return CommandReply("The change files are already applied; nothing new to track.")
         table = files.impacts()
         tracker = ChangeTracker(
             MemberImpacts(table), self._index, self._artifacts, self._steps, self._approvals,
@@ -119,7 +123,7 @@ class ChangeCommand:
             new=VersionRef(id=COLLECTION, version=after.version),
             changes=[MemberChange(member_id=m, kind="added") for m in table],
         )
-        return await self._summary(user_id, await tracker.apply(delta))
+        return await self._summary(user_id, files.headlines(), await tracker.apply(delta))
 
     async def _own_run(self, user_id: UUID, thread_id: str, run_id: str) -> None:
         """A run of its own, so the tracker can follow the thread; it holds no steps."""
@@ -131,29 +135,22 @@ class ChangeCommand:
                           updated_at=now)
             )  # fmt: skip
 
-    async def _name(self, user_id: UUID, ref: VersionRef) -> str:
-        """`kind (INV-1)` rather than a bare id, so a person can tell what must be redone."""
-        row = await self._artifacts.get(user_id, ref.id, ref.version)
-        if row is None:
-            return str(ref)
-        inventions = sorted({i.id for i in row.inputs if isinstance(i, EntityRef)})
-        return f"{row.kind} ({', '.join(inventions)})" if inventions else row.kind
-
-    async def _summary(self, user_id: UUID, outcome: ChangeOutcome) -> str:
-        mine = [w for w in outcome.work if w.user_id == user_id]  # never another user's work
-        if not mine:
-            return "Applied change files CH-1 and CH-2. No saved work depends on them."
-        stale: list[str] = []
-        blocked: list[str] = []
-        cancelled: list[str] = []
-        for work in mine:
-            stale += [await self._name(work.user_id, r) for r in work.artifacts]
-            blocked += [await self._name(work.user_id, r) for r in work.blocked]
-            cancelled += work.cancelled_approvals
-        return (
-            "Applied change files CH-1 (closer prior art) and CH-2 (outside contributor). "
-            f"Stale, to run again: {', '.join(stale)}. "
-            f"Approvals cancelled: {', '.join(cancelled) or 'none'}. "
-            f"Blocked until a person decides: {', '.join(blocked) or 'none'}. "
-            "The app marks and blocks; it does not rebuild by itself yet."
+    async def _summary(
+        self, user_id: UUID, headlines: list[tuple[str, str]], outcome: ChangeOutcome
+    ) -> CommandReply:
+        mine = next((w for w in outcome.work if w.user_id == user_id), None)  # never another's
+        value = await self._summaries.build(user_id, headlines, mine)
+        ids = " and ".join(i for i, _ in headlines)
+        if mine is None:
+            return CommandReply(
+                f"Applied change files {ids}. No saved work depends on them.", SUMMARY_EVENT, value
+            )
+        questions = cast(list[str], value["counsel_questions"])
+        text = (
+            f"Applied change files {ids}. {len(mine.artifacts)} saved results are now out of date "
+            f"and {len(mine.cancelled_approvals)} pending approvals were cancelled. "
+            "Say /recheck when you want that work rerun."
         )
+        if questions:
+            text += " " + counsel_sentence(questions)
+        return CommandReply(text, SUMMARY_EVENT, value)

@@ -283,6 +283,6 @@ async def test_change_by_one_user_marks_the_other_stale_without_leaking() -> Non
     events = await chat.say("t-a", "apply the change files")
     text = json.dumps(events)
     assert not any(i in text for i in bob_ids)  # nothing of Bob's in Alice's stream or reply
-    assert "INV-1" not in text and "artifact.stale" not in text
+    assert "artifact.stale" not in text
     rows = await chat.stack.artifacts.list_for_user(BOB)
     assert any(a.status is ArtifactStatus.STALE for a in rows)

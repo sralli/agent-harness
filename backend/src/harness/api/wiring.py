@@ -62,6 +62,7 @@ from harness.api.change_command import ChangeCommand
 from harness.api.chat_graph import ChatGraph
 from harness.api.mode_events import ModeStamped
 from harness.api.patent_handoff import PatentHandoff
+from harness.api.recheck_command import RecheckCommand
 from harness.api.settings import execution_mode
 from harness.core.approvals import ApprovalService, SendApprovalRaiser, SendOnce
 from harness.core.gateway import CallBudget, Gateway, backend_handlers, with_artifact_events
@@ -319,7 +320,8 @@ def build_chat(
     change = ChangeCommand(
         source, working, versions, runs, artifacts, steps, approvals, events, clock
     )
-    graph = ChatGraph(loop, handoff, flow, artifacts, runs, ids, change)
+    recheck = RecheckCommand(handoff, runs, artifacts, steps, ids, clock)
+    graph = ChatGraph(loop, handoff, flow, artifacts, runs, ids, change, recheck)
     return ChatStack(
         graph,
         buffer,

@@ -261,6 +261,9 @@ asks:
         partial: true  # tracker marks only; change tracker is WP21
       - test: backend/tests/unit/wp21/test_change_tracker.py::test_closer_prior_art_marks_only_invention_one_work_stale
         partial: true  # backend change tracker only; tracker marks are WP23
+      - test: backend/tests/unit/test_recheck_command.py::test_recheck_reruns_only_the_affected_work_and_asks_again
+        # REF12: in the app, /recheck reruns only the stale work, raises a fresh approval and explains the result
+      - test: backend/tests/unit/test_recheck_command.py::test_changes_emits_a_summary_and_leaves_the_recheck_to_the_person
   - id: R38
     ask: "Partial results when evidence is thin"
     packages: [WP12, WP20]
