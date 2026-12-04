@@ -149,8 +149,14 @@ class TurnRunner:
             case SpawnChecks(briefs=briefs):
                 return await self._spawn(ctx, base, briefs)
             case AskUser(question=question, options=options):
+                # the question is the blocker: OpenQuestions finds an open question by it, so
+                # without it the person's answer was taken as a new message after the pause
                 waiting = base.model_copy(
-                    update={"status": StepStatus.WAITING, "next_action": "ask_user"}
+                    update={
+                        "status": StepStatus.WAITING,
+                        "next_action": "ask_user",
+                        "blocker": question,
+                    }
                 )
                 return waiting, {"pending": {"question": question, "options": options}}
             case FinishPhase():

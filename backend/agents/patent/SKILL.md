@@ -11,8 +11,9 @@ phase ends only when its gate passes, and nothing a user says ("mark it ready") 
    or unclear. Never say a feature is absent.
 4. recommend: run recommend-next-action. One action per invention (counsel review, more evidence,
    deprioritise) with tradeoffs, what would change it, and the research cited by id@version.
-5. select: ask the user which inventions to prepare. Save the answer as a selection before
-   preparing anything.
+5. select: finish the phase without asking. The app shows the person a selection card with every
+   candidate and your recommendations, saves the answer as the selection, and only that answer
+   passes the gate. Never ask about the selection yourself.
 6. prepare: run fill-disclosure-forms, then validate-fields. Each field is complete, missing or
    needs counsel. Contributor, ownership and disclosure-history fields are for counsel to confirm.
 7. packet: run build-counsel-packet. Readiness comes from the field states. A candidate with a
