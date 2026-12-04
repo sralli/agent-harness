@@ -46,13 +46,21 @@ def _fields(schema: Schema) -> list[tuple[str, str, bool]]:
 NOTES = {
     "docs.list": (
         'query: words matched against each document\'s text; "" lists every document. '
-        "Each item is {id}; pass an item's `id` to docs.read(id=...)."
+        "Matches only documents containing every word of the query; use 1 to 3 general words and "
+        "widen if empty. Each item is {id}; pass an item's `id` to docs.read(id=...)."
     ),
     "docs.read": "id: a document id exactly as docs.list gives it. Returns the whole text.",
     "artifacts.get": "artifact_id or kind (give one): your saved artifact; `content` is JSON text.",
     "artifacts.save": "kind: the artifact type; content: JSON text. Returns the id and version.",
-    "products.search": "query: words to search products for; items are leads, not evidence.",
-    "patents.search": "query: words to search patent publications for.",
+    "products.search": (
+        "query: words to search products for; items are leads, not evidence. "
+        "Matches only items containing every word of the query; use 1 to 3 general words and "
+        "widen if empty."
+    ),
+    "patents.search": (
+        "query: words to search patent publications for. Matches only items containing every "
+        "word of the query; use 1 to 3 general words and widen if empty."
+    ),
 }
 
 

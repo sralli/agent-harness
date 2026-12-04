@@ -221,7 +221,7 @@ class PgStepStore:
 
 class PgCodeRunStore:
     def __init__(self, db: Database) -> None:
-        self._t = _Table(db, "code_runs", ["step_id", "code_hash"])
+        self._t = _Table(db, "code_runs", ["step_id", "code_hash", "attempt_n"])
 
     async def save(self, record: CodeRunRecord) -> None:
         await self._t.put(record, "replace")
@@ -230,6 +230,7 @@ class PgCodeRunStore:
         rows = await self._t.rows(
             "user_id=%(u)s AND step_id=%(s)s AND code_hash=%(h)s",
             {"u": user_id, "s": step_id, "h": code_hash},
+            "attempt_n DESC",
         )
         return CodeRunRecord.model_validate(rows[0]) if rows else None
 

@@ -82,6 +82,7 @@ from harness.core.loop import (
     ParentLoop,
 )
 from harness.core.loop.step_checks import ContractChecker
+from harness.core.loop.thread_outputs import ThreadOutputs
 from harness.core.models import FakeEngine, ModelSwitch, RuleRegistry
 from harness.core.recovery import BootRecovery
 from harness.core.router import Router
@@ -285,7 +286,10 @@ class Process:
             gates=ModuleGates(w.agents_dir),
             mode=w.mode,
             checker=ContractChecker(
-                w.artifacts, evidence, LegalBoundary(BACKEND / "skills")
+                w.artifacts,
+                evidence,
+                LegalBoundary(BACKEND / "skills"),
+                ThreadOutputs(w.runs, w.steps),
             ),
             tools=door,
             model_calls=w.model_calls,

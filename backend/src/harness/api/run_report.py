@@ -15,6 +15,7 @@ from uuid import UUID
 
 from harness.api.agui.artifact_view import ArtifactDescriber
 from harness.api.agui.seams import CustomSignal
+from harness.api.code_summary import step_counts
 from harness.api.documents.narrative import Narrative, validated_narrative
 from harness.api.documents.records import Experiment
 from harness.api.documents.service import DocumentService
@@ -143,16 +144,18 @@ class RunReport:
             return []
         calls = await self._tool_calls.list_for_run(user_id, run_id)
         step_rows = await self._steps.list_for_run(user_id, run_id)
-        sources = [r.code_source for r in step_rows if r.code_source is not None]
+        counts = step_counts(step_rows)
         stats = ReportStats(
             steps=len(step_rows),
             tool_calls=len(calls),
             distinct_tool_calls=len({(c.tool, c.args_hash) for c in calls}),
             outputs=len(refs),
             unverified=sum(1 for f in findings if f.unverified),
-            code_steps=len(sources),
-            model_code_steps=sources.count(CodeSource.MODEL),
-            fallback_steps=sources.count(CodeSource.FALLBACK),
+            code_steps=counts.code_steps,
+            model_code_steps=counts.model_steps,
+            asking_steps=counts.asking_steps,
+            limit_steps=counts.limit_steps,
+            fallback_steps=counts.fallback_steps,
         )
         experiment = records.get("experiment", Experiment)
         test = (experiment.design or None) if experiment else None

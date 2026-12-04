@@ -184,12 +184,22 @@ class ParentLoop:
                 refs=await self._saved_refs(user_id, run_id),
                 request=str(out.get("message", "")),
             )
-        await self._runs.set_status(user_id, run_id, RunStatus.DONE, self._clock.now())
+        outcome = str(out.get("outcome", Outcome.DONE.value))
+        await self._runs.set_status(user_id, run_id, _status_of(outcome), self._clock.now())
         return LoopResult(
-            status=str(out.get("outcome", Outcome.DONE.value)),
+            status=outcome,
             reason=str(out.get("reason", "")),
             agent=out.get("agent"),
             gate=out.get("gate"),
             refs=list(dict.fromkeys(out.get("refs", []))),
             request=str(out.get("message", "")),
         )
+
+
+def _status_of(outcome: str) -> RunStatus:
+    """The run's own status is how it ended: a blocked or partial run is not done."""
+    if outcome == Outcome.PARTIAL.value:
+        return RunStatus.PARTIAL
+    if outcome == Outcome.BLOCKED.value:
+        return RunStatus.BLOCKED
+    return RunStatus.DONE

@@ -71,7 +71,7 @@ async def _verify(
 ) -> str | None:
     value = node.get(key)
     if not isinstance(value, str):
-        return None
+        return f"{where}: {key} must be a text id, not a {type(value).__name__}"
     if key in SOURCE_KEYS:
         problem = await evidence.source_problem(value)
     elif key in EXCERPT_KEYS:
@@ -122,11 +122,16 @@ async def _item(
     if absent:
         out.append(("contract.missing_key", _missing(where, absent, state, spec)))
     for key in (*SOURCE_KEYS, *EXCERPT_KEYS):
-        if key in keys and present(obj.get(key)):
+        if _given(obj.get(key)):  # any id the item carries is checked, required or not
             problem = await _verify(where, obj, key, evidence)
             if problem:
                 out.append(("contract.unknown_source", problem + _hint(spec)))
     return out
+
+
+def _given(value: object) -> bool:
+    """An id the item states: anything but a missing value or a blank string."""
+    return value is not None and not (isinstance(value, str) and not value.strip())
 
 
 def _hint(spec: GroundSpec) -> str:

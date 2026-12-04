@@ -85,6 +85,7 @@ from harness.core.gateway import (
 )
 from harness.core.loop import ContextSettings, LoopDeps, ModuleGates, ParentLoop
 from harness.core.loop.step_checks import ContractChecker
+from harness.core.loop.thread_outputs import ThreadOutputs
 from harness.core.models import FakeEngine, ModelSwitch, RuleRegistry
 from harness.core.router import Router
 from harness.core.skills import SkillResolver
@@ -343,7 +344,9 @@ def build_chat(
         gates=ModuleGates(agents_dir or BACKEND / "agents"),
         mode=execution_mode(env),
         code_writer=code_writer(env),
-        checker=ContractChecker(artifacts, evidence, LegalBoundary(BACKEND / "skills")),
+        checker=ContractChecker(
+            artifacts, evidence, LegalBoundary(BACKEND / "skills"), ThreadOutputs(runs, steps)
+        ),
         tools=door,
         context=ContextSettings.from_env(env),
         model_calls=model_calls,

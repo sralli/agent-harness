@@ -38,7 +38,9 @@ class ReportStats(BaseModel):
     outputs: int
     unverified: int
     code_steps: int = 0  # skill steps that ran code in the sandbox
-    model_code_steps: int = 0  # of those, the steps whose code the model wrote and that passed
+    model_code_steps: int = 0  # of those, the steps whose model-written code ran to the end
+    asking_steps: int = 0  # of those, the steps whose model-written code stopped to ask a question
+    limit_steps: int = 0  # of those, the steps a limit stopped
     fallback_steps: int = (
         0  # of those, the steps where the tested script ran after model code failed
     )

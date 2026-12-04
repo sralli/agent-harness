@@ -152,7 +152,7 @@ Fixtures are fictional and labelled SYNTHETIC: [backend/fixtures](backend/fixtur
 
 ## Known limitations
 
-* **The sandbox is not a security boundary** (D31, issue #34). The import check reads code text and can be bypassed. The app and the demo run skills in a subprocess with the user's permissions. A Docker sandbox exists and passes its contract tests where Docker runs. Run only this repo's skills.
+* **The sandbox is not a security boundary** (D31, D40, issue #34). Model-written code runs in the subprocess sandbox with an empty environment and a static check that can be bypassed (a review showed a probe reaching a local socket and files). It is not a security boundary. Executing model code in a Docker sandbox is out of scope for this submission and is the first production step. A Docker sandbox exists and passes its contract tests where Docker runs.
 * **One process.** Boot recovery takes a Postgres lock, so a second process skips it. Several replicas are not supported.
 * **Shared fixtures.** The venture's facts are one working copy. When one user applies the change files, every user's dependent outputs go stale. This is on purpose, since the change is a fact about the venture.
 * **Basic sign-in.** The token is kept in `localStorage`, and login attempts have no rate limit.

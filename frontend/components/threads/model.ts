@@ -9,7 +9,7 @@ export interface ThreadSummary {
   status: ThreadStatus;
 }
 
-const STATUSES = new Set<string>(["new", "running", "waiting", "done", "stopped", "failed"]);
+const STATUSES = new Set<string>(["new", "running", "waiting", "done", "partial", "blocked", "stopped", "failed"]);
 
 export function parseThread(raw: RawThread): ThreadSummary {
   return {
@@ -53,6 +53,8 @@ export const STATUS_WORDS: Record<ThreadStatus, string> = {
   running: "Running",
   waiting: "Waiting for you",
   done: "Done",
+  partial: "Partly done",
+  blocked: "Needs a decision",
   stopped: "Stopped",
   failed: "Failed",
 };
