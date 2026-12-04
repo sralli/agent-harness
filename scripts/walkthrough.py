@@ -31,7 +31,10 @@ from screenshots import (  # pyright: ignore[reportMissingImports]  # sibling sc
     wait_for,
 )
 
-OUT = ROOT / "recordings" / "walkthrough"
+LIVE = (
+    os.environ.get("WALKTHROUGH_MODEL") == "live"
+)  # live Claude; needs ANTHROPIC_API_KEY
+OUT = ROOT / "recordings" / ("walkthrough-live" if LIVE else "walkthrough")
 JWT_ENV = "WALKTHROUGH_JWT"  # random per run, shared by both API processes so sign-ins survive
 
 
@@ -42,11 +45,17 @@ def serve(url: str) -> None:
     from harness.api.settings import Settings
     from pydantic import SecretStr
 
-    settings = Settings(jwt_secret=SecretStr(os.environ[JWT_ENV]), database_url=url)
+    settings = Settings(
+        jwt_secret=SecretStr(os.environ[JWT_ENV]),
+        database_url=url,
+        model_mode="live" if LIVE else "fake",
+    )
     # Postgres stores, so they outlive the process. A factory: the Postgres checkpointer must be
     # built inside uvicorn's event loop.
     uvicorn.run(
-        lambda: create_app(settings, {}),
+        lambda: create_app(
+            settings, os.environ if LIVE else {}
+        ),  # the key reaches live only
         factory=True,
         host="127.0.0.1",
         port=API_PORT,
@@ -73,7 +82,14 @@ def drive(phase: str, state: str) -> int:
 
 def main() -> int:
     OUT.mkdir(parents=True, exist_ok=True)
-    os.environ["ANTHROPIC_API_KEY"] = ""
+    if LIVE and not os.environ.get("ANTHROPIC_API_KEY"):
+        print(
+            "WALKTHROUGH_MODEL=live needs ANTHROPIC_API_KEY in the shell",
+            file=sys.stderr,
+        )
+        return 2
+    if not LIVE:
+        os.environ["ANTHROPIC_API_KEY"] = ""
     os.environ[JWT_ENV] = secrets.token_urlsafe(32)
     url = fresh_database("harness_walkthrough")
     api = start_api(url)
