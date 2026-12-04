@@ -11,7 +11,7 @@ from harness.core.loop.phase_gate import PhaseGate
 from harness.core.loop.run_results import approvals_of, bind_params, question_of, refs_of
 from harness.core.loop.state import STEP_SECONDS, LoopState, LoopUpdate
 from harness.core.loop.step_checks import CheckFailure
-from harness.core.loop.step_inputs import document_samples
+from harness.core.loop.step_inputs import available_documents, document_samples
 from harness.domain.context import StepContext
 from harness.domain.errors import HarnessError
 from harness.domain.loop import AgentManifest
@@ -197,6 +197,9 @@ class CodeStep:
                 ),
                 answered={q["question"] for q in state.get("qa", [])},
                 documents=await document_samples(self._d.tools, ctx, skill)
+                if self._d.tools is not None
+                else [],
+                available=await available_documents(self._d.tools, ctx, skill, self._m.tools)
                 if self._d.tools is not None
                 else [],
             )

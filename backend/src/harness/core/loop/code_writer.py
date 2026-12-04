@@ -16,6 +16,7 @@ from harness.core.loop.run_results import asks_person, question_of
 from harness.core.loop.state import MAX_CODE_ATTEMPTS
 from harness.core.loop.step_brief import write_facts, write_instructions
 from harness.core.loop.step_checks import CheckFailure, StepChecker
+from harness.core.loop.step_inputs import list_example
 from harness.domain.context import StepContext
 from harness.domain.decisions import WriteCodeOut
 from harness.domain.loop import AgentManifest
@@ -46,6 +47,7 @@ class WriteJob:
     inputs: list[dict[str, Any]]  # Any: JSON artifact summaries
     answered: set[str]  # questions the person already answered
     documents: list[dict[str, Any]]  # Any: JSON samples of the documents the skill names
+    available: list[str]  # every document id the person can read
 
 
 @dataclass(frozen=True)
@@ -63,6 +65,11 @@ GateNote = Callable[[], Awaitable[str]]
 Mark = Callable[[int, list[CheckFailure]], Awaitable[None]]  # attempt n, why it was rejected
 
 
+CLAIMS_MISSING = re.compile(
+    r"\b(no|none|cannot|can't|couldn't|unable|not find|didn't find|found no|where (is|are))\b"
+    r".{0,60}\b(notes?|documents?|files?|inputs?|records?|read|access)\b",
+    re.IGNORECASE,
+)
 _ASKS = re.compile(r"\b(ask|asks|question|questions)\b", re.IGNORECASE)
 
 
@@ -90,13 +97,18 @@ class StepCodeWriter:
         """Write, run and check up to MAX_CODE_ATTEMPTS times, then fall back to the script."""
         ctx, skill = job.ctx, job.skill
         instructions = write_instructions(
-            self._m, ctx.phase, skill, job.tools, self._checker.outputs_brief(skill)
+            self._m,
+            ctx.phase,
+            skill,
+            job.tools,
+            self._checker.outputs_brief(skill),
+            {"docs.list": list_example(job.available)} if job.available else None,
         )
         history: list[dict[str, Any]] = []  # Any: JSON; append-only
         used = 0
         for n in range(1, MAX_CODE_ATTEMPTS + 1):
             facts = write_facts(
-                job.params, job.inputs, history, n, MAX_CODE_ATTEMPTS, job.documents
+                job.params, job.inputs, history, n, MAX_CODE_ATTEMPTS, job.documents, job.available
             )
             written = await self._model.decide(
                 Purpose.WRITE_CODE,
@@ -134,16 +146,36 @@ class StepCodeWriter:
             return failures_of(out)
         if asks_person(out, job.answered):
             question = question_of(out.result)
-            if question is None or skill_asks(job.skill) or n >= MAX_CODE_ATTEMPTS:
+            if question is None or n >= MAX_CODE_ATTEMPTS:
                 return []
-            looked = [f"{a['artifact_id']}@{a['version']}" for a in job.inputs]
-            looked += [str(d["id"]) for d in job.documents]
-            where = ", ".join(looked) or "its inputs"
-            detail = (
-                f"You asked: {question['question']} Before asking, read {where}; "
-                "ask only if the answer is still missing."
-            )
-            return [CheckFailure("ask.too_early", detail)]
+            text = str(question["question"])
+            if job.available and CLAIMS_MISSING.search(text):
+                listed = ", ".join(job.available)
+                return [
+                    CheckFailure(
+                        "ask.inputs_exist",
+                        f"You asked: {text} These documents exist: {listed}. Read them with "
+                        "docs.read(id=...) using these exact ids before asking.",
+                    )
+                ]
+            if not skill_asks(job.skill):
+                looked = [f"{a['artifact_id']}@{a['version']}" for a in job.inputs]
+                looked += [str(d["id"]) for d in job.documents]
+                where = ", ".join(looked) or "its inputs"
+                detail = (
+                    f"You asked: {text} Before asking, read {where}; "
+                    "ask only if the answer is still missing."
+                )
+                return [CheckFailure("ask.too_early", detail)]
+            if n == 1:  # a skill that may ask first fills what the documents state
+                found = await self._checker.check(job.ctx, job.skill, out)
+                hint = CheckFailure(
+                    "ask.infer_first",
+                    "Derive each value from the inputs and documents when a line states it or "
+                    "clearly implies it; ask only for what is truly absent.",
+                )
+                return [*found, hint] if found else []
+            return []
         return await self._checker.check(job.ctx, job.skill, out)
 
     @staticmethod

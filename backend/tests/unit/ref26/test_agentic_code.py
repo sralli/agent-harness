@@ -379,3 +379,78 @@ def test_the_code_summary_counts_first_try_feedback_and_fallback() -> None:
         "1 fell back"
     )
     assert render(rows)[-1] == totals_line(t) and "contract.k: bad 3" in render(rows)[4]
+
+
+def _job(skill_text: str, inputs: list[str], available: list[str]) -> Any:  # Any: WriteJob
+    from harness.core.loop.code_writer import WriteJob
+
+    skill = Skill(
+        name="s", version="1", description="d", script="", scripts=[], tools=["docs.read"],
+        instructions=skill_text, inputs=inputs,
+    )  # fmt: skip
+    return WriteJob(
+        ctx=make_ctx(), skill=skill, tools=(), params=None, limits=Limits(), inputs=[],
+        answered=set(), documents=[], available=available,
+    )  # fmt: skip
+
+
+def _asked(question: str) -> CodeRunResult:
+    return CodeRunResult(
+        code_hash="h", status=CodeRunStatus.OK, calls=[],
+        result=json.dumps({"question": question, "options": []}),
+    )  # fmt: skip
+
+
+async def test_a_question_that_says_inputs_are_missing_is_fed_back_with_the_list() -> None:
+    from harness.core.loop.code_writer import StepCodeWriter
+    from harness.domain.loop import AgentManifest
+
+    manifest = AgentManifest(
+        name="a", purpose="p", instructions="i", phases=[], tools=[], skills=[], limits=Limits()
+    )
+    writer = StepCodeWriter(ScriptedModel(_policy_saver_then_finish), NoChecks(), manifest)
+    notes = ["notes/a", "notes/b"]
+    asks = "It asks the person a question."  # an asking skill is no exception
+    q = _asked("I found no engineering notes under notes/. Where are the notes?")
+    for text in ("Reads notes.", asks):
+        job = _job(text, [], notes)
+        for n in (1, 2):
+            got = await writer.verdict(job, q, n)
+            assert [f.check for f in got] == ["ask.inputs_exist"]
+            assert "notes/a, notes/b" in got[0].detail
+        assert await writer.verdict(job, q, 3) == []  # accepted on the last attempt
+    nolist = await writer.verdict(_job("Reads notes.", [], []), q, 1)
+    assert [f.check for f in nolist] == ["ask.too_early"]  # nothing listed: the usual push-back
+
+
+async def test_a_skill_that_may_ask_infers_first_only_when_its_contract_fails() -> None:
+    from harness.core.loop.code_writer import StepCodeWriter
+    from harness.domain.loop import AgentManifest
+
+    manifest = AgentManifest(
+        name="a", purpose="p", instructions="i", phases=[], tools=[], skills=[], limits=Limits()
+    )
+    q = _asked("Which geography?")
+    job = _job("Gets one question when a field is missing.", ["answers"], ["venture/overview"])
+    failing = Spy([[CheckFailure("contract.field", "geography is unknown but stated")]])
+    got = await StepCodeWriter(ScriptedModel(_policy_saver_then_finish), failing, manifest).verdict(
+        job, q, 1
+    )
+    assert [f.check for f in got] == ["contract.field", "ask.infer_first"]
+    clean = StepCodeWriter(ScriptedModel(_policy_saver_then_finish), Spy([]), manifest)
+    assert await clean.verdict(job, q, 1) == []
+    second = StepCodeWriter(
+        ScriptedModel(_policy_saver_then_finish), Spy([[CheckFailure("c", "d")]]), manifest
+    )
+    assert await second.verdict(job, q, 2) == []
+
+
+def test_the_reference_shows_notes_and_one_real_example() -> None:
+    from harness.core.loop.step_inputs import list_example
+
+    ids = [f"notes/{i}" for i in range(20)]
+    example = list_example(ids)
+    assert example.count('"id"') == 15 and "5 more" in example
+    text = sdk_reference(("docs.list", "docs.read"), {"docs.list": example})
+    assert "Real example result:" in text and "notes/0" in text and "query: words matched" in text
+    assert "Real example" not in sdk_reference(("docs.list",))

@@ -42,7 +42,21 @@ def _fields(schema: Schema) -> list[tuple[str, str, bool]]:
     return [(k, _type(v), k in required) for k, v in props.items()]
 
 
-def line(spec: ToolSpec) -> str:
+# What each argument means and how to use the result, for the tools the skills use most.
+NOTES = {
+    "docs.list": (
+        'query: words matched against each document\'s text; "" lists every document. '
+        "Each item is {id}; pass an item's `id` to docs.read(id=...)."
+    ),
+    "docs.read": "id: a document id exactly as docs.list gives it. Returns the whole text.",
+    "artifacts.get": "artifact_id or kind (give one): your saved artifact; `content` is JSON text.",
+    "artifacts.save": "kind: the artifact type; content: JSON text. Returns the id and version.",
+    "products.search": "query: words to search products for; items are leads, not evidence.",
+    "patents.search": "query: words to search patent publications for.",
+}
+
+
+def line(spec: ToolSpec, example: str = "") -> str:
     """`group.func(a: str, b: int = None) -> {x: str}` and what the tool does."""
     group, _, func = spec.name.partition(".")
     args = ", ".join(
@@ -57,10 +71,14 @@ def line(spec: ToolSpec) -> str:
             + ", ".join(f"{n}: {t}" for n, t, _ in _fields(spec.output_model.model_json_schema()))
             + "}"
         )
-    return f"- {group}.{func}({args}) -> {shape}: {spec.description}."
+    note = f"\n    {NOTES[spec.name]}" if spec.name in NOTES else ""
+    shown = f"\n    Real example result: {example}" if example else ""
+    return f"- {group}.{func}({args}) -> {shape}: {spec.description}.{note}{shown}"
 
 
-def sdk_reference(tools: tuple[str, ...]) -> str:
-    """The reference for exactly the tools a skill may call."""
-    lines = [line(CATALOG[t]) for t in tools if t in CATALOG]
+def sdk_reference(tools: tuple[str, ...], examples: dict[str, str] | None = None) -> str:
+    """The reference for exactly the tools a skill may call. `examples` maps a tool name to one
+    real result (a read-only list, fetched through the door), shown under its line."""
+    shown = examples or {}
+    lines = [line(CATALOG[t], shown.get(t, "")) for t in tools if t in CATALOG]
     return "\n".join([HEADER, *lines])

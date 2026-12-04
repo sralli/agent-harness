@@ -3,6 +3,7 @@ names, read through the tool door (user-scoped, logged, budgeted like any call).
 
 from __future__ import annotations
 
+import json
 import re
 from typing import Any
 
@@ -47,3 +48,28 @@ async def document_samples(
         text, cut = trim(str(read.data.get("text", "")))
         out.append({"id": doc_id, "text": text, "trimmed": cut})
     return out
+
+
+LIST_ITEMS = 15
+MAX_LISTED = 200
+
+
+async def available_documents(
+    tools: ToolPort, ctx: StepContext, skill: Skill, agent_tools: list[str]
+) -> list[str]:
+    """Every document id this person can read, when the skill reads documents and the agent may
+    list them. Read through the door, like any call."""
+    if "docs.list" not in agent_tools or "docs.read" not in skill.tools:
+        return []
+    view = ctx.model_copy(update={"allowed_tools": ("docs.list",)})
+    listed = await tools.call(view, "docs.list", {"query": ""})
+    if listed.outcome is not ToolOutcome.OK:
+        return []
+    return [str(r["id"]) for r in listed.data.get("items", [])][:MAX_LISTED]
+
+
+def list_example(ids: list[str]) -> str:
+    """One real `docs.list` result, cut to the first items, as the model will see it."""
+    shown = ids[:LIST_ITEMS]
+    more = f" ... ({len(ids) - len(shown)} more)" if len(ids) > len(shown) else ""
+    return json.dumps({"items": [{"id": i} for i in shown]}) + more
