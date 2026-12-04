@@ -123,7 +123,7 @@ Every turn writes a StepRecord before and after. The tracker shows them live.
 | compare | feature-matrix | each cell disclosed, not found in text reviewed (scope recorded), or unclear, with excerpt |
 | recommend | recommend-next-action | one action per candidate with tradeoffs and what would change it; research cited by id@version |
 | select | (ask_user) | selection saved as a versioned record |
-| prepare | fill-disclosure-forms, validate-fields, legal-boundary-check | both forms filled per selected candidate; each field complete, missing or needs counsel |
+| prepare | fill-disclosure-forms, validate-fields | both forms filled per selected candidate; each field complete, missing or needs counsel |
 | packet | build-counsel-packet | packet saved with a new version; readiness computed in code, never forced |
 | handoff | request-handoff | send requested; approval pending or decided |
 

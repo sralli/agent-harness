@@ -107,7 +107,7 @@ Phases are fixed per agent; a gate (a pure function in code) decides when a phas
 | compare | feature-matrix | each cell disclosed, not found, or unclear, with excerpt |
 | recommend | recommend-next-action | one action per candidate with tradeoffs |
 | select | (ask_user) | selection saved as a versioned record |
-| prepare | fill-disclosure-forms, validate-fields, legal-boundary-check | forms filled; each field complete, missing or needs counsel |
+| prepare | fill-disclosure-forms, validate-fields | forms filled; each field complete, missing or needs counsel |
 | packet | build-counsel-packet | new version; readiness computed in code |
 | handoff | request-handoff | send requested; approval pending or decided |
 
@@ -239,7 +239,7 @@ Stated plainly, so nobody finds them by surprise:
 * **Lineage is per artifact, not per invention for the chart, recommendation and competitor matrix.** Skills record the inventions and publications each artifact came from, so a change marks exactly its dependents stale (INV-1's forms, packet, claim chart and recommendation; INV-4's forms and packet stay current). But the claim chart, recommendation and competitor matrix are each one artifact across all inventions, so a change to one invention marks the whole artifact stale and it is re-run whole, INV-4's rows included. Collection versions are not recorded as inputs.
 * **Fake model.** The offline model is a deterministic rule set that reads the facts it is given. It proves the harness, not the model. The live run was recorded once (`recordings/claude_run.json`, 26 calls, [docs/recording.md](docs/recording.md)); the replay test runs it offline.
 * **Mock counsel and fixture web.** Nothing talks to a real firm, patent office or website. Search results, pages, reviews and keyword data are fixtures.
-* **No legal opinions.** Recommendations are business next steps for counsel review; the legal-boundary check blocks anything that reads as advice.
+* **No legal opinions.** Recommendations are business next steps for counsel review, and the skills write them from templates that never give an opinion. The `legal-boundary-check` skill (tested on its own: it blocks patentability, freedom-to-operate, claim-drafting and deadline wording) is not one of the patent agent's phase skills, so nothing runs it on the chat's output today. Adding it to a phase changes the facts every model call carries, so the recorded Claude run would need a re-record; that is left for the owner.
 
 ## Next steps
 
