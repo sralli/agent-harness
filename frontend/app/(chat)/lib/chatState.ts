@@ -1,3 +1,4 @@
+import { parseCapabilities, parseReport, type Capabilities, type Report } from "../../../components/report/model";
 import { parseTable, type TableData } from "../../../components/cards/tables";
 import { emptyTracker, reduceTracker, type TrackerEvent, type TrackerState } from "../../../components/tracker/model";
 import { toInterrupt, type AgUiEvent, type ChatMessage, type Interrupt, type RunOutcome, type StepSummary } from "./contract";
@@ -10,6 +11,8 @@ export interface Turn {
   messageIds: string[]; // assistant messages written during the run
   competitors: TableData | null; // the competitor table this run produced
   recommendations: TableData | null; // the recommendation table this run produced
+  report: Report | null; // the run report this run produced
+  capabilities: Capabilities | null; // what the agents can do, sent with a clarifying reply
 }
 
 export interface ChatState {
@@ -38,21 +41,26 @@ export function reduce(state: ChatState, event: AgUiEvent): ChatState {
 function withTurn(state: ChatState, event: AgUiEvent): ChatState {
   if (event.type === "RUN_STARTED" && !state.turns.some((t) => t.runId === event.runId)) {
     const lastUser = [...state.messages].reverse().find((m) => m.role === "user");
-    const turn: Turn = { runId: event.runId, userMessageId: lastUser?.id ?? null, tracker: emptyTracker, messageIds: [], competitors: null, recommendations: null };
+    const turn: Turn = { runId: event.runId, userMessageId: lastUser?.id ?? null, tracker: emptyTracker, messageIds: [], competitors: null, recommendations: null, report: null, capabilities: null };
     return { ...state, turns: [...state.turns, turn] };
   }
   const current = state.turns.find((t) => t.runId === state.runId);
   if (current === undefined) return state;
   const messageIds = event.type === "TEXT_MESSAGE_START" ? [...current.messageIds, event.messageId] : current.messageIds;
-  const tables = event.type === "CUSTOM" ? tablesOf(current, event.name, event.value) : current;
+  const tables = event.type === "CUSTOM" ? customOf(current, event.name, event.value) : current;
   const next = { ...tables, messageIds, tracker: reduceTracker(current.tracker, event as TrackerEvent) };
   return { ...state, turns: state.turns.map((t) => (t === current ? next : t)) };
 }
 
-/** A table event belongs to the run that sent it, so it renders inside that run's turn. */
-function tablesOf(turn: Turn, name: string, value: unknown): Turn {
-  if (name === "table.competitors") return { ...turn, competitors: parseTable(value) };
-  return name === "table.recommendations" ? { ...turn, recommendations: parseTable(value) } : turn;
+/** A card event belongs to the run that sent it, so it renders inside that run's turn. */
+function customOf(turn: Turn, name: string, value: unknown): Turn {
+  switch (name) {
+    case "table.competitors": return { ...turn, competitors: parseTable(value) };
+    case "table.recommendations": return { ...turn, recommendations: parseTable(value) };
+    case "report.ready": return { ...turn, report: parseReport(value) };
+    case "capabilities": return { ...turn, capabilities: parseCapabilities(value) };
+    default: return turn;
+  }
 }
 
 function reduceChat(state: ChatState, event: AgUiEvent): ChatState {

@@ -27,6 +27,9 @@ from harness.ports import (
 )
 
 QUESTIONS_KIND = "counsel-questions"
+# A run report records what a run found when it ran. A later change does not make it stale: the
+# next run saves a new version of it, and its `inputs` still show what it was made from.
+SNAPSHOT_KINDS = frozenset({"run-report"})
 
 
 def questions_id(user_id: UUID, input_id: str) -> str:
@@ -88,7 +91,11 @@ class ChangeTracker:
             reason, blocked = marked[ref]
             for dep in await self._artifacts.dependents(user_id, ref):
                 dref = VersionRef(id=dep.artifact_id, version=dep.version)
-                if dep.status is ArtifactStatus.CURRENT and dref not in marked:
+                if (
+                    dep.status is ArtifactStatus.CURRENT
+                    and dep.kind not in SNAPSHOT_KINDS
+                    and dref not in marked
+                ):
                     marked[dref] = (f"{reason} (via {ref})", blocked)
                     queue.append(dref)
         if not marked:

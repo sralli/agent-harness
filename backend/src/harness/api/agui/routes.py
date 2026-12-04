@@ -17,6 +17,7 @@ from harness.api.agui.history import (
     RunHistoryReader,
 )
 from harness.api.agui.service import AguiService
+from harness.api.capabilities import Capabilities, CapabilitiesCard
 from harness.api.change_command import CHANGES_AGENT
 from harness.domain.errors import NotFound
 from harness.domain.types import Unknown
@@ -69,6 +70,7 @@ def build_router(
     artifacts: ArtifactStore,
     current_user: Callable[..., UUID | Awaitable[UUID]],
     mode: str | Unknown = MODE_UNKNOWN,
+    capabilities: Capabilities | None = None,
 ) -> APIRouter:
     router = APIRouter()
     user_dep = Depends(current_user)
@@ -92,5 +94,14 @@ def build_router(
     router.include_router(
         build_history_router(steps, runs, tool_calls, artifacts, current_user, mode)
     )
+
+    if capabilities is not None:
+
+        @router.get("/agents")
+        async def agents(  # pyright: ignore[reportUnusedFunction]
+            _user_id: Annotated[UUID, user_dep],
+        ) -> CapabilitiesCard:
+            """What each registered agent can do: the welcome card, read from the manifests."""
+            return capabilities.card()
 
     return router

@@ -25,6 +25,7 @@ class Purpose(StrEnum):
     TYPE_FINDING = "type_finding"
     VERIFY_RESULTS = "verify_results"
     SUMMARIZE = "summarize"
+    REPORT = "report"  # the overview and follow-up questions of a finished run
     WRITE_CODE = "write_code"
     TOOL_CALL = "tool_call"  # tool mode: the next single tool call of a step, or finish
 

@@ -1,4 +1,5 @@
 import type { ArtifactDetail } from "../../../components/artifacts/open";
+import { parseCapabilities, type Capabilities } from "../../../components/report/model";
 import { ROUTES, type AgUiEvent, type ChatMessage, type ResumePayload, type RunAgentInput, type RunHistory } from "./contract";
 import { readEvents } from "./sse";
 
@@ -63,6 +64,13 @@ export class AgUiClient {
     const res = await this.fetchFn(this.baseUrl + ROUTES.runHistory(runId), { headers: this.headers() });
     if (!res.ok) throw new HttpError(res.status, `history failed (${res.status})`);
     return (await res.json()) as RunHistory;
+  }
+
+  /** What each registered agent can do, for the empty-chat welcome. */
+  async agents(): Promise<Capabilities | null> {
+    const res = await this.fetchFn(this.baseUrl + ROUTES.agents, { headers: this.headers() });
+    if (!res.ok) throw new HttpError(res.status, `agents failed (${res.status})`);
+    return parseCapabilities(await res.json());
   }
 
   /** One artifact version with its content, for the viewer. */

@@ -86,6 +86,10 @@ class AgentManifest(Frozen):
     skills: list[str]  # skill names
     limits: Limits
     tool_limits: Limits | None = None  # tool mode only: one model call per tool call, so higher
+    can: list[str] = Field(
+        default_factory=lambda: []
+    )  # short things the agent does, for the welcome
+    examples: list[str] = Field(default_factory=lambda: [])  # example requests, for the welcome
 
     def limits_for(self, tools_mode: bool) -> Limits:
         """The step budget for the run's mode. Code mode always uses `limits`."""
