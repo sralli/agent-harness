@@ -72,3 +72,8 @@ def test_a_fallback_reason_is_one_line() -> None:
     trace = 'run.failed: le "<sandbox>", line 82\n  File "x"\nToolError: failed: bad input\n'
     assert one_line(trace) == "run.failed: ToolError: failed: bad input"
     assert one_line("contract.rule: rows is empty") == "contract.rule: rows is empty"
+
+
+def test_the_recording_names_no_local_folder() -> None:
+    text = (ROOT.parent / "recordings" / "claude_run.json").read_text()
+    assert "/Users/" not in text and "/home/" not in text
