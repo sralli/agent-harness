@@ -38,6 +38,7 @@ Nothing loads `.env`. Export what you want in your shell (see `.env.example`). `
 | `HARNESS_MODEL_MODE` | `fake`, `replay` (recorded run, `HARNESS_RECORDINGS_DIR`) or `live` | `fake` |
 | `ANTHROPIC_API_KEY` | Needed for `live`. Read from the environment only. | none |
 | `HARNESS_EXECUTION_MODE` | `code` (small programs in the sandbox) or `tools` (one model call per tool call) | `code` |
+| `HARNESS_CODE_WRITER` | In code mode: `model` (the model writes each skill step's code, up to 3 attempts, then the tested script runs as a fallback) or `script` (the tested scripts run directly) | `model` |
 | `HARNESS_OUTPUT_DIR` | Where documents are also written, under `<user id>/<document id>/` | `backend/var/outputs` |
 | `HARNESS_DB_ADMIN_URL` | A Postgres superuser URL for tests and `make app` | local or Docker Postgres |
 | `HARNESS_TRIM_TOKENS`, `HARNESS_TRIM_KEEP_RECENT`, `HARNESS_TRIM_MIN_FREE_TOKENS`, `HARNESS_IDLE_COMPACT_SECONDS`, `HARNESS_SUMMARY_TOKENS` | Tool mode context settings: trim old tool results, compact when the cache is cold, summarise very long history | 40000, 6, 20000, 300, 500000 |

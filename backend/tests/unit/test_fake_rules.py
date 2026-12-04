@@ -219,7 +219,7 @@ async def test_every_rule_answers_from_the_fixture_world_offline(engine: FakeEng
         ctx,
     )
     compile(code.code, "<template>", "exec")
-    assert code.sdk_modules == ["artifacts", "pages"]
+    assert code.plan
 
 
 async def test_write_code_needs_its_facts_and_a_known_template(engine: FakeEngine) -> None:

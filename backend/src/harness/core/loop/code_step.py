@@ -2,63 +2,28 @@
 
 from __future__ import annotations
 
-import json
 from typing import Any, Protocol
 
-from pydantic import BaseModel
-
+from harness.core.loop.code_writer import Attempt, StepCodeWriter, WriteJob
 from harness.core.loop.deps import LoopDeps, emit, ref_of
 from harness.core.loop.input_summary import input_artifacts
+from harness.core.loop.phase_gate import PhaseGate
+from harness.core.loop.run_results import approvals_of, bind_params, question_of, refs_of
 from harness.core.loop.state import STEP_SECONDS, LoopState, LoopUpdate
 from harness.domain.context import StepContext
 from harness.domain.errors import HarnessError
 from harness.domain.loop import AgentManifest
 from harness.domain.records import CodeRunRecord, StepRecord
 from harness.domain.results import CodeRunResult, Limits, Skill
-from harness.domain.types import CodeRunStatus, EventKind, ExecutionMode, StepStatus, ToolOutcome
+from harness.domain.types import (
+    CodeRunStatus,
+    CodeSource,
+    CodeWriter,
+    EventKind,
+    ExecutionMode,
+    StepStatus,
+)
 from harness.ports import SandboxPort
-
-
-def _refs(result: CodeRunResult) -> list[str]:
-    out: list[str] = []
-    for call in result.calls:
-        data = call.result.data
-        if "artifact_id" in data and "version" in data:
-            out.append(f"{data['artifact_id']}@{int(data['version'])}")
-    return out
-
-
-def _approvals(result: CodeRunResult) -> list[dict[str, Any]]:  # Any: JSON
-    """Approvals the tool door raised during this run, once each, oldest first."""
-    seen: dict[str, dict[str, Any]] = {}  # Any: JSON
-    for call in result.calls:
-        data = call.result.data
-        if call.result.outcome is ToolOutcome.APPROVAL_REQUIRED and "approval_id" in data:
-            seen.setdefault(str(data["approval_id"]), data)
-    return [
-        {
-            "question": f"Approve sending {d['packet']} to {d['recipient']}?",
-            "options": ["approve", "reject"],
-            "approval": {k: str(d[k]) for k in ("approval_id", "fingerprint", "packet")},
-        }
-        for d in seen.values()
-    ]
-
-
-class _Ask(BaseModel):
-    question: str
-    options: list[str] = []  # noqa: RUF012
-
-
-def _question(result: str | None) -> dict[str, Any] | None:  # Any: JSON question
-    """A skill that needs the user answers `{"question": ..., "options": [...]}`."""
-    if not result:
-        return None
-    try:
-        ask = _Ask.model_validate_json(result)
-    except ValueError:
-        return None
-    return {"question": ask.question, "options": ask.options}
 
 
 class ScriptRunner(Protocol):
@@ -104,6 +69,16 @@ class CodeStep:
         self._d = deps
         self._m = manifest
         self._runner = runner or SandboxRunner(deps.sandbox)
+        self._writer = StepCodeWriter(deps.model, deps.checker, manifest)
+        self._gate = PhaseGate(deps, manifest)
+
+    def model_writes(self, skill: Skill | None) -> bool:
+        """Code mode with the model as the writer: a skill step's code comes from WRITE_CODE."""
+        return (
+            skill is not None
+            and self._d.mode is ExecutionMode.CODE
+            and self._d.code_writer is CodeWriter.MODEL
+        )
 
     async def run(
         self,
@@ -145,9 +120,6 @@ class CodeStep:
                 update={"status": StepStatus.FAILED, "blocker": str(err), "next_action": "retry"}
             )
             return failed, {}
-        if params is not None:  # data, not code: one JSON string literal, escaped by repr
-            code = f"import json as _json\nPARAMS = _json.loads({json.dumps(params)!r})\n{code}"
-        await emit(self._d, ctx, EventKind.CODE_STARTED, {"skill": ref})
         request = (
             {
                 "request": state["message"],
@@ -160,36 +132,80 @@ class CodeStep:
             if tools_mode
             else None
         )
-        out = await self._runner.run(ctx, code, modules, limits, tools, skill, params, request)
-        await self._d.code_runs.save(
-            CodeRunRecord(
-                code_hash=out.code_hash,
-                step_id=ctx.step_id,
-                run_id=ctx.run_id,
-                user_id=ctx.user_id,
-                code=code,
-                status=out.status,
-                calls=[c.model_dump(mode="json") for c in out.calls],
-                result=out.result,
-                error=out.error,
-                created_at=self._d.clock.now(),
+        new_refs: list[str] = []  # every attempt's saved artifacts: they exist whether it passed
+        used_calls = 0
+
+        async def execute(source_code: str, allowed: Limits, attempt: Attempt) -> CodeRunResult:
+            nonlocal used_calls
+            bound = bind_params(source_code, params)
+            await emit(self._d, ctx, EventKind.CODE_STARTED, {"skill": ref})
+            out = await self._runner.run(
+                ctx, bound, modules, allowed, tools, skill, params, request
             )
-        )
-        await emit(self._d, ctx, EventKind.CODE_FINISHED, {"status": out.status.value})
-        new_refs = _refs(out)  # kept even when the run stopped early
+            await self._d.code_runs.save(
+                CodeRunRecord(
+                    code_hash=out.code_hash,
+                    step_id=ctx.step_id,
+                    run_id=ctx.run_id,
+                    user_id=ctx.user_id,
+                    code=bound,
+                    status=out.status,
+                    calls=[c.model_dump(mode="json") for c in out.calls],
+                    result=out.result,
+                    error=out.error,
+                    created_at=self._d.clock.now(),
+                    source=attempt.source,
+                    attempt_n=attempt.n,
+                    plan=attempt.plan,
+                    fallback_reason=attempt.fallback_reason,
+                )
+            )
+            await emit(self._d, ctx, EventKind.CODE_FINISHED, {"status": out.status.value})
+            new_refs.extend(refs_of(out))  # kept even when the run stopped early
+            used_calls += len(out.calls)
+            return out
+
+        source: CodeSource | None = None
+        fallback_reason: str | None = None
+        if skill is not None and self.model_writes(skill):
+
+            async def gate_note() -> str:
+                return await self._gate.note(
+                    {**state, "refs": [*state.get("refs", []), *new_refs]}, ctx
+                )
+
+            job = WriteJob(
+                ctx=ctx,
+                skill=skill,
+                tools=tools,
+                params=params,
+                limits=limits,
+                inputs=await input_artifacts(self._d.artifacts, ctx.user_id, state.get("refs", [])),
+                answered={q["question"] for q in state.get("qa", [])},
+            )
+            written = await self._writer.run(job, execute, gate_note)
+            out, source, fallback_reason = written.out, written.source, written.fallback_reason
+            if fallback_reason is not None:
+                payload = {"skill": ref, "reason": fallback_reason}
+                await emit(self._d, ctx, EventKind.CODE_FALLBACK, payload)
+        else:
+            source = CodeSource.SCRIPT if skill is not None and not tools_mode else None
+            out = await execute(code, limits, Attempt(1, source or CodeSource.SCRIPT))
         update: LoopUpdate = {
-            "tool_calls": state.get("tool_calls", 0) + len(out.calls),
+            "tool_calls": state.get("tool_calls", 0) + used_calls,
             "refs": [*state.get("refs", []), *new_refs],
         }
         common: dict[str, Any] = {  # Any: model_copy field updates
             "skill": ref,
             "code_hash": out.code_hash,
             "outputs": [ref_of(r) for r in new_refs],
+            "code_source": source,
+            "fallback_reason": fallback_reason,
         }
         if out.status is CodeRunStatus.OK:
             update["retries"] = 0
-            raised = _approvals(out)
-            question = _question(out.result)
+            raised = approvals_of(out)
+            question = question_of(out.result)
             reads_answers = skill is not None and "answers" in skill.inputs
             if question and question["question"] in {q["question"] for q in state.get("qa", [])}:
                 question = None  # asked and answered already: it is not asked again

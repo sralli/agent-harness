@@ -69,6 +69,9 @@ class ModelInputs(BaseModel):
     # How tool mode compacted `facts["history"]`. Left out of the dump, so it is not part of the
     # reuse key: a rerun after a crash reuses the recorded answer whatever was trimmed since.
     context: ContextView | None = Field(default=None, exclude=True)
+    # Offline only: what the fake model answers for write_code. It is never sent to a live model
+    # and is not part of the reuse key.
+    reference: str = Field(default="", exclude=True)
 
 
 class SkillSummary(Frozen):

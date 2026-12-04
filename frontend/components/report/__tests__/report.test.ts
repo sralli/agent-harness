@@ -82,7 +82,7 @@ test("a source click opens its saved artifact, or the Why panel when it has none
 });
 
 test("the stats row reads the four counts", () => {
-  assert.deepEqual(statItems(REPORT.stats).map((s) => [s.label, s.value]), [["Steps", 14], ["Tool calls", 151], ["Outputs", 8], ["Unverified", 1]]);
+  assert.deepEqual(statItems(parseReport(REPORT)!.stats).map((s) => [s.label, s.value]), [["Steps", 14], ["Tool calls", 151], ["Outputs", 8], ["Unverified", 1]]);
 });
 
 test("the stats line says how many calls were distinct", () => {
@@ -90,6 +90,13 @@ test("the stats line says how many calls were distinct", () => {
   assert.ok(report);
   assert.equal(statsLine(report.stats), "14 steps · 151 tool calls, 52 distinct · 8 outputs · 1 unverified");
   assert.equal(statsLine({ ...report.stats, distinct_tool_calls: null }), "14 steps · 151 tool calls · 8 outputs · 1 unverified");
+});
+
+test("the stats line counts the steps whose code the model wrote, and the fallbacks", () => {
+  const report = parseReport({ ...REPORT, stats: { ...REPORT.stats, code_steps: 13, model_code_steps: 12, fallback_steps: 1 } });
+  assert.ok(report);
+  assert.ok(statsLine(report.stats).endsWith(" · 12 of 13 steps ran model-written code; 1 fallback"));
+  assert.ok(statsLine({ ...report.stats, model_code_steps: 0, fallback_steps: 0 }).endsWith("1 unverified"));
 });
 
 test("a link in model text is kept only when a stored source names it", () => {

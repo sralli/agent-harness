@@ -3,7 +3,7 @@ import type { TrackerEvent } from "../model";
 
 export const step = (id: string, seq: number, status: string, extra: Record<string, unknown> = {}) => ({
   step_id: id, seq, status, phase: "discover", agent: "research", skill: "find-competitors@1", label: "Found competitors", blocker: null,
-  input_versions: [], outputs: [], next_action: "decide", code_hash: null, parent_step_id: null, subtask_id: null,
+  input_versions: [], outputs: [], next_action: "decide", code_hash: null, code_source: null, fallback_reason: null, parent_step_id: null, subtask_id: null,
   started_at: "2026-12-04T05:00:00Z", finished_at: "2026-12-04T05:00:01.100Z", ...extra,
 });
 export const delta = (s: { step_id: unknown }): TrackerEvent => ({ type: "STATE_DELTA", delta: [{ op: "add", path: `/steps/${String(s.step_id)}`, value: s }] });

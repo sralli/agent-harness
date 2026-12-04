@@ -37,8 +37,9 @@ from harness.core.evidence.versioning import ArtifactVersioner
 from harness.domain.context import StepContext
 from harness.domain.decisions import ReportOut
 from harness.domain.keys import stable_hash
+from harness.domain.records import StepRecord
 from harness.domain.results import ModelInputs
-from harness.domain.types import EntityRef, Purpose, VersionRef
+from harness.domain.types import CodeSource, EntityRef, Purpose, VersionRef
 from harness.ports import AgentRegistry, ArtifactStore, Clock, ModelPort, StepStore, ToolCallLog
 
 log = logging.getLogger("harness.report")
@@ -92,6 +93,15 @@ def validated(
     return shown, kept[:MAX_FOLLOW_UPS]
 
 
+def fallback_lines(step_rows: list[StepRecord]) -> list[str]:
+    """One line per step where the tested script ran after the model's code failed its checks."""
+    return [
+        f"Fallback: {r.fallback_reason} ({r.skill})"
+        for r in step_rows
+        if r.code_source is CodeSource.FALLBACK and r.fallback_reason
+    ]
+
+
 class RunReport:
     def __init__(  # noqa: PLR0913
         self,
@@ -132,12 +142,17 @@ class RunReport:
         if not findings:
             return []
         calls = await self._tool_calls.list_for_run(user_id, run_id)
+        step_rows = await self._steps.list_for_run(user_id, run_id)
+        sources = [r.code_source for r in step_rows if r.code_source is not None]
         stats = ReportStats(
-            steps=len(await self._steps.list_for_run(user_id, run_id)),
+            steps=len(step_rows),
             tool_calls=len(calls),
             distinct_tool_calls=len({(c.tool, c.args_hash) for c in calls}),
             outputs=len(refs),
             unverified=sum(1 for f in findings if f.unverified),
+            code_steps=len(sources),
+            model_code_steps=sources.count(CodeSource.MODEL),
+            fallback_steps=sources.count(CodeSource.FALLBACK),
         )
         experiment = records.get("experiment", Experiment)
         test = (experiment.design or None) if experiment else None
@@ -161,7 +176,7 @@ class RunReport:
             findings=findings,
             stats=stats,
             follow_ups=asked or follow_ups(agent, findings),
-            caveats=caveats(agent, findings, status),
+            caveats=[*caveats(agent, findings, status), *fallback_lines(step_rows)],
             citations=cited,
         )
         inputs: list[VersionRef | EntityRef] = [

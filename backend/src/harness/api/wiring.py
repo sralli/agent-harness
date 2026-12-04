@@ -74,7 +74,7 @@ from harness.api.patent_handoff import PatentHandoff
 from harness.api.readiness_command import ReadinessCommand
 from harness.api.recheck_command import RecheckCommand
 from harness.api.run_report import RunReport
-from harness.api.settings import execution_mode
+from harness.api.settings import code_writer, execution_mode
 from harness.core.approvals import ApprovalService, SendApprovalRaiser, SendOnce
 from harness.core.gateway import (
     CallBudget,
@@ -341,6 +341,7 @@ def build_chat(
         clock=clock,
         gates=ModuleGates(agents_dir or BACKEND / "agents"),
         mode=execution_mode(env),
+        code_writer=code_writer(env),
         tools=door,
         context=ContextSettings.from_env(env),
         model_calls=model_calls,

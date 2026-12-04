@@ -9,11 +9,12 @@ from typing import Any, Protocol
 from harness.core.approvals import ApprovalService
 from harness.core.loop.context_policy import ContextSettings
 from harness.core.loop.gates import GateProvider
+from harness.core.loop.step_checks import NoChecks, StepChecker
 from harness.core.skills import SkillResolver
 from harness.domain.context import StepContext
 from harness.domain.loop import SubagentBrief
 from harness.domain.results import HarnessEvent
-from harness.domain.types import EventKind, ExecutionMode, VersionRef
+from harness.domain.types import CodeWriter, EventKind, ExecutionMode, VersionRef
 from harness.ports import (
     ArtifactStore,
     Clock,
@@ -47,6 +48,8 @@ class LoopDeps:
     subagents: SubagentRunner | None = None
     approvals: ApprovalService | None = None  # decides the approvals a paused run waits on
     mode: ExecutionMode = ExecutionMode.CODE  # how steps do their work
+    code_writer: CodeWriter = CodeWriter.MODEL  # code mode: who writes a skill step's code
+    checker: StepChecker = field(default_factory=NoChecks)  # the output contract of a step
     tools: ToolPort | None = None  # the tool door; tool mode calls it directly
     context: ContextSettings = ContextSettings()  # tool mode: when to trim, idle-compact, summarise
     model_calls: ModelCallStore | None = None  # lets tool mode see how long a step sat idle

@@ -5,12 +5,20 @@ import { answeredAsks, askKey, distinctAsks, humanizeKind, outputs, stepList, ty
 export interface CallGroup { tool: string; count: number }
 export interface StepRow {
   id: string; label: string; status: string; agent: string; phase: string; blocker: string | null; durationMs: number | null;
-  groups: CallGroup[]; problems: CallView[]; callCount: number; outputs: VersionRef[]; calls: CallView[];
+  codeLabel: string | null; groups: CallGroup[]; problems: CallView[]; callCount: number; outputs: VersionRef[]; calls: CallView[];
 }
 
 // A skill step is followed by a glue row that only moves the loop to the next phase. It adds no
 // information a person needs, so it folds into the step before it.
 const isGlue = (s: StepView): boolean => s.skill === null && s.status === "done";
+
+/** How the step's code was written, in a few words: "model code", "script" or "fallback (why)". */
+export function codeLabel(s: StepView): string | null {
+  if (s.code_source === "model") return "model code";
+  if (s.code_source === "script") return "script";
+  if (s.code_source === "fallback") return s.fallback_reason === null ? "fallback" : `fallback (${s.fallback_reason})`;
+  return null;
+}
 
 export function groupCalls(calls: CallView[]): CallGroup[] {
   const counts = new Map<string, number>();
@@ -52,7 +60,7 @@ export function stepRows(s: TrackerState): StepRow[] {
     return {
       // a wait for a person ("missing: selection") is over once the step shows done
       id: st.step_id, label: st.label ?? humanizeKind(st.phase), status, agent: st.agent, phase: st.phase, blocker: status === "done" ? null : st.blocker,
-      durationMs: duration(st), groups: groupCalls(calls), problems: calls.filter((c) => c.outcome !== "ok" && !answered.has(askKey(c))), callCount: calls.length, outputs: st.outputs, calls,
+      durationMs: duration(st), codeLabel: codeLabel(st), groups: groupCalls(calls), problems: calls.filter((c) => c.outcome !== "ok" && !answered.has(askKey(c))), callCount: calls.length, outputs: st.outputs, calls,
     };
   });
 }

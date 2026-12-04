@@ -1,0 +1,125 @@
+"""The agentic code step: the model writes a skill's code, the harness runs and checks it.
+
+Up to `MAX_CODE_ATTEMPTS` times: ask the model for code, run it in the sandbox, check the run. A
+failed attempt is fed back (the code, the error, every failed check) to the next one. When the last
+attempt fails, the skill's tested reference script runs instead and is marked as a fallback.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
+from typing import Any
+
+from harness.core.loop.run_results import asks_person
+from harness.core.loop.state import MAX_CODE_ATTEMPTS
+from harness.core.loop.step_brief import write_facts, write_instructions
+from harness.core.loop.step_checks import CheckFailure, StepChecker
+from harness.domain.context import StepContext
+from harness.domain.decisions import WriteCodeOut
+from harness.domain.loop import AgentManifest
+from harness.domain.results import CodeRunResult, Limits, ModelInputs, Skill
+from harness.domain.types import CodeRunStatus, CodeSource, Purpose
+from harness.ports import ModelPort
+
+FALLBACK_REASON = "model code failed the contract {n} times; ran the tested script"
+
+
+@dataclass(frozen=True)
+class Attempt:
+    """What the executor needs to know about the code it is asked to run."""
+
+    n: int
+    source: CodeSource
+    plan: str | None = None
+    fallback_reason: str | None = None
+
+
+@dataclass(frozen=True)
+class WriteJob:
+    ctx: StepContext
+    skill: Skill
+    tools: tuple[str, ...]
+    params: dict[str, Any] | None  # Any: JSON handed to the code as PARAMS
+    limits: Limits
+    inputs: list[dict[str, Any]]  # Any: JSON artifact summaries
+    answered: set[str]  # questions the person already answered
+
+
+@dataclass(frozen=True)
+class Written:
+    """How the step's code ended: the deciding run and where its code came from."""
+
+    out: CodeRunResult
+    code: str
+    source: CodeSource
+    fallback_reason: str | None = None
+
+
+Execute = Callable[[str, Limits, Attempt], Awaitable[CodeRunResult]]
+GateNote = Callable[[], Awaitable[str]]
+
+
+def failures_of(out: CodeRunResult) -> list[CheckFailure]:
+    """The run itself must have finished without an error."""
+    if out.status is CodeRunStatus.OK:
+        return []
+    return [CheckFailure(f"run.{out.status.value}", out.error or out.status.value)]
+
+
+class StepCodeWriter:
+    def __init__(self, model: ModelPort, checker: StepChecker, manifest: AgentManifest) -> None:
+        self._model = model
+        self._checker = checker
+        self._m = manifest
+
+    async def run(self, job: WriteJob, execute: Execute, gate_note: GateNote) -> Written:
+        """Write, run and check up to MAX_CODE_ATTEMPTS times, then fall back to the script."""
+        ctx, skill = job.ctx, job.skill
+        instructions = write_instructions(
+            self._m, ctx.phase, skill, job.tools, self._checker.outputs_brief(skill)
+        )
+        history: list[dict[str, Any]] = []  # Any: JSON; append-only
+        used = 0
+        for n in range(1, MAX_CODE_ATTEMPTS + 1):
+            facts = write_facts(job.params, job.inputs, history, n, MAX_CODE_ATTEMPTS)
+            written = await self._model.decide(
+                Purpose.WRITE_CODE,
+                ModelInputs(facts=facts, instructions=instructions, reference=skill.script),
+                WriteCodeOut,
+                ctx,
+            )
+            left = self.remaining(job.limits, used)
+            out = await execute(written.code, left, Attempt(n, CodeSource.MODEL, written.plan))
+            used += len(out.calls)
+            failures = await self.verdict(job, out)
+            if not failures or out.status is CodeRunStatus.LIMIT_EXCEEDED:
+                return Written(out, written.code, CodeSource.MODEL)
+            history.append(
+                {
+                    "attempt": n,
+                    "plan": written.plan,
+                    "code": written.code,
+                    "run_status": out.status.value,
+                    "error": out.error,
+                    "failed_checks": [{"check": f.check, "detail": f.detail} for f in failures],
+                    "phase_gate_for_information_only": await gate_note(),
+                }
+            )
+        reason = FALLBACK_REASON.format(n=MAX_CODE_ATTEMPTS)
+        meta = Attempt(MAX_CODE_ATTEMPTS + 1, CodeSource.FALLBACK, None, reason)
+        out = await execute(skill.script, self.remaining(job.limits, used), meta)
+        return Written(out, skill.script, CodeSource.FALLBACK, reason)
+
+    async def verdict(self, job: WriteJob, out: CodeRunResult) -> list[CheckFailure]:
+        """Why this run is not accepted. A run that asks the person is accepted as it is."""
+        if out.status is not CodeRunStatus.OK:
+            return failures_of(out)
+        if asks_person(out, job.answered):
+            return []
+        return await self._checker.check(job.ctx, job.skill, out)
+
+    @staticmethod
+    def remaining(limits: Limits, used: int) -> Limits:
+        """The calls the earlier attempts of this step used are gone from the budget."""
+        return limits.model_copy(update={"max_sdk_calls": max(limits.max_sdk_calls - used, 0)})

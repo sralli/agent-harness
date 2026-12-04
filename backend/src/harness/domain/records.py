@@ -16,6 +16,7 @@ from harness.domain.types import (
     ApprovalStatus,
     ArtifactStatus,
     CodeRunStatus,
+    CodeSource,
     EntityRef,
     ExecutionMode,
     FetchStatus,
@@ -81,6 +82,8 @@ class StepRecord(Record):
     subtask_id: str | None = None
     seq: int | None = None  # order of writing; the store assigns it on append
     mode: ExecutionMode = ExecutionMode.CODE  # how the step did its work
+    code_source: CodeSource | None = None  # who wrote the code the step ran; None: no skill code
+    fallback_reason: str | None = None  # why the tested script ran instead of the model's code
 
 
 class CodeRunRecord(Record):
@@ -94,6 +97,14 @@ class CodeRunRecord(Record):
     result: str | None = None
     error: str | None = None
     created_at: datetime
+    source: CodeSource = CodeSource.SCRIPT
+    attempt_n: int = 1  # which of the step's code attempts this was
+    plan: str | None = None  # the model's one-line plan for this code
+    fallback_reason: str | None = None  # set on the code run of a fallback
+
+    @property
+    def fallback(self) -> bool:
+        return self.source is CodeSource.FALLBACK
 
 
 class ToolCallRecord(Record):
