@@ -102,6 +102,7 @@ class ToolCallRecord(Record):
     user_id: UUID
     tool: str
     args_hash: str
+    args_summary: str = ""  # one line for the chat; never holds secrets (domain.labels)
     outcome: ToolOutcome
     result: JsonObj = Field(default_factory=dict)
     attempt: int = 1

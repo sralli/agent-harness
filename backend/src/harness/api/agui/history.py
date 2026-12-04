@@ -6,8 +6,10 @@ from uuid import UUID
 
 from pydantic import BaseModel, JsonValue
 
+from harness.api.agui.artifact_view import ArtifactDescriber, ArtifactSummary
 from harness.api.agui.mapping import step_view
-from harness.domain.types import ArtifactStatus, Unknown, VersionRef
+from harness.domain.labels import call_outcome
+from harness.domain.types import Unknown, VersionRef
 from harness.ports import ArtifactStore, RunStore, StepStore, ToolCallLog
 
 MODE_UNKNOWN = Unknown(reason="the model mode is not recorded per run")
@@ -17,15 +19,13 @@ EXECUTION_MODE_UNKNOWN = Unknown(reason="the run record has no execution mode")
 class ToolCallView(BaseModel):
     call_key: str
     tool: str
+    step_id: str
+    args_summary: str
+    outcome: str  # ok, denied, failed or limit
 
 
-class ArtifactView(BaseModel):
-    artifact_id: str
-    version: int
-    kind: str
+class ArtifactView(ArtifactSummary):
     content: str
-    status: ArtifactStatus
-    stale_reason: str | None
 
 
 class RunHistory(BaseModel):
@@ -54,6 +54,7 @@ class RunHistoryReader:
         self._runs = runs
         self._tool_calls = tool_calls
         self._artifacts = artifacts
+        self._describer = ArtifactDescriber(artifacts)
 
     async def read_thread(self, user_id: UUID, run_ids: list[str], as_run: str) -> RunHistory:
         """One view over several runs, read only: no record is copied. Used for the run that
@@ -88,21 +89,22 @@ class RunHistoryReader:
                 record = await self._artifacts.get(user_id, ref.id, ref.version)
                 if record is None:
                     continue
-                artifacts.append(
-                    ArtifactView(
-                        artifact_id=record.artifact_id,
-                        version=record.version,
-                        kind=record.kind,
-                        content=record.content,
-                        status=record.status,
-                        stale_reason=record.stale_reason,
-                    )
-                )
+                summary = await self._describer.describe(user_id, record)
+                artifacts.append(ArtifactView(**summary.model_dump(), content=record.content))
         run = await self._runs.get(user_id, run_id)
         return RunHistory(
             run_id=run_id,
             steps={s.step_id: step_view(s) for s in rows},
-            tool_calls=[ToolCallView(call_key=c.call_key, tool=c.tool) for c in calls],
+            tool_calls=[
+                ToolCallView(
+                    call_key=c.call_key,
+                    tool=c.tool,
+                    step_id=c.step_id,
+                    args_summary=c.args_summary,
+                    outcome=call_outcome(c.outcome),
+                )
+                for c in calls
+            ],
             artifacts=artifacts,
             mode=self._mode,
             execution_mode=run.mode.value if run is not None else EXECUTION_MODE_UNKNOWN,

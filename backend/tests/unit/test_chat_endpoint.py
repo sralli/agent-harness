@@ -29,7 +29,7 @@ class Chat:
         self.stack: ChatStack = build_chat("fake", {}, database_url)
         service = AguiService(
             self.stack.graph, self.stack.steps, MemoryThreadOwners(), self.stack.buffer,
-            self.stack.ids,
+            self.stack.ids, self.stack.artifacts,
         )  # fmt: skip
         self.app = app = FastAPI()
         app.include_router(
@@ -257,7 +257,7 @@ async def test_run_history_reports_the_model_mode() -> None:
     app.include_router(
         build_router(
             AguiService(chat.stack.graph, chat.stack.steps, MemoryThreadOwners(),
-                        chat.stack.buffer, chat.stack.ids),
+                        chat.stack.buffer, chat.stack.ids, chat.stack.artifacts),
             chat.stack.steps, chat.stack.runs, chat.stack.tool_calls, chat.stack.artifacts,
             lambda: ALICE, chat.stack.model_mode,
         )

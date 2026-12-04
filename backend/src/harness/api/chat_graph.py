@@ -21,7 +21,7 @@ from harness.api.agui.seams import (
 from harness.api.approval_flow import ApprovalFlow, BadAnswer
 from harness.api.change_command import ChangeCommand
 from harness.api.chat_cards import question_card
-from harness.api.chat_tables import competitor_table
+from harness.api.chat_tables import competitor_table, recommendation_table
 from harness.api.patent_handoff import AGENT, SELECT_GATE, PatentHandoff
 from harness.core.loop import LoopResult, ParentLoop
 from harness.ports import ArtifactStore, IdFactory, RunStore
@@ -142,6 +142,9 @@ class ChatGraph:
         if result.agent == AGENT and result.gate == SELECT_GATE:
             card = await self._handoff.pending_selection(user_id, thread_id)
             if card is not None:
+                table = await recommendation_table(self._artifacts, user_id, result.refs)
+                if table is not None:
+                    yield CustomSignal(name="table.recommendations", value=table)
                 yield AskInterrupt(interrupt=card)
                 return
         if result.agent == "research":

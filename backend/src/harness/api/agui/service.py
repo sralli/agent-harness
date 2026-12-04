@@ -22,6 +22,7 @@ from ag_ui.core import CustomEvent as AgCustom
 from pydantic import JsonValue
 
 from harness.api.agui import mapping
+from harness.api.agui.artifact_view import ArtifactAnnouncer
 from harness.api.agui.buffer import RunEventBuffer
 from harness.api.agui.seams import (
     AskInterrupt,
@@ -34,7 +35,7 @@ from harness.api.agui.seams import (
 )
 from harness.domain.errors import HarnessError, NotFound
 from harness.domain.records import StepRecord
-from harness.ports import IdFactory, StepStore
+from harness.ports import ArtifactStore, IdFactory, StepStore
 
 
 class EmptyRequest(HarnessError):
@@ -64,7 +65,9 @@ class AguiService:
         owners: ThreadOwnership,
         buffer: RunEventBuffer,
         ids: IdFactory,
+        artifacts: ArtifactStore,
     ) -> None:
+        self._announcer = ArtifactAnnouncer(artifacts)
         self._graph = graph
         self._steps = steps
         self._owners = owners
@@ -82,6 +85,7 @@ class AguiService:
         run_id = pending.run_id if pending else self._ids.new_id("run")
         yield RunStartedEvent(thread_id=request.thread_id, run_id=run_id)
         known: list[StepRecord] = []
+        announced: set[tuple[str, int]] = set()
         outcome: AskInterrupt | None = None
         try:
             known = await self._steps.list_for_run(user_id, run_id)
@@ -103,16 +107,16 @@ class AguiService:
                     yield event
                 if isinstance(signal, AskInterrupt):
                     outcome = signal
-                events, known = await self._drain(user_id, run_id, known)
+                events, known = await self._drain(user_id, run_id, known, announced)
                 for event in events:
                     yield event
             # Whatever the graph wrote after its last signal (final step row, last events).
-            events, known = await self._drain(user_id, run_id, known)
+            events, known = await self._drain(user_id, run_id, known, announced)
             for event in events:
                 yield event
             yield self._finish(request.thread_id, run_id, outcome)
         except HarnessError as error:
-            events, known = await self._drain(user_id, run_id, known)
+            events, known = await self._drain(user_id, run_id, known, announced)
             for event in events:
                 yield event
             yield RunErrorEvent(message=str(error), code=type(error).__name__)
@@ -121,11 +125,12 @@ class AguiService:
             self._buffer.take(run_id)  # nothing may leak into the next request on this run
 
     async def _drain(
-        self, user_id: UUID, run_id: str, before: list[StepRecord]
+        self, user_id: UUID, run_id: str, before: list[StepRecord], announced: set[tuple[str, int]]
     ) -> tuple[list[BaseEvent], list[StepRecord]]:
         """Buffered harness events, then the step delta; returns the steps now known."""
         events: list[BaseEvent] = [mapping.custom(e) for e in self._buffer.take(run_id)]
         after = await self._steps.list_for_run(user_id, run_id)
+        events += await self._announcer.announce(user_id, run_id, before, after, announced)
         change = mapping.delta(before, after)
         if change is not None:
             events.append(change)

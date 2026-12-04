@@ -8,10 +8,12 @@ from harness.core.gateway.handlers import (
     ToolHandler,
     backend_handlers,
 )
+from harness.core.gateway.tool_events import EventingGateway
 
 __all__ = [
     "BackendToolHandler",
     "CallBudget",
+    "EventingGateway",
     "EventingToolHandler",
     "Gateway",
     "RetryPolicy",
