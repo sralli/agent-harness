@@ -1,0 +1,9 @@
+{
+  "call_key": "bfedd16d33be963d53b8a1cb9518c33fddd483f14da5e8227de4443c033f2acf",
+  "inputs_hash": "8836febfa8b10375c3d240111f4f1e04da835a32d5c793044950070e3b079015",
+  "output": {
+    "agent": "patent",
+    "reason": "The user asks which proposed inventions deserve patent review, which matches the patent agent's purpose of finding inventions worth review."
+  },
+  "purpose": "route"
+}

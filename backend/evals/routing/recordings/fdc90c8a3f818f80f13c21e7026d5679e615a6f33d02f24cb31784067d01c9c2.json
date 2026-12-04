@@ -1,0 +1,9 @@
+{
+  "call_key": "fdc90c8a3f818f80f13c21e7026d5679e615a6f33d02f24cb31784067d01c9c2",
+  "inputs_hash": "5e20af014a13c81ef8323a55ce476cbc81035bf9cd570a982349b1955933b311",
+  "output": {
+    "agent": "patent",
+    "reason": "The user wants prior art checked and candidates ranked for filing, which matches the patent agent's invention review and disclosure preparation purpose."
+  },
+  "purpose": "route"
+}

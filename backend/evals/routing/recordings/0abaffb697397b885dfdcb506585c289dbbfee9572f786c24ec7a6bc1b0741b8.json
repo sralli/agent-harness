@@ -1,0 +1,9 @@
+{
+  "call_key": "0abaffb697397b885dfdcb506585c289dbbfee9572f786c24ec7a6bc1b0741b8",
+  "inputs_hash": "e67e956fdf82178824cd0120e9e60b7b5ce678fdf295e34566b12a9d4819ef08",
+  "output": {
+    "agent": "patent",
+    "reason": "The user asks which inventions are strongest against reference patents, which matches the patent agent's purpose of finding inventions worth review and assessing them."
+  },
+  "purpose": "route"
+}

@@ -1,0 +1,9 @@
+{
+  "call_key": "a630ede3ff5d697993e70c0cf409f1234dae58e6356dd71d97812b64a5159377",
+  "inputs_hash": "600e698438b137696dd64be58e5a0e68cbb077c227d4665a3e40e3d0e7856b50",
+  "output": {
+    "agent": "research",
+    "reason": "The user wants a market map of AI meeting notes tools and customer complaints, which matches the research agent's purpose of identifying existing solutions and what customers say is missing."
+  },
+  "purpose": "route"
+}
