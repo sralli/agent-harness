@@ -4,6 +4,14 @@ metadata:
   version: "1"
 description: Merge duplicate search results into one row per company, by domain first and then by name.
 tools: [products.search, companies.resolve, artifacts.save]
+outputs:
+  - kind: company-list
+    fields: [companies, manual_alternatives]
+    grounded:
+      - {at: "companies[]", require: [name, domains, urls, result_ids]}
+      - {at: "manual_alternatives[]", require: [name, url, result_ids]}
+    rules:
+      - {name: unique, at: ["companies[].name"]}
 ---
 
 Competitor leads that share a web domain (ignoring `www.`, query strings and paths) become one company.

@@ -4,6 +4,17 @@ description: Save the selection, then fill the disclosure form and the filing wo
 metadata:
   version: "1"
 tools: [docs.list, docs.read, patents.search, patents.fetch, artifacts.save, forms.fill]
+outputs:
+  - kind: selection
+    required: false
+    fields: [candidates]
+    rules:
+      - {name: min_items, at: [candidates]}
+  - kind: form
+    required: false
+    fields: [form, fields]
+    rules:
+      - {name: no_empty_strings, at: ["fields{}"]}
 ---
 
 Input: `PARAMS = {"selected": ["INV-1", ...]}`, set by the loop from the user's answer, and

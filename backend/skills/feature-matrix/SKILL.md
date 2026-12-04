@@ -4,6 +4,18 @@ description: Compare each invention's mechanism features with each reference fam
 metadata:
   version: "1"
 tools: [docs.list, docs.read, patents.search, patents.fetch, artifacts.save]
+outputs:
+  - kind: feature-matrix
+    fields: [rows, unverified_publications]
+    grounded:
+      - {at: "rows[]", require: [invention_id, feature, cells]}
+      - at: "rows[].cells{}"
+        state_key: state
+        states:
+          disclosed: [excerpt, excerpt_source]
+          unclear: [excerpt, excerpt_source]
+          not_found_in_text_reviewed: [excerpt, excerpt_source, scope]
+          unverified: [excerpt, scope]
 ---
 
 Saves one `feature-matrix` artifact. A feature is one sentence of the invention's mechanism. A

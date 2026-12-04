@@ -80,6 +80,41 @@ class SkillSummary(Frozen):
     description: str
 
 
+class RuleSpec(Frozen):
+    """One named content rule of an output contract, with the paths and values it reads."""
+
+    name: str
+    at: list[str] = Field(default_factory=lambda: [])
+    values: list[str] = Field(default_factory=lambda: [])
+
+
+class GroundSpec(Frozen):
+    """Items at `at` must carry a source reference or an explicit marker.
+
+    With `state_key`, each item's state (a dotted key) picks the keys it must carry from
+    `states`; `_default` covers an item with no state. `require` lists keys every item carries.
+    """
+
+    at: str
+    state_key: str | None = None
+    states: dict[str, list[str]] = Field(default_factory=lambda: {})
+    require: list[str] = Field(default_factory=lambda: [])
+
+
+class OutputContract(Frozen):
+    """What one skill must save for one artifact kind (a trailing `*` in `kind` matches a prefix).
+
+    `shape` is the JSON type of the saved content: an object, a list, or plain text.
+    """
+
+    kind: str
+    required: bool = True
+    shape: Literal["object", "list", "text"] = "object"
+    fields: list[str] = Field(default_factory=lambda: [])
+    grounded: list[GroundSpec] = Field(default_factory=lambda: [])
+    rules: list[RuleSpec] = Field(default_factory=lambda: [])
+
+
 class Skill(Frozen):
     """A skill in the Agent Skills layout: SKILL.md plus a scripts/ folder."""
 
@@ -93,6 +128,8 @@ class Skill(Frozen):
     # What the loop hands the script as PARAMS: `request` (the user's message) and `answers`
     # (question and answer pairs so far). Empty: the script gets no PARAMS.
     inputs: list[str] = []  # noqa: RUF012  # frozen pydantic copies defaults
+    # The artifacts the skill must save and what they must hold; empty: nothing is checked.
+    outputs: list[OutputContract] = Field(default_factory=lambda: [])
 
     @property
     def ref(self) -> str:

@@ -4,6 +4,20 @@ description: One next action per invention (counsel review, more evidence, depri
 metadata:
   version: "1"
 tools: [docs.list, docs.read, patents.search, patents.fetch, artifacts.get, artifacts.save]
+outputs:
+  - kind: recommendations
+    fields: [recommendations, unverified_publications, research_refs, research_note]
+    grounded:
+      - {at: "recommendations[]", require: [candidate, action, rule, cites, tradeoffs, would_change_if]}
+    rules:
+      - {name: min_items, at: [recommendations]}
+      - {name: enum, at: ["recommendations[].action"], values: [counsel_review, more_evidence, deprioritise]}
+      - {name: enum, at: ["recommendations[].rule"], values: ["1", "2", "3", "4"]}
+      - {name: pattern, at: ["recommendations[].cites[]"], values: [".+@.+", "id@version"]}
+      - {name: unique, at: ["recommendations[].candidate"]}
+      - {name: covers_intake, at: ["recommendations[].candidate"]}
+      - {name: unverified_means_more_evidence, at: ["recommendations[]"]}
+      - {name: no_legal_words, at: ["recommendations[].tradeoffs", "recommendations[].would_change_if", research_note]}
 ---
 
 Follows `docs/decision-rules.md`. Saves one `recommendations` artifact with one entry per

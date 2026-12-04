@@ -14,6 +14,7 @@ import importlib.util
 import re
 from collections.abc import Callable
 from pathlib import Path
+from typing import cast
 
 SKILL_SCRIPT = Path("legal-boundary-check") / "scripts" / "run.py"
 LEFT_OUT = "A sentence that gave a legal view was left out; counsel decides that."
@@ -34,6 +35,11 @@ class LegalBoundary:
 
     def blocked(self, text: str) -> bool:
         return self._check(text)["status"] == "blocked"
+
+    def phrases(self, text: str) -> list[str]:
+        """The phrases in `text` that give a legal view, for a failure that names them."""
+        flags = cast(list[dict[str, str]], self._check(text)["flags"])
+        return [f["phrase"] for f in flags]
 
     def clean(self, text: str) -> str:
         """The text with each blocked sentence replaced by one short line (said once per line)."""
