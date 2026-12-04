@@ -174,6 +174,9 @@ def _t(
 
 
 _BOTH = ("research", "patent")
+# Writes any agent whose manifest lists them may use: saving its own work and its own excerpts.
+# Every other write and every send needs the catalog to name the agent too.
+OPEN_WRITES = frozenset({"artifacts.save", "evidence.excerpt"})
 _R, _S, _P, _Q = ToolKind.READ, ToolKind.SAFE_WRITE, ToolKind.PURE_HELPER, ToolKind.REQUEST
 
 CATALOG: dict[str, ToolSpec] = {

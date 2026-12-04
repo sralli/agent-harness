@@ -8,7 +8,7 @@ from harness.domain.types import ToolOutcome
 
 async def test_wired_gateway_reaches_a_fixture_tool_and_logs_it() -> None:
     wired = build(None)
-    ctx = make_ctx(call_site={"code_hash": "h", "position": 0})
+    ctx = make_ctx(agent="patent", call_site={"code_hash": "h", "position": 0})
     res = await wired.gateway.call(ctx, "docs.list", {"query": "calibration"})
     assert res.outcome is ToolOutcome.OK
     assert res.data["items"]

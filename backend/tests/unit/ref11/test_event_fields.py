@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import pytest
-from tests.support import ALICE
+from tests.support import ALICE, app_agents
 from tests.unit.test_chat_endpoint import Chat, interrupt_of
 
 
@@ -76,7 +76,7 @@ async def test_the_tool_door_announces_a_denied_call() -> None:
             raise AssertionError("no source is written")
 
     sink, clock = MemoryEventSink(), SystemClock()
-    inner = Gateway({}, MemoryToolCallLog(), CallBudget(5), Sources(), clock)  # type: ignore[arg-type]
+    inner = Gateway({}, MemoryToolCallLog(), CallBudget(5), Sources(), clock, agents=app_agents())  # type: ignore[arg-type]
     door = EventingGateway(inner, sink, clock)
     await door.call(make_ctx(agent="research"), "patents.search", {"query": "x", "api_key": "k"})
     payload = sink.events[0].payload

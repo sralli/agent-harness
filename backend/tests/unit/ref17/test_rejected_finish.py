@@ -58,9 +58,7 @@ async def test_prose_finish_is_history_and_the_model_still_makes_its_send_call()
     assert [t for t, _ in door.calls] == ["packets.request_send"]
     assert all("finish_rejected" not in m.facts for m in model.seen)
     # the second request shows the model's own refused finish, then the error result
-    wire = payload(
-        tool_messages(model.seen[1], "x"), ["packets.request_send"]
-    )["messages"]
+    wire = payload(tool_messages(model.seen[1], "x"), ["packets.request_send"])["messages"]
     assert wire[-2]["role"] == "assistant"
     assert wire[-2]["content"][-1]["name"] == "finish_skill"
     last = wire[-1]["content"][-1]

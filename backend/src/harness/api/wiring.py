@@ -157,6 +157,7 @@ def build(database_url: str | None, hook: Hook | None = None) -> Wired:
         evidence,
         clock,
         approvals=SendApprovalRaiser(approvals, artifacts),
+        agents=YamlAgentRegistry(BACKEND / "agents", BACKEND / "skills"),
     )
     path = ThinPath(
         model=RecordingModel(
@@ -217,9 +218,7 @@ def opener(
     return open_
 
 
-def closer(
-    pool: AsyncConnectionPool[Any] | None, lock: BootLock
-) -> Callable[[], Awaitable[None]]:
+def closer(pool: AsyncConnectionPool[Any] | None, lock: BootLock) -> Callable[[], Awaitable[None]]:
     async def close() -> None:
         await lock.release()
         if pool is not None:

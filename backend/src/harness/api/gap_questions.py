@@ -48,6 +48,10 @@ class GapQuestions:
             if q["candidate"] in chosen and (q["candidate"], q["field"]) not in done
         ]
 
+    @staticmethod
+    def step_id(run_id: str, gap: Json) -> str:
+        return f"{run_id}-gap-{gap['candidate']}-{gap['field']}".replace(" ", "-")
+
     async def ask(
         self, user_id: UUID, thread_id: str, run_id: str, chosen: list[str]
     ) -> PendingInterrupt | None:
@@ -56,7 +60,7 @@ class GapQuestions:
         if not todo:
             return None
         gap = todo[0]
-        step_id = f"{run_id}-gap-{gap['candidate']}-{gap['field']}".replace(" ", "-")
+        step_id = self.step_id(run_id, gap)
         if not await self._steps.history(user_id, step_id):
             await self._steps.append(
                 StepRecord(
@@ -74,13 +78,7 @@ class GapQuestions:
         """Save the answer to the open question this card stands for and close its step."""
         step_id = pending.interrupt_id.removeprefix("ask-")
         todo = await self.open(user_id, await self.selected(user_id))
-        gap = next(
-            (
-                q for q in todo
-                if f"{pending.run_id}-gap-{q['candidate']}-{q['field']}".replace(" ", "-") == step_id
-            ),
-            None,
-        )  # fmt: skip
+        gap = next((q for q in todo if self.step_id(pending.run_id, q) == step_id), None)
         if gap is None:  # the selection changed, or the question was answered elsewhere
             raise BadAnswer("that question is no longer open")
         await self._handoff.save_gap_answer(

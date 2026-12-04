@@ -46,7 +46,9 @@ async def test_a_failed_run_closes_its_open_steps_and_its_question_is_not_open()
     rec._steps = steps  # pyright: ignore[reportPrivateUsage]
     await rec.run()
     rows = {s.step_id: s for s in await steps.list_for_run(ALICE, "r9")}
-    assert rows["s-run"].status is StepStatus.FAILED and rows["s-run"].blocker == "process restarted"
+    assert (
+        rows["s-run"].status is StepStatus.FAILED and rows["s-run"].blocker == "process restarted"
+    )
     assert rows["s-ask"].status is StepStatus.FAILED
     assert rows["s-done"].status is StepStatus.DONE
     assert await OpenQuestions(runs, steps).find(ALICE, "t9") is None

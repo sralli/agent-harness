@@ -127,9 +127,8 @@ class Rig:
     ) -> None:
         agents, skills = tmp / "agents", tmp / "skills"
         (skills / skill / "scripts").mkdir(parents=True)
-        (skills / skill / "SKILL.md").write_text(
-            f'---\nname: {skill}\ndescription: d.\nversion: "3"\ntools: [artifacts.save]\n{inputs}---\nb\n'
-        )
+        front = f'name: {skill}\ndescription: d.\nversion: "3"\ntools: [artifacts.save]\n{inputs}'
+        (skills / skill / "SKILL.md").write_text(f"---\n{front}---\nb\n")
         (skills / skill / "scripts" / "run.py").write_text(script)
         (agents / "research").mkdir(parents=True)
         (agents / "research" / "agent.yaml").write_text(

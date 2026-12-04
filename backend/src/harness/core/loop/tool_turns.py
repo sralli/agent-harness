@@ -112,7 +112,9 @@ class ToolTurnRunner:
             return self._ended(code_hash, calls, CodeRunStatus.LIMIT_EXCEEDED, "wall-clock limit")
 
     @staticmethod
-    def _history(calls: list[SdkCall], rejected: list[dict[str, Any]]) -> list[dict[str, Any]]:  # Any: JSON
+    def _history(
+        calls: list[SdkCall], rejected: list[dict[str, Any]]
+    ) -> list[dict[str, Any]]:  # Any: JSON
         """Tool calls in order, each refused finish placed after the calls made before it."""
         rows: list[dict[str, Any]] = []  # Any: JSON rows
         for i, call in enumerate(calls):

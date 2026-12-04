@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from pydantic import BaseModel
-from tests.unit.ref14.test_compaction_runner import Caller, Door, Clock, Rig
+from tests.unit.ref14.test_compaction_runner import Caller, Clock, Door, Rig
 
 from harness.core.loop.context_policy import ContextSettings
 from harness.domain.context import StepContext

@@ -16,7 +16,7 @@ from harness.domain.keys import stable_hash, tool_call_key
 from harness.domain.labels import args_summary
 from harness.domain.records import SourceRecord, ToolCallRecord
 from harness.domain.results import ToolResult
-from harness.domain.tools import CATALOG, PageOut, ToolSpec
+from harness.domain.tools import CATALOG, OPEN_WRITES, PageOut, ToolSpec
 from harness.domain.types import FetchStatus, Known, ToolKind, ToolOutcome, VersionRef
 from harness.ports import AgentRegistry, Clock, SourceStore, ToolCallLog
 
@@ -41,7 +41,8 @@ class Gateway:
         clock: Clock,
         policy: RetryPolicy | None = None,
         approvals: ApprovalRaiser | None = None,
-        agents: AgentRegistry | None = None,
+        *,
+        agents: AgentRegistry,
     ) -> None:
         self._handlers = handlers
         self._log = log
@@ -71,14 +72,15 @@ class Gateway:
         return await self._execute(ctx, spec, key, args)
 
     def _granted(self, agent: str, spec: ToolSpec) -> bool:
-        """The agent's own manifest lists the tool. Without a registry (unit tests of the door
-        alone) the catalog's default grants stand in for it."""
-        if self._agents is None:
-            return agent in spec.agents
+        """The agent's own manifest lists the tool, and a tool that writes or sends is also one
+        the catalog allows that agent (so a manifest cannot grant itself the send tool)."""
         try:
-            return spec.name in self._agents.get(agent).tools
+            listed = spec.name in self._agents.get(agent).tools
         except NotFound:
             return False
+        if spec.kind in _READ_ONLY_KINDS or spec.name in OPEN_WRITES:
+            return listed
+        return listed and agent in spec.agents
 
     def _denial(self, ctx: StepContext, tool: str, spec: ToolSpec | None) -> str | None:
         if spec is None:
