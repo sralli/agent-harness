@@ -82,7 +82,8 @@ def mark_tail(messages: list[BaseMessage]) -> None:
 def tool_messages(inputs: ModelInputs, closing: str) -> list[BaseMessage]:
     """The tool-mode conversation: system, the stable facts, then one exchange per call."""
     facts = inputs.facts
-    stable = {k: v for k, v in facts.items() if k not in _VOLATILE}
+    # the tool definitions are sent as `tools`, so the tool names are not repeated in the text
+    stable = {k: v for k, v in facts.items() if k not in _VOLATILE and k != "tools"}
     view = inputs.context or ContextView(history=list(facts.get("history", [])))
     first: list[Block] = [text_block(json.dumps(stable, sort_keys=True, default=str), cached=True)]
     if view.summary:

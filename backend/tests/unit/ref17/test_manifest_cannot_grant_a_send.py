@@ -52,7 +52,9 @@ async def test_a_plug_in_manifest_cannot_grant_itself_the_send_or_form_tools(
     fill = await gw.call(ctx, "forms.fill", {})
     assert fill.outcome is ToolOutcome.DENIED
     save = await gw.call(ctx, "artifacts.save", {"kind": "k", "content": "c"})
-    assert save.outcome is not ToolOutcome.DENIED  # a plain save is open to a manifest that lists it
+    assert (
+        save.outcome is not ToolOutcome.DENIED
+    )  # a plain save is open to a manifest that lists it
     read = await gw.call(ctx, "docs.list", {"query": ""})
     assert read.outcome is ToolOutcome.OK
 

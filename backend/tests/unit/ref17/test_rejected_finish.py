@@ -67,3 +67,10 @@ async def test_prose_finish_is_history_and_the_model_still_makes_its_send_call()
     third = payload(tool_messages(model.seen[2], "x"), ["packets.request_send"])["messages"]
     assert third[-1]["content"][-1]["type"] == "tool_result"
     assert "Finish again" not in str(third)
+
+
+def test_the_stable_facts_do_not_repeat_the_tool_names() -> None:
+    from tests.unit.ref14.test_claude_cache import inputs
+
+    first = payload(tool_messages(inputs(1), "x"))["messages"][0]["content"][0]["text"]
+    assert "packets.request_send" not in first and "tools" not in first
