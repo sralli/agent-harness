@@ -768,12 +768,17 @@ async def record_live(
                 "mode": "live",
                 "models": {"decisions": SONNET, "route_and_checks": HAIKU},
                 "completed": completed,
-                "story": "".join(tee.lines).splitlines(),
+                "story": local_paths_out("".join(tee.lines)).splitlines(),
                 "calls": calls,
             }
             write_recording(tmp, doc, key, path)
     print(f"recorded {len(calls)} model calls to {path}", file=out)
     return 0
+
+
+def local_paths_out(text: str) -> str:
+    """The story without this machine's paths: tracebacks name files, not the user's folders."""
+    return text.replace(f"{BACKEND.parent}/", "<repo>/").replace(str(Path.home()), "~")
 
 
 def write_recording(tmp: str, doc: Json, key: str, path: Path) -> None:

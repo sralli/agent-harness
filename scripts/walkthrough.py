@@ -123,7 +123,9 @@ def main() -> int:
     finally:
         for path in (state, f"{state}.url"):
             if os.path.exists(path):
-                os.remove(path)  # the session token and the chat address; never left on disk
+                os.remove(
+                    path
+                )  # the session token and the chat address; never left on disk
         if keep:
             print(
                 f"left running: {WEB}/chat (API pid {api.pid}, web pid {web.pid})",
