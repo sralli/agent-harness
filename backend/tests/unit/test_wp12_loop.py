@@ -249,6 +249,26 @@ async def test_ask_user_pauses_and_resume_continues_the_same_run(tmp_path: Path)
     assert run is not None and run.status is RunStatus.DONE
 
 
+async def test_a_model_question_is_recorded_on_its_waiting_step(tmp_path: Path) -> None:
+    """The model's own ask_user turn must leave its question on the WAITING step: the app finds
+    the open question by it after the pause (live Patent once lost the answer without it)."""
+
+    asked = {"n": 0}
+
+    def policy(facts: dict[str, Any], _n: int) -> dict[str, Any]:
+        if facts["phase"] == "p1" and asked["n"] == 0:
+            asked["n"] += 1
+            return {"kind": "ask_user", "question": "Which region?", "options": ["UK", "US"]}
+        return {"kind": "finish_phase", "phase": facts["phase"]}
+
+    rig = Rig(tmp_path, policy, "asker", ASKER)
+    first: LoopResult = await rig.loop.start(ALICE, "t1", "run1", "go")
+    assert first.status == "paused" and first.question == "Which region?"
+    waiting = [r for r in await rig.records() if r.status is StepStatus.WAITING]
+    assert [w.blocker for w in waiting] == ["Which region?"]
+    assert [w.next_action for w in waiting] == ["ask_user"]
+
+
 async def test_a_skill_that_reads_answers_and_asks_the_same_question_again_is_done(
     tmp_path: Path,
 ) -> None:

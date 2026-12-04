@@ -1,34 +1,12 @@
 {
   "calls": {
-    "067ed260919d20fcf7d5704b4612617137adb374dac6f8b0dc1bfabc99d8df96": {
-      "call_key": "067ed260919d20fcf7d5704b4612617137adb374dac6f8b0dc1bfabc99d8df96",
-      "inputs_hash": "f2b5365015bb745d2384054c663598dae0788a9c6a76dff308bd4ca829e428a1",
-      "output": {
-        "action": {
-          "kind": "run_skill",
-          "skill": "prior-art-search"
-        }
-      },
-      "purpose": "next_action"
-    },
-    "143ed1f61b7f578a3706d5c66acb5a18f9ec1c3a8b6541f89050cdbaf287d49e": {
-      "call_key": "143ed1f61b7f578a3706d5c66acb5a18f9ec1c3a8b6541f89050cdbaf287d49e",
-      "inputs_hash": "e9fa44e87f3160d1a5cd797998a57d80819fedcda71ecd1bccff9cca9c551226",
+    "0206332ed310702e92c34f5362823632b7eb9bd218deff40ed56dfd6f73aae72": {
+      "call_key": "0206332ed310702e92c34f5362823632b7eb9bd218deff40ed56dfd6f73aae72",
+      "inputs_hash": "cdd07ddbfe2329eeb62ab9ef38b2a8ef4f6e00003f3f4813949d20d8963d93f5",
       "output": {
         "action": {
           "kind": "finish_phase",
           "phase": "intake"
-        }
-      },
-      "purpose": "next_action"
-    },
-    "1d47be82b7366424ebb121b5120dd33f2a261a40421f572f8d70535e4a7708de": {
-      "call_key": "1d47be82b7366424ebb121b5120dd33f2a261a40421f572f8d70535e4a7708de",
-      "inputs_hash": "83c9de6ffb0ff048b5c5cd1e193bf4a36085967964cf923941f3b48c1c697fd0",
-      "output": {
-        "action": {
-          "kind": "finish_phase",
-          "phase": "prior_art"
         }
       },
       "purpose": "next_action"
@@ -86,6 +64,17 @@
       },
       "purpose": "next_action"
     },
+    "5c9bb676451df1e843079542a191683020a152a45690c0de0d10e3e92109bd47": {
+      "call_key": "5c9bb676451df1e843079542a191683020a152a45690c0de0d10e3e92109bd47",
+      "inputs_hash": "3f4e1e275929c5cc1fae097983af6098ab42e4c9f63aed1095eef7166a689cd2",
+      "output": {
+        "action": {
+          "kind": "finish_phase",
+          "phase": "recommend"
+        }
+      },
+      "purpose": "next_action"
+    },
     "5d6d7226bc54a97e655aa2a265d7476cbd66b85dd99a3b8780dfdde896d3a4b8": {
       "call_key": "5d6d7226bc54a97e655aa2a265d7476cbd66b85dd99a3b8780dfdde896d3a4b8",
       "inputs_hash": "12428b9395f666089783e9670baf2f6856dcca9a2872596a78623119256cf7ef",
@@ -93,6 +82,17 @@
         "action": {
           "kind": "finish_phase",
           "phase": "scope"
+        }
+      },
+      "purpose": "next_action"
+    },
+    "5f969db896c8ecf14117d62744114e7e09c1882d047e825c33604e8acbad72d3": {
+      "call_key": "5f969db896c8ecf14117d62744114e7e09c1882d047e825c33604e8acbad72d3",
+      "inputs_hash": "4e38b135a18858a0878008d09aa68423c9f0368c4ad0803c43766c58eac4e96e",
+      "output": {
+        "action": {
+          "kind": "run_skill",
+          "skill": "gap-questions"
         }
       },
       "purpose": "next_action"
@@ -108,6 +108,28 @@
       },
       "purpose": "next_action"
     },
+    "66c0bda7a3ef4705d751c7fb38d786259e5a812b95b382b47e351839f09cf171": {
+      "call_key": "66c0bda7a3ef4705d751c7fb38d786259e5a812b95b382b47e351839f09cf171",
+      "inputs_hash": "633b419f91aca94d73c755563b0ff2c9e33617df0d6ea1764d805a1799d1a4a0",
+      "output": {
+        "action": {
+          "kind": "run_skill",
+          "skill": "invention-intake"
+        }
+      },
+      "purpose": "next_action"
+    },
+    "686b0930d450deaa0f54e3fa3733875f0d080a25e915383c316e0493e57e018f": {
+      "call_key": "686b0930d450deaa0f54e3fa3733875f0d080a25e915383c316e0493e57e018f",
+      "inputs_hash": "db256e22dbd152eb0fd7d16ae2694ed6afa03644400dd384700cc3dda335ffeb",
+      "output": {
+        "action": {
+          "kind": "run_skill",
+          "skill": "prior-art-search"
+        }
+      },
+      "purpose": "next_action"
+    },
     "6fc6effe6f91b4fdfa82c4009ca4b561a5df6b5e67af950f69a0290655780fa9": {
       "call_key": "6fc6effe6f91b4fdfa82c4009ca4b561a5df6b5e67af950f69a0290655780fa9",
       "inputs_hash": "e3bbb09f14e7a0dba0b2fd599fe1c7dd236aed1dca8832a4b89991c53112ede1",
@@ -119,47 +141,9 @@
       },
       "purpose": "next_action"
     },
-    "76cf792c2f58e1ec5d17ad9355bea16eb3f3927b1b2ae7f3c34ca55d4db5a51d": {
-      "call_key": "76cf792c2f58e1ec5d17ad9355bea16eb3f3927b1b2ae7f3c34ca55d4db5a51d",
-      "inputs_hash": "c36334fc740fb661ce69f6c6801180c5cdb0089998ebc8698e0aea4ff237efea",
-      "output": {
-        "action": {
-          "kind": "finish_phase",
-          "phase": "compare"
-        }
-      },
-      "purpose": "next_action"
-    },
-    "9a1fd4c9dd9f55276a87c1853630a432cc02696bb04c7c60e3fd1ad0f20b7d77": {
-      "call_key": "9a1fd4c9dd9f55276a87c1853630a432cc02696bb04c7c60e3fd1ad0f20b7d77",
-      "inputs_hash": "eeb033bb6b86d89473c99af8ca21d787e7692a4a001a19914cd6236a64a13ce1",
-      "output": {
-        "action": {
-          "kind": "ask_user",
-          "options": [
-            "Prepare all inventions recommended for counsel review",
-            "Prepare only specific inventions (I will list them)",
-            "Prepare none for now"
-          ],
-          "question": "Which inventions should we prepare for the patent attorney? Your answer will be saved as the selection before any preparation begins."
-        }
-      },
-      "purpose": "next_action"
-    },
-    "9d411fa78ee6dd5ad0dd206a23abf1a6cc33c5bf8299e5185b06e50a2a6250a7": {
-      "call_key": "9d411fa78ee6dd5ad0dd206a23abf1a6cc33c5bf8299e5185b06e50a2a6250a7",
-      "inputs_hash": "38e1fa9a89b9ac8268fb0773e863eff3c66289ce153c157ae79b338150647c05",
-      "output": {
-        "action": {
-          "kind": "run_skill",
-          "skill": "feature-matrix"
-        }
-      },
-      "purpose": "next_action"
-    },
-    "a0a91bcf7c6a4058125295e7c39dec5a7976f5d1fc393c44d490e4dad36b8d1c": {
-      "call_key": "a0a91bcf7c6a4058125295e7c39dec5a7976f5d1fc393c44d490e4dad36b8d1c",
-      "inputs_hash": "f94988188fcfefba3bd3bf3746e7c9685c4a8516f210def01ba9aef60fac21ea",
+    "7a33a8afea992f8241e7ee8b3d874baf1e5931bfbf50ad7ed5a1967648669565": {
+      "call_key": "7a33a8afea992f8241e7ee8b3d874baf1e5931bfbf50ad7ed5a1967648669565",
+      "inputs_hash": "385c326cd162223b13970817a4ea50318328f615fc9c71b261318f407ff72d31",
       "output": {
         "action": {
           "kind": "run_skill",
@@ -168,35 +152,24 @@
       },
       "purpose": "next_action"
     },
-    "ace5435b3ebf576c5dc1d31586866745944a4cca68aeec08c4d78be6c8ac408e": {
-      "call_key": "ace5435b3ebf576c5dc1d31586866745944a4cca68aeec08c4d78be6c8ac408e",
-      "inputs_hash": "28312e85f47c9bd7b6950c778ad4ff9c232fbab6978bbd5fdc80dbbb95c123fb",
-      "output": {
-        "action": {
-          "kind": "run_skill",
-          "skill": "gap-questions"
-        }
-      },
-      "purpose": "next_action"
-    },
-    "b5ae742868786d9a0e6f10dea8dc62fe77b3c1511460390fcfb1c4ed35073b25": {
-      "call_key": "b5ae742868786d9a0e6f10dea8dc62fe77b3c1511460390fcfb1c4ed35073b25",
-      "inputs_hash": "6be78b94457d0161aecb4dfaaa919d67fea237ccce0ecc479028a0c299564e92",
+    "81c61ae1508ddf72bb75d59eabd02a543f7df389fc3963b49197b910487069ec": {
+      "call_key": "81c61ae1508ddf72bb75d59eabd02a543f7df389fc3963b49197b910487069ec",
+      "inputs_hash": "7162da61bc1159e392d6a1ef11d832953e67e6e0d1ec398d0867d246a350a6da",
       "output": {
         "action": {
           "kind": "finish_phase",
-          "phase": "recommend"
+          "phase": "prior_art"
         }
       },
       "purpose": "next_action"
     },
-    "b64d769f2f033464c94b6e1773659798769b7dfcb670398c0058dea6a00c0a92": {
-      "call_key": "b64d769f2f033464c94b6e1773659798769b7dfcb670398c0058dea6a00c0a92",
-      "inputs_hash": "5af7e266c80804d0b3b7728484030f7d3b2bcfe7947a9ed19997fb1b0c00f59a",
+    "8916eb3d360ce7e0c148560ae739813a87f4f92d1d5d4bc59504701a9745a08e": {
+      "call_key": "8916eb3d360ce7e0c148560ae739813a87f4f92d1d5d4bc59504701a9745a08e",
+      "inputs_hash": "a871ce9511a595bd44fe6c2ceeb02a2fc14b2127ec263eaea856753e07ae0cb3",
       "output": {
         "action": {
-          "kind": "run_skill",
-          "skill": "invention-intake"
+          "kind": "finish_phase",
+          "phase": "select"
         }
       },
       "purpose": "next_action"
@@ -278,12 +251,34 @@
       },
       "purpose": "next_action"
     },
+    "f59e4318bcc8ed904ef7ef147a30e41e71b9a602689cc4e223048dd2c3c864f3": {
+      "call_key": "f59e4318bcc8ed904ef7ef147a30e41e71b9a602689cc4e223048dd2c3c864f3",
+      "inputs_hash": "b9f31dca93f8ca1959379e992cc2a66fa39c947f86cddcde81efc64e8ae506f1",
+      "output": {
+        "action": {
+          "kind": "finish_phase",
+          "phase": "compare"
+        }
+      },
+      "purpose": "next_action"
+    },
+    "f888a7bed2de503c7954edd3d16dd4303d2485234d8da83f31f7cfe62e3e2bb9": {
+      "call_key": "f888a7bed2de503c7954edd3d16dd4303d2485234d8da83f31f7cfe62e3e2bb9",
+      "inputs_hash": "8903212c900285acdf87427c3fe42eb3e6c0536726ce39c8c82252b8c831b54c",
+      "output": {
+        "action": {
+          "kind": "run_skill",
+          "skill": "feature-matrix"
+        }
+      },
+      "purpose": "next_action"
+    },
     "fdae617dc712f6213be78bdcb31673e8702ea767253e6ac913c640d6538bb8cc": {
       "call_key": "fdae617dc712f6213be78bdcb31673e8702ea767253e6ac913c640d6538bb8cc",
       "inputs_hash": "f0da4184391d06ab6149fae40dbc5cf370421cf2afbbc977386cba3f1f9947fc",
       "output": {
         "agent": "research",
-        "reason": "The message asks who already solves room occupancy sensing and what customers say is missing, which matches the research agent's competitor and customer-voice purpose."
+        "reason": "The message asks who already solves room occupancy sensing and what customers say is missing, which matches the research agent's competitor and customer-voice scope."
       },
       "purpose": "route"
     }
@@ -299,8 +294,8 @@
     "== 1. Two agents, one runtime",
     "[research] routed to 'research': done; 8 saved artifacts",
     "    phases: scope=done, discover=done, check=done, voice=done, synthesize=done, publish=done",
-    "[patent] routed to 'patent': paused; 10 saved artifacts",
-    "    phases: intake=done, prior_art=done, compare=done, recommend=done, select=waiting",
+    "[patent] routed to 'patent': blocked (missing: selection); 10 saved artifacts",
+    "    phases: intake=done, prior_art=done, compare=done, recommend=done, select=blocked",
     "Research runs every phase, voice of customer included, and saves its outputs.",
     "The Patent agent stopped at 'select': only a person may choose the candidates.",
     "",
