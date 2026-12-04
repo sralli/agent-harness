@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import shutil
 import tempfile
 from collections.abc import Awaitable, Callable, Mapping
@@ -59,7 +60,7 @@ from harness.adapters.subprocess_sandbox import SubprocessSandbox
 from harness.adapters.tools.registry import build_toolbox
 from harness.api.agui import RunEventBuffer
 from harness.api.approval_flow import ApprovalFlow
-from harness.api.boot import build_boot, recover
+from harness.api.boot import BootLock, build_boot, recover
 from harness.api.change_command import ChangeCommand
 from harness.api.chat_graph import ChatGraph
 from harness.api.gap_questions import GapQuestions
@@ -103,6 +104,7 @@ from harness.ports import (
     ToolPort,
 )
 
+log = logging.getLogger("harness.wiring")
 BACKEND = Path(__file__).resolve().parents[3]
 MAX_CALLS_PER_RUN = 200
 
@@ -200,19 +202,26 @@ def opener(
     saver: BaseCheckpointSaver[Any],
     restore: Callable[[], Awaitable[None]],
     boot: Callable[[], Awaitable[None]],
+    lock: BootLock,
 ) -> Callable[[], Awaitable[None]]:
     async def open_() -> None:
         if pool is not None and isinstance(saver, AsyncPostgresSaver):
             await pool.open()
             await saver.setup()
         await restore()  # working fixtures back to the recorded collection version
-        await boot()  # settle sends left in intent, mark runs the last process left mid-step
+        if await lock.acquire():  # one process recovers; the app runs as a single process
+            await boot()  # settle sends left in intent, mark runs the last process left mid-step
+        else:
+            log.warning("boot recovery skipped: another process holds the boot lock")
 
     return open_
 
 
-def closer(pool: AsyncConnectionPool[Any] | None) -> Callable[[], Awaitable[None]]:
+def closer(
+    pool: AsyncConnectionPool[Any] | None, lock: BootLock
+) -> Callable[[], Awaitable[None]]:
     async def close() -> None:
+        await lock.release()
         if pool is not None:
             await pool.close()
 
@@ -354,6 +363,7 @@ def build_chat(
         loop, handoff, flow, artifacts, runs, ids, change, recheck,
         OpenQuestions(runs, steps), gaps, ReadinessCommand(artifacts, gaps),
     )  # fmt: skip
+    lock = BootLock(database_url or None)
     boot = build_boot(
         registry, sandbox, ledger, firm, versions, runs, artifacts, steps, approvals, events, clock
     )
@@ -371,6 +381,6 @@ def build_chat(
         ids,
         clock,
         model_mode,
-        opener(pool, saver, change.restore, lambda: recover(boot)),
-        closer(pool),
+        opener(pool, saver, change.restore, lambda: recover(boot), lock),
+        closer(pool, lock),
     )

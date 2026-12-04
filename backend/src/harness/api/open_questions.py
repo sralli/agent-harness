@@ -12,7 +12,7 @@ from uuid import UUID
 
 from harness.api.agui.seams import PendingInterrupt
 from harness.api.chat_cards import question_card
-from harness.domain.types import StepStatus
+from harness.domain.types import RunStatus, StepStatus
 from harness.ports import RunStore, StepStore
 
 
@@ -27,6 +27,8 @@ class OpenQuestions:
             await self._runs.list_for_thread(user_id, thread_id), key=lambda r: r.created_at
         )
         for run in reversed(runs):
+            if run.status is RunStatus.FAILED:  # a question of a run that died is not open
+                continue
             waiting = [
                 s
                 for s in await self._steps.list_for_run(user_id, run.run_id)

@@ -9,8 +9,9 @@ from pydantic import Field
 from harness.core.changes import ChangeTracker, diff_versions
 from harness.core.evidence.collection_versions import CollectionVersioner
 from harness.core.recovery.ports import FixtureCollections, OrphanCleaner, RunResumer
+from harness.domain.records import RunRecord
 from harness.domain.results import HarnessEvent
-from harness.domain.types import EventKind, Frozen, RunStatus, SendStatus
+from harness.domain.types import EventKind, Frozen, RunStatus, SendStatus, StepStatus
 from harness.ports import (
     AgentRegistry,
     Clock,
@@ -19,6 +20,7 @@ from harness.ports import (
     EventSink,
     RunStore,
     SendLedger,
+    StepStore,
 )
 
 
@@ -47,6 +49,7 @@ class BootRecovery:
         resumer: RunResumer,
         events: EventSink,
         clock: Clock,
+        steps: StepStore | None = None,
     ) -> None:
         self._agents = agents
         self._sandbox = sandbox
@@ -60,6 +63,7 @@ class BootRecovery:
         self._resumer = resumer
         self._events = events
         self._clock = clock
+        self._steps = steps
 
     async def run(self) -> BootReport:
         self._agents.reload()  # 1. agents and skills
@@ -124,12 +128,31 @@ class BootRecovery:
                     run.user_id, run.run_id, RunStatus.FAILED, self._clock.now()
                 )
                 failed[run.run_id] = f"{type(err).__name__}: {err}"
+                await self._close_steps(run)
                 continue
             resumed.append(run.run_id)
             await self._announce(
                 run.run_id, run.thread_id, run.user_id, EventKind.RECOVERY_FINISHED
             )
         return resumed, failed
+
+    async def _close_steps(self, run: RunRecord) -> None:
+        """A failed run leaves no step open: its running and waiting steps end as failed."""
+        if self._steps is None:
+            return
+        open_states = (StepStatus.RUNNING, StepStatus.WAITING)
+        for step in await self._steps.list_for_run(run.user_id, run.run_id):
+            if step.status in open_states:
+                await self._steps.append(
+                    step.model_copy(
+                        update={
+                            "status": StepStatus.FAILED,
+                            "blocker": "process restarted",
+                            "finished_at": self._clock.now(),
+                            "seq": None,
+                        }
+                    )
+                )
 
     async def _announce(self, run_id: str, thread_id: str, user_id: UUID, kind: EventKind) -> None:
         await self._events.emit(
