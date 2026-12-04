@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-import contextlib
 import re
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
@@ -97,10 +96,14 @@ async def _produce(
 ) -> None:
     """Run the graph. Each signal waits until the stream has sent it and read the rows it left,
     so events keep the order the graph wrote them in while the stream stays free to poll."""
-    async with contextlib.aclosing(signals):  # a cancel closes the graph's generator too
+    try:
         async for signal in signals:
             await queue.put(signal)
             await queue.join()
+    finally:  # a cancel closes the graph's generator too
+        close = getattr(signals, "aclose", None)
+        if close is not None:
+            await close()
     await queue.put(None)
 
 

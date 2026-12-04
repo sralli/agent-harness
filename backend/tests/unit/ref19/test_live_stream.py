@@ -5,9 +5,9 @@ from __future__ import annotations
 
 import asyncio
 import time
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator, AsyncIterator
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, cast
 from uuid import UUID
 
 import httpx
@@ -102,21 +102,21 @@ async def test_a_reply_streams_as_chunks_of_one_message_and_stop_keeps_the_parti
     async for event in service.stream(ALICE, _request()):
         events.append(event)
         if event.type.value == "RUN_STARTED":
-            run_id = event.run_id
+            run_id = event.model_dump()["run_id"]
         if event.type.value == "TEXT_MESSAGE_CONTENT":
-            chunks.append(event.delta)
+            chunks.append(event.model_dump()["delta"])
             if len(chunks) == 3:
                 service.stop(ALICE, run_id)
     kinds = [e.type.value for e in events]
     assert "".join(chunks) == "one two three "  # the words sent so far stay
     assert kinds.count("TEXT_MESSAGE_END") == 1 and kinds[-1] == "RUN_FINISHED"
-    assert [e.name for e in events if e.type.value == "CUSTOM"][-1] == "run.stopped"
+    assert [e.model_dump()["name"] for e in events if e.type.value == "CUSTOM"][-1] == "run.stopped"
     assert graph.closed
 
 
 async def test_a_closed_connection_stops_the_work() -> None:
     service, graph = rig()
-    stream = service.stream(ALICE, _request())
+    stream = cast(AsyncGenerator[BaseEvent, None], service.stream(ALICE, _request()))
     async for event in stream:
         if event.type.value == "STATE_DELTA":
             break
@@ -186,7 +186,7 @@ async def test_stopping_a_real_run_marks_it_crashed_and_keeps_it() -> None:
         async for event in service.stream(ALICE, _request("Research occupancy sensing")):
             seen.append(event)
             if event.type.value == "RUN_STARTED":
-                run_id = event.run_id
+                run_id = event.model_dump()["run_id"]
 
     task = asyncio.create_task(drive())
     await asyncio.wait_for(started.wait(), 5)
