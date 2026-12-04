@@ -140,6 +140,38 @@ A gate that fails because evidence is missing ends the phase as `partial` or `bl
 * Every code run is saved (code, hash, each SDK call and result). Replay returns the saved calls and result without running anything.
 * Fallback: if Docker is unavailable (some cloud sessions), tests use a locked subprocess runner behind the same `SandboxPort`. The README says the real sandbox is Docker.
 
+### Step output contracts
+
+A skill declares in its `SKILL.md` front matter an `outputs:` list: for each artifact kind it must save, the required top-level `fields`, the `grounded` paths and the named `rules`. A skill without `outputs:` is not checked. The loader reads the list into `Skill.outputs`.
+
+* `fields` are JSON keys the saved content must carry. `shape` is `object` (the default), `list` or `text`. A trailing `*` in `kind` matches a prefix (`invention-record-*`). `required: false` marks a kind the skill saves only in some cases.
+* `grounded` lists the paths whose items must carry a source reference or an explicit marker. Each item has a state (`excerpt`, `unverified`, `unknown`, a finding kind) and the state names the keys it needs. A `source_id` must be a page fetched for this user. An `excerpt_id` must be an excerpt saved for this user or returned by `evidence.excerpt` in the run, and it must belong to the item's `source_id` and quote. A marker (`unknown`, `unverified`) needs a `reason`.
+* `rules` are small named functions in `core/loop/contract_rules.py`: allowed values, at least one item, no empty strings, no repeats, one row for each invention in the intake records, readiness computed from field statuses, thresholds labelled as proposals, and no legal-opinion words (the same phrase list as `legal-boundary-check`).
+* `ContractChecker` (`core/loop/step_checks.py`) reads the artifacts a run saved through the user-scoped artifact store and returns one `CheckFailure` per problem. Each detail names the kind, the item and the fix. Checks never call a model, and `outputs_brief` gives the model the same contract as short text for its step brief. The step loop asks `outputs_brief` for the brief and calls `check` after a run; `NoChecks` is the no-op.
+
+| Skill | Artifact kind | Required fields | Grounding and rules |
+|---|---|---|---|
+| build-competitor-matrix | `competitor-matrix` | columns, rows, sources | grounded: `rows[]`, `rows[].product\|region\|price\|claim\|sensing`, `rows[].product\|region\|price\|claim\|sensing.values[]`, `sources[]`; rules: unique, unverified_cells_have_source |
+| build-counsel-packet | `counsel_packet` (when saved) | candidate, forms, readiness | grounded: `forms[]`; rules: enum, readiness_from_fields |
+| check-pages | `page-check` | a list | grounded: `[]`, `[].pages[]`; rules: enum, company_status_from_pages |
+| demo-echo | `demo-note` | none | shape only |
+| feature-matrix | `feature-matrix` | rows, unverified_publications | grounded: `rows[]`, `rows[].cells{}` |
+| fill-disclosure-forms | `selection` (when saved) | candidates | rules: min_items |
+| fill-disclosure-forms | `form` (when saved) | form, fields | rules: no_empty_strings |
+| find-competitors | `competitor-leads` | a list | grounded: `[]`; rules: enum |
+| gap-questions | `gap-questions` | questions | grounded: `questions[]`; rules: enum |
+| invention-intake | `invention-record-*` | invention_id, title, source, author, note_date, note_version, contributors, business_priority, disclosures, unknowns, problem, mechanism, alternatives | grounded: `unknowns[]`, `disclosures[]`, `business_priority` |
+| partial-result-report | `partial-result-report` | status, present, missing | grounded: `missing[]`; rules: enum |
+| prior-art-search | `prior-art-families` | families | grounded: `families[]`, `families[].members[]` |
+| propose-experiment | `experiment` | label, design, thresholds, thresholds_are | rules: enum, contains, experiment_reading_rules, no_legal_words |
+| recommend-next-action | `recommendations` | recommendations, unverified_publications, research_refs, research_note | grounded: `recommendations[]`; rules: min_items, enum, pattern, unique, covers_intake, unverified_means_more_evidence, no_legal_words |
+| request-handoff | `handoff-request` (when saved) | a list | grounded: `[]` |
+| resolve-companies | `company-list` | companies, manual_alternatives | grounded: `companies[]`, `manual_alternatives[]`; rules: unique |
+| scope-research | `research-scope` | segment, geography, boundary, questions | grounded: `segment\|geography\|boundary` |
+| type-findings | `typed-findings` | findings, conflicts, ignored_instructions, kinds | grounded: `findings[]`, `conflicts[]`, `conflicts[].values[]`; rules: no_legal_words |
+| validate-fields | `field-validation` | none | grounded: `{}`; rules: enum, readiness_from_fields |
+| voice-of-customer | `voice-of-customer` | reviews_read, reviews_total, reviews_read_text, review_count_total, review_count_unique, units_preserved, review_findings, keyword_findings, keyword_note | grounded: `review_findings[]`, `review_findings[].reviews[]`, `keyword_findings[]`; rules: enum, no_legal_words |
+
 ## 7. The tool door
 
 Order for every call: check permission (agent's tool list, intersected with the skill's tool list) → compute call key (run, step, code hash, call position, canonical args) → reuse a logged result for the same key → charge budget → run under timeout → retry only tools marked `safe_to_repeat`, at most 2 times → log the call → return the result tagged as data.

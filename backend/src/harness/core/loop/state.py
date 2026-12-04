@@ -9,6 +9,7 @@ from harness.domain.types import Frozen
 
 MAX_MODEL_TURNS = 30  # architecture: agent limits
 MAX_RETRIES = 2
+MAX_CODE_ATTEMPTS = 3  # code mode: the model's tries at one step's code before the script runs
 STEP_SECONDS = 30.0
 
 

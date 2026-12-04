@@ -18,34 +18,35 @@ comparison (tokens, quality) needs `ANTHROPIC_API_KEY` and is not part of this r
 
 | metric | code | tools |
 | --- | --- | --- |
-| tool calls (whole story, loop steps and direct steps) | 179 | 179 |
-| model calls (whole story) | 26 | 378 |
+| tool calls (whole story, loop steps and direct steps) | 180 | 179 |
+| model calls (whole story) | 39 | 378 |
 |   model calls: next_action | 24 | 24 |
 |   model calls: route | 2 | 2 |
 |   model calls: tool_call | 0 | 352 |
+|   model calls: write_code | 13 | 0 |
 
 ## Wall-clock per phase (seconds)
 
 | story part | code | tools |
 | --- | --- | --- |
-| 1 agents | 0.65 | 0.41 |
-| 2 selection, approval, send | 0.35 | 0.11 |
-| 3 change, restart, recheck | 0.25 | 0.11 |
+| 1 agents | 0.70 | 0.40 |
+| 2 selection, approval, send | 0.34 | 0.11 |
+| 3 change, restart, recheck | 0.27 | 0.11 |
 
 | loop phase (step records) | code | tools |
 | --- | --- | --- |
 | patent/compare | 0.000 | 0.000 |
-| patent/intake | 0.094 | 0.031 |
+| patent/intake | 0.108 | 0.032 |
 | patent/packet | 0.000 | 0.000 |
-| patent/prior_art | 0.044 | 0.014 |
+| patent/prior_art | 0.047 | 0.014 |
 | patent/recommend | 0.000 | 0.000 |
 | patent/select | 0.000 | 0.000 |
-| research/check | 0.049 | 0.035 |
-| research/discover | 0.087 | 0.026 |
-| research/publish | 0.042 | 0.003 |
+| research/check | 0.053 | 0.040 |
+| research/discover | 0.089 | 0.029 |
+| research/publish | 0.045 | 0.004 |
 | research/scope | 0.045 | 0.005 |
-| research/synthesize | 0.122 | 0.212 |
-| research/voice | 0.044 | 0.006 |
+| research/synthesize | 0.132 | 0.190 |
+| research/voice | 0.054 | 0.007 |
 
 ## Tool calls per step
 
@@ -55,7 +56,7 @@ comparison (tokens, quality) needs `ANTHROPIC_API_KEY` and is not part of this r
 | ask2-request-handoff | direct (outside the loop) | 4 | 4 | yes |
 | ask3-request-handoff | direct (outside the loop) | 4 | 4 | yes |
 | handoff-late | direct (outside the loop) | 1 | 1 | yes |
-| patent-run-s0 | patent/intake | 12 | 12 | yes |
+| patent-run-s0 | patent/intake | 13 | 12 | NO |
 | patent-run-s1 | patent/intake | 1 | 1 | yes |
 | patent-run-s3 | patent/prior_art | 11 | 11 | yes |
 | patent-run-s5 | patent/compare | 1 | 1 | yes |

@@ -47,6 +47,15 @@ class PhaseGate:
         outcome = Outcome.PARTIAL if partial else Outcome.BLOCKED
         return record, {"outcome": outcome.value, "reason": reason, "gate": phase.gate}
 
+    async def note(self, state: LoopState, ctx: StepContext) -> str:
+        """What the step's phase gate says about the work so far. Information only: it moves
+        nothing, and a gate may stay blocked until the phase's later skills have run."""
+        phase = next((p for p in self._m.phases if p.name == ctx.phase), None)
+        if phase is None:
+            return ""
+        result = self._d.gates.gate(self._m.name, phase.gate)(await self._input(state, ctx))
+        return result.reason or result.status.value
+
     async def _input(self, state: LoopState, ctx: StepContext) -> GateInput:
         records = await self._d.steps.list_for_run(ctx.user_id, ctx.run_id)
         views = [

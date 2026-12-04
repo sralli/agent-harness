@@ -104,6 +104,9 @@ class MemoryCodeRunStore:
     async def save(self, record: CodeRunRecord) -> None:
         self._rows[(record.step_id, record.code_hash)] = record
 
+    async def list_for_user(self, user_id: UUID) -> list[CodeRunRecord]:
+        return [r for r in self._rows.values() if r.user_id == user_id]
+
     async def get(self, user_id: UUID, step_id: str, code_hash: str) -> CodeRunRecord | None:
         row = self._rows.get((step_id, code_hash))
         return row if row and row.user_id == user_id else None

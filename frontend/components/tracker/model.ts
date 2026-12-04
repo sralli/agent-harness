@@ -18,6 +18,8 @@ export interface StepView {
   outputs: VersionRef[];
   next_action: string | null;
   code_hash: string | null;
+  code_source: string | null; // model, script or fallback: who wrote the code the step ran
+  fallback_reason: string | null;
   parent_step_id: string | null;
   subtask_id: string | null;
   label: string | null; // the human verb for the skill, from the backend label map
@@ -104,7 +106,7 @@ export function parseStep(v: unknown): StepView | null {
   return {
     step_id: o.step_id, seq: o.seq, status: o.status, phase: str(o.phase) ?? "Unknown", agent: str(o.agent) ?? "Unknown",
     skill: str(o.skill), blocker: str(o.blocker), input_versions: refs(o.input_versions), outputs: refs(o.outputs),
-    next_action: str(o.next_action), code_hash: str(o.code_hash), parent_step_id: str(o.parent_step_id), subtask_id: str(o.subtask_id),
+    next_action: str(o.next_action), code_hash: str(o.code_hash), code_source: str(o.code_source), fallback_reason: str(o.fallback_reason), parent_step_id: str(o.parent_step_id), subtask_id: str(o.subtask_id),
     label: str(o.label), present: str(o.present), started_at: str(o.started_at), finished_at: str(o.finished_at),
   };
 }

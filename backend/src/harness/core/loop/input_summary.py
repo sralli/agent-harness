@@ -42,10 +42,19 @@ def required_inputs(instructions: str) -> str:
     return UNKNOWN
 
 
+def _with_content(entry: dict[str, Any], content: str, cap: int) -> dict[str, Any]:  # Any: JSON
+    """Adds the artifact's content, cut to `cap` characters with a note when it was cut."""
+    entry["content"] = content[:cap]
+    if len(content) > cap:
+        entry["content_note"] = f"trimmed to {cap} of {len(content)} characters; read the rest"
+    return entry
+
+
 async def input_artifacts(
-    store: ArtifactStore, user_id: UUID, refs: list[str]
+    store: ArtifactStore, user_id: UUID, refs: list[str], content_chars: int = 0
 ) -> list[dict[str, Any]]:  # Any: JSON handed to the model
-    """One entry per saved artifact ref (`id@version`): id, kind, version, summary."""
+    """One entry per saved artifact ref (`id@version`): id, kind, version, summary. With
+    `content_chars`, each entry also carries the content, cut to that many characters."""
     out: list[dict[str, Any]] = []  # Any: JSON
     for text in dict.fromkeys(refs):
         ref = ref_of(text)
@@ -60,12 +69,11 @@ async def input_artifacts(
                 }
             )
             continue
-        out.append(
-            {
-                "artifact_id": row.artifact_id,
-                "kind": row.kind,
-                "version": row.version,
-                "summary": _shape(row.content),
-            }
-        )
+        entry: dict[str, Any] = {  # Any: JSON
+            "artifact_id": row.artifact_id,
+            "kind": row.kind,
+            "version": row.version,
+            "summary": _shape(row.content),
+        }
+        out.append(_with_content(entry, row.content, content_chars) if content_chars else entry)
     return out

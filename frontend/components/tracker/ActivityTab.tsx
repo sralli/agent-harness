@@ -6,7 +6,7 @@ import { compactionLine, stepRows } from "./views";
 /** Every call grouped by the step that made it, plus the model and execution mode. */
 export function ActivityTab({ state }: { state: TrackerState }) {
   const act = activity(state);
-  const rows = stepRows(state).filter((r) => r.callCount > 0);
+  const rows = stepRows(state).filter((r) => r.callCount > 0 || r.codeLabel !== null);
   const unplaced = state.calls.filter((c) => c.stepId === null);
   return (
     <div className="space-y-3 text-sm">
@@ -16,7 +16,7 @@ export function ActivityTab({ state }: { state: TrackerState }) {
       <ul aria-label="Calls by step" className="space-y-2">
         {rows.map((r) => (
           <li key={r.id}>
-            <p className="text-xs font-semibold text-ink">{r.label} <span className="font-normal text-ink-3">{r.callCount} calls</span></p>
+            <p className="text-xs font-semibold text-ink">{r.label} <span className="font-normal text-ink-3">{r.callCount} calls</span>{r.codeLabel !== null && <span className={`ml-2 font-normal ${r.codeLabel.startsWith("fallback") ? "text-bad" : "text-ink-3"}`}>{r.codeLabel}</span>}</p>
             <p className="flex flex-wrap gap-x-3 font-mono text-xs text-ink-2">{r.groups.map((g) => <span key={g.tool}>{g.tool} &times;{g.count}</span>)}</p>
             {r.problems.map((c) => <p key={c.callId} className="font-mono text-xs text-bad">{c.tool} {c.outcome} {c.argsSummary}</p>)}
           </li>

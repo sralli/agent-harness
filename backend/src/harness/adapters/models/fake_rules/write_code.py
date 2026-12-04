@@ -1,6 +1,10 @@
-"""write_code: fixed code templates; values are inserted as JSON literals, never as code.
+"""write_code: the skill's tested reference script (code mode), or a fixed template.
 
-Facts: `template` and its parameters.
+Code mode gives the rule `inputs.reference`, the skill's script, and the rule answers with it, so a
+fake run takes the same path as a live one and produces the same artifacts as the script.
+
+Templates: values are inserted as JSON literals, never as code. Facts: `template` and its
+parameters.
 * `save_artifact`: `kind`, `content`.
 * `fetch_and_save`: `urls` (list), `kind`; fetches each page and saves one artifact of the texts.
 """
@@ -37,16 +41,18 @@ finish(f"{{ref['artifact_id']}}@{{ref['version']}}")
 def write_code_rule(inputs: ModelInputs, ctx: StepContext) -> dict[str, Any]:  # Any: JSON answer
     facts = inputs.facts
     template = facts.get("template")
+    if template is None and inputs.reference:
+        return {"plan": "Run the skill's tested reference script.", "code": inputs.reference}
     if template == "save_artifact":
         code = _SAVE.format(
             kind=json.dumps(str(require(facts, "kind"))),
             content=json.dumps(str(require(facts, "content"))),
         )
-        return {"code": code, "sdk_modules": ["artifacts"]}
+        return {"plan": "Save one artifact.", "code": code}
     if template == "fetch_and_save":
         code = _FETCH.format(
             urls=json.dumps(strings(require(facts, "urls"))),
             kind=json.dumps(str(require(facts, "kind"))),
         )
-        return {"code": code, "sdk_modules": ["artifacts", "pages"]}
+        return {"plan": "Fetch the pages and save them as one artifact.", "code": code}
     raise NotFound(f"no write_code template named {template!r}")

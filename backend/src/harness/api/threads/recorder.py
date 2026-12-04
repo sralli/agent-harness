@@ -24,6 +24,7 @@ RECORDED_ELSEWHERE = frozenset(
         "tool.call",
         "code.started",
         "code.finished",
+        "code.fallback",
         "subagent.started",
         "subagent.finished",
         "context.compacted",
