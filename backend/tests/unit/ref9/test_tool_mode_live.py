@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from typing import Any
 
@@ -117,3 +118,14 @@ async def test_a_slow_model_ends_the_step_as_a_limit_not_an_error() -> None:
         make_ctx(), "", [], Limits(wall_seconds=0.05), ()
     )
     assert out.error == "wall-clock limit"
+
+
+def test_strict_tools_make_the_model_choose_every_argument() -> None:
+    """A schema default lets the model omit the field: request-handoff once sent to the default
+    recipient instead of the one in PARAMS. Every property is required and has no default."""
+    from harness.adapters.models.claude_tools import tool_definitions
+
+    send = tool_definitions(["packets.request_send"])[0]
+    schema = send["input_schema"]
+    assert schema["required"] == ["packet_id", "recipient", "version"]
+    assert "default" not in json.dumps(schema)

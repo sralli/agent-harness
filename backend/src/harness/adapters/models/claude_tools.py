@@ -27,12 +27,20 @@ def catalog_name(wire: str) -> str:
 
 
 def _strict(node: object) -> object:
-    """Close every object schema (additionalProperties false, required present) for strict tools."""
+    """Close every object schema for strict tools: additionalProperties false, every property
+    required, defaults removed. A field with a default that the model may omit gets omitted:
+    request-handoff sent to the default recipient instead of the one in PARAMS, because the
+    schema said `recipient` defaults to counsel. The model now chooses every value."""
     if isinstance(node, dict):
-        out = {str(k): _strict(v) for k, v in cast(dict[object, object], node).items()}
-        if out.get("type") == "object" and "properties" in out:  # not a map (additionalProperties)
+        out = {
+            str(k): _strict(v)
+            for k, v in cast(dict[object, object], node).items()
+            if k != "default"
+        }
+        props = out.get("properties")
+        if out.get("type") == "object" and isinstance(props, dict):  # not a map
             out["additionalProperties"] = False
-            out.setdefault("required", [])
+            out["required"] = sorted(str(k) for k in cast(dict[object, object], props))
         return out
     if isinstance(node, list):
         return [_strict(v) for v in cast(list[object], node)]
