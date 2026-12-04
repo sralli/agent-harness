@@ -6,7 +6,7 @@
 - [README.md](README.md): what it is, how to run it, workflows, limitations, what comes next
 - [docs/brief.md](docs/brief.md): the client's brief
 - [docs/coverage.md](docs/coverage.md): every brief criterion with status, what meets it and proof
-- [docs/decisions.md](docs/decisions.md): product, design, runtime and safety decisions (D1 to D40) with reasons
+- [docs/decisions.md](docs/decisions.md): product, design, runtime and safety decisions (D1 to D41) with reasons
 - [docs/architecture.md](docs/architecture.md): layers, ports, tables, tool door, loop
 
 ## How it was built

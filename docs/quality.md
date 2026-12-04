@@ -42,6 +42,17 @@ The failure: with strict tool schemas the model could leave out the recipient on
 
 Code mode is built to be cheaper by design, and this run agrees: 14 times fewer model calls, 43 times fewer input tokens, 27 times less time. One run each does not prove the ratio.
 
+These two final rows were measured before the model wrote each step's code (D40), so code mode then made one model call per step. They were not re-run.
+
+## Live Claude: the model writes the code (D40, D41)
+
+| Run | Time | Model calls | Skill steps | First attempt | After feedback | Fell back | Result |
+|---|---|---|---|---|---|---|---|
+| 4 Dec, first agentic run | not kept | not kept | 13 | 11 | 2 | 0 | Research outputs empty, run still said done (fixed in REF28) |
+| 5 Dec, after REF28 | not kept | 48 | 13 | 6 | 7 | 0 | Research outputs real; Patent stopped at selection |
+| 5 Dec, after REF29 | 554 s | not kept | not kept | not kept | not kept | not kept | Failed: the model's form code left INV-1's packet a draft (fixed by D41) |
+| 5 Dec, final ([recording](../recordings/claude_run.json)) | 610 s | 55 | 17 | 7 | 9 | 1 | Whole story finished; sent once; only INV-1 stale after the change |
+
 ## Tool calls per story
 
 | Count | Tool calls |

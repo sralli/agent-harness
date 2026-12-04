@@ -28,7 +28,8 @@ I built this in two days (3 to 4 December 2026, times in UTC) by directing Claud
 | [D37](../decisions.md) | Stream while the run works, with a Stop button | The chat sat dead and then dumped everything at once |
 | [D38](../decisions.md) | Usable documents in both modes | A run should end in something a person can read and send, where it used to end in JSON |
 | [D39](../decisions.md) | Chat threads per person, with history on reload | One place to see each person's chats, apart from everyone else's |
-| [D40](../decisions.md) | The model writes and checks its own code (in progress, REF26 and REF27) | Fixed scripts make the model a router; code mode should let it write the glue, checked in code with a visible fallback |
+| [D40](../decisions.md) | The model writes and checks its own code | Fixed scripts make the model a router; code mode should let it write the glue, checked in code with a visible fallback |
+| [D41](../decisions.md) | The counsel steps run the tested script | A live run showed the model's form code leaving fields empty that the sources answer; forms going to counsel are filled by reviewed code |
 
 ## Timeline (UTC)
 
