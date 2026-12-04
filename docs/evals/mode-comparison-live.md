@@ -6,14 +6,17 @@ vary between runs.
 
 | metric | code | tools |
 | --- | --- | --- |
-| wall-clock seconds | 46.0 | 1771.1 |
-| model decisions (harness calls) | 26 | 343 |
-| API calls (as reported by the client) | 26 | 343 |
-| input tokens | 71958 | 2575049 |
-| output tokens | 1119 | 199936 |
+| wall-clock seconds | 46.0 | 1262.8 |
+| model decisions (harness calls) | 26 | 362 |
+| API calls (as reported by the client) | 26 | 362 |
+| input tokens (uncached) | 2591 | 3315 |
+| cache read tokens | 37517 | 2748759 |
+| cache write tokens | 31850 | 338162 |
+| input tokens (all, cached or not) | 71958 | 3090236 |
+| output tokens | 1134 | 140663 |
 | research status | done | done |
 | patent status | paused | paused |
-| artifacts saved (versions) | 32 | 33 |
+| artifacts saved (versions) | 33 | 35 |
 | packets sent (send-once) | 1 | 1 |
 | late send of the old packet | blocked | blocked |
 | story finished | yes | yes |
@@ -30,13 +33,13 @@ vary between runs.
 | experiment | 1 | 1 |
 | feature-matrix | 2 | 2 |
 | field-validation | 2 | 2 |
-| form | 5 | 5 |
+| form | 6 | 6 |
 | gap-questions | 1 | 1 |
 | handoff-request | 1 | 1 |
 | invention-record-inv-1 | 1 | 1 |
 | invention-record-inv-2 | 1 | 1 |
 | invention-record-inv-3 | 1 | 1 |
-| invention-record-inv-4 | 1 | 1 |
+| invention-record-inv-4 | 1 | 2 |
 | page-check | 1 | 1 |
 | prior-art-families | 1 | 1 |
 | recommendations | 2 | 3 |
@@ -47,4 +50,5 @@ vary between runs.
 
 ## Differences
 
+- invention-record-inv-4: code 1, tools 2
 - recommendations: code 2, tools 3
