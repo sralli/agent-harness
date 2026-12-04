@@ -1,0 +1,192 @@
+"""The report after a Research or Patent run: findings from records, words from one model call.
+
+Findings and their excerpts come only from the run's saved artifacts. One follow-up model call
+(Purpose.REPORT) is given those findings as facts and writes the overview and the follow-up
+questions; its answer is checked against the facts, and a failed or unusable call falls back to
+rule-based text, so the report never blocks the run. The report is saved as a versioned
+`run-report` artifact made from the run's outputs.
+"""
+
+from __future__ import annotations
+
+import logging
+from uuid import UUID
+
+from harness.api.agui.artifact_view import ArtifactDescriber
+from harness.api.agui.seams import CustomSignal
+from harness.api.report_models import FollowUp, ReportFinding, ReportStats, RunReportBody
+from harness.api.report_patent import PatentFindings
+from harness.api.report_records import RunRecords
+from harness.api.report_research import ResearchFindings
+from harness.api.report_text import (
+    ID_LIKE,
+    LEGAL_WORDS,
+    MAX_FOLLOW_UPS,
+    caveats,
+    follow_ups,
+    overview,
+)
+from harness.core.evidence.versioning import ArtifactVersioner
+from harness.domain.context import StepContext
+from harness.domain.decisions import ReportOut
+from harness.domain.keys import stable_hash
+from harness.domain.results import ModelInputs
+from harness.domain.types import EntityRef, Purpose, VersionRef
+from harness.ports import AgentRegistry, ArtifactStore, Clock, ModelPort, StepStore, ToolCallLog
+
+log = logging.getLogger("harness.report")
+KIND = "run-report"  # in SNAPSHOT_KINDS: a change does not mark it stale
+REPORTED = ("research", "patent")
+MAX_OVERVIEW, MAX_LABEL, MAX_PROMPT, EXCERPT_IN_FACTS = 700, 120, 240, 160
+INSTRUCTIONS = (
+    "Write the overview and the follow-up questions for a finished run. `overview`: two or three "
+    "sentences that only restate the given findings; add no fact, number or name that is not in "
+    "them. `follow_ups`: three or four next research or review questions, each a short `label` "
+    "and the `prompt` a person would send, inside the scope of the listed agents. You may reword "
+    "`suggested_follow_ups`. Put the finding ids (F1...) and source ids you rely on in "
+    "`mentions`; mention only ids that were given. Never say whether anything is patentable and "
+    "never give a legal opinion."
+)
+
+
+def _text_ok(text: str, mentions: list[str], known: set[str], agent: str) -> bool:
+    ids = set(ID_LIKE.findall(text)) | set(mentions)
+    return not (ids - known) and not (agent == "patent" and LEGAL_WORDS.search(text))
+
+
+def validated(
+    out: ReportOut, findings: list[ReportFinding], agent: str
+) -> tuple[str | None, list[FollowUp]]:
+    """The model's overview and follow-ups that only name ids from the facts; the rest dropped."""
+    known = {f.id for f in findings} | {s.id for f in findings for s in f.sources}
+    text = out.overview.strip()
+    shown = (
+        text
+        if text and len(text) <= MAX_OVERVIEW and _text_ok(text, out.mentions, known, agent)
+        else None
+    )
+    kept: list[FollowUp] = []
+    for item in out.follow_ups:
+        label, prompt = item.label.strip(), item.prompt.strip()
+        sized = 0 < len(label) <= MAX_LABEL and 0 < len(prompt) <= MAX_PROMPT
+        if sized and _text_ok(f"{label} {prompt}", item.mentions, known, agent):
+            kept.append(FollowUp(label=label, prompt=prompt))
+    return shown, kept[:MAX_FOLLOW_UPS]
+
+
+class RunReport:
+    def __init__(  # noqa: PLR0913
+        self,
+        artifacts: ArtifactStore,
+        steps: StepStore,
+        tool_calls: ToolCallLog,
+        model: ModelPort,
+        agents: AgentRegistry,
+        clock: Clock,
+    ) -> None:
+        self._artifacts = artifacts
+        self._steps = steps
+        self._tool_calls = tool_calls
+        self._model = model
+        self._agents = agents
+        self._versioner = ArtifactVersioner(artifacts, clock)
+        self._describer = ArtifactDescriber(artifacts)
+
+    async def signals(  # noqa: PLR0913
+        self,
+        user_id: UUID,
+        thread_id: str,
+        run_id: str,
+        agent: str | None,
+        status: str,
+        refs: list[str],
+    ) -> list[CustomSignal]:
+        """`report.ready` and `artifact.saved`; empty when there is nothing to report."""
+        if agent not in REPORTED:
+            return []
+        records = await RunRecords.load(self._artifacts, user_id, refs)
+        findings = (PatentFindings if agent == "patent" else ResearchFindings)(records).build()
+        if not findings:
+            return []
+        stats = ReportStats(
+            steps=len(await self._steps.list_for_run(user_id, run_id)),
+            tool_calls=len(await self._tool_calls.list_for_run(user_id, run_id)),
+            outputs=len(refs),
+            unverified=sum(1 for f in findings if f.unverified),
+        )
+        ctx = StepContext(
+            user_id=user_id,
+            run_id=run_id,
+            thread_id=thread_id,
+            step_id=f"{run_id}-report0",
+            agent=agent,
+            phase="report",
+        )
+        said, asked = await self.words(ctx, agent, status, findings, stats)
+        body = RunReportBody(
+            title=f"{agent.capitalize()} run report",
+            agent=agent,
+            overview=said or overview(agent, findings, status),
+            findings=findings,
+            stats=stats,
+            follow_ups=asked or follow_ups(agent, findings),
+            caveats=caveats(agent, findings, status),
+        )
+        inputs: list[VersionRef | EntityRef] = [
+            VersionRef(id=i, version=int(v))
+            for i, _, v in (r.rpartition("@") for r in refs)
+            if v.isdigit()
+        ]
+        saved = await self._versioner.save(
+            user_id,
+            "art_" + stable_hash([str(user_id), KIND, thread_id, agent])[:16],
+            KIND,
+            body.model_dump_json(),
+            inputs,
+        )
+        summary = await self._describer.describe(user_id, saved)
+        return [
+            CustomSignal(name="report.ready", value=body.model_dump(mode="json")),
+            CustomSignal(
+                name="artifact.saved", value={"run_id": run_id, **summary.model_dump(mode="json")}
+            ),
+        ]
+
+    async def words(
+        self,
+        ctx: StepContext,
+        agent: str,
+        status: str,
+        findings: list[ReportFinding],
+        stats: ReportStats,
+    ) -> tuple[str | None, list[FollowUp]]:
+        """The model's overview and follow-ups after validation; (None, []) when it cannot help."""
+        facts: dict[str, object] = {
+            "agent": agent,
+            "status": status,
+            "agents": [
+                {"name": n, "purpose": self._agents.get(n).purpose} for n in self._agents.names()
+            ],
+            "findings": [
+                {
+                    "id": f.id,
+                    "kind": f.kind,
+                    "text": f.text,
+                    "sources": [
+                        {"id": s.id, "excerpt": (s.excerpt or "")[:EXCERPT_IN_FACTS] or None}
+                        for s in f.sources
+                    ],
+                }
+                for f in findings
+            ],
+            "suggested_follow_ups": [f.model_dump() for f in follow_ups(agent, findings)],
+            "stats": stats.model_dump(),
+        }
+        try:
+            out = await self._model.decide(
+                Purpose.REPORT, ModelInputs(facts=facts, instructions=INSTRUCTIONS), ReportOut, ctx
+            )
+        except Exception:  # noqa: BLE001  # the report must never fail the run: any model error falls back
+            log.warning("the report model call failed; using the rule-based text", exc_info=True)
+            return None, []
+        return validated(out, findings, agent)

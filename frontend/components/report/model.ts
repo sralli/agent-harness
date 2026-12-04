@@ -1,0 +1,127 @@
+// View-models for the welcome card and the run report. The .tsx files only draw what is here.
+// A report is accepted whole or not at all; nothing is guessed or filled in.
+
+export interface AgentCapability { name: string; title: string; purpose: string; can: string[]; examples: string[] }
+export interface Capabilities { agents: AgentCapability[]; note: string }
+
+export type FindingKind = "fact" | "vendor_claim" | "inference" | "unknown" | "conflict";
+export interface ReportSource { id: string; label: string; excerpt: string | null; url: string | null; date: string | null; artifact: string | null }
+export interface Finding { id: string; text: string; kind: FindingKind; sources: ReportSource[] }
+export interface ReportStats { steps: number; tool_calls: number; outputs: number; unverified: number }
+export interface FollowUp { label: string; prompt: string }
+export interface Report { title: string; agent: string; overview: string; findings: Finding[]; stats: ReportStats; follow_ups: FollowUp[]; caveats: string[] }
+
+type Obj = Record<string, unknown>;
+const isObj = (v: unknown): v is Obj => typeof v === "object" && v !== null && !Array.isArray(v);
+const strings = (v: unknown): string[] | null => (Array.isArray(v) && v.every((x) => typeof x === "string") ? (v as string[]) : null);
+const text = (v: unknown): string | null => (typeof v === "string" ? v : null);
+const orNull = (v: unknown): string | null => (typeof v === "string" && v !== "" ? v : null);
+
+export function parseCapabilities(v: unknown): Capabilities | null {
+  if (!isObj(v) || !Array.isArray(v.agents) || typeof v.note !== "string") return null;
+  const agents: AgentCapability[] = [];
+  for (const a of v.agents) {
+    if (!isObj(a)) return null;
+    const can = strings(a.can);
+    const examples = strings(a.examples);
+    const [name, title, purpose] = [text(a.name), text(a.title), text(a.purpose)];
+    if (name === null || title === null || purpose === null || can === null || examples === null) return null;
+    agents.push({ name, title, purpose, can, examples });
+  }
+  return { agents, note: v.note };
+}
+
+const KINDS = new Set<string>(["fact", "vendor_claim", "inference", "unknown", "conflict"]);
+
+function parseSource(v: unknown): ReportSource | null {
+  if (!isObj(v)) return null;
+  const [id, label] = [text(v.id), text(v.label)];
+  if (id === null || label === null) return null;
+  return { id, label, excerpt: orNull(v.excerpt), url: orNull(v.url), date: orNull(v.date), artifact: orNull(v.artifact) };
+}
+
+function parseFinding(v: unknown): Finding | null {
+  if (!isObj(v) || !Array.isArray(v.sources) || typeof v.kind !== "string" || !KINDS.has(v.kind)) return null;
+  const [id, body] = [text(v.id), text(v.text)];
+  const sources = v.sources.map(parseSource);
+  if (id === null || body === null || sources.some((s) => s === null)) return null;
+  return { id, text: body, kind: v.kind as FindingKind, sources: sources as ReportSource[] };
+}
+
+export function parseReport(v: unknown): Report | null {
+  if (!isObj(v) || !Array.isArray(v.findings) || !Array.isArray(v.follow_ups) || !isObj(v.stats)) return null;
+  const [title, agent, overview, caveats] = [text(v.title), text(v.agent), text(v.overview), strings(v.caveats)];
+  const findings = v.findings.map(parseFinding);
+  const s = v.stats;
+  const nums = [s.steps, s.tool_calls, s.outputs, s.unverified];
+  const followUps = v.follow_ups.map((f) => (isObj(f) && text(f.label) !== null && text(f.prompt) !== null ? { label: f.label as string, prompt: f.prompt as string } : null));
+  if (title === null || agent === null || overview === null || caveats === null) return null;
+  if (findings.some((f) => f === null) || followUps.some((f) => f === null) || !nums.every((n) => typeof n === "number")) return null;
+  return {
+    title, agent, overview, caveats, findings: findings as Finding[], follow_ups: followUps as FollowUp[],
+    stats: { steps: nums[0] as number, tool_calls: nums[1] as number, outputs: nums[2] as number, unverified: nums[3] as number },
+  };
+}
+
+// ---- what the card shows ------------------------------------------------------------------
+
+export interface KindInfo { label: string; tip: string }
+/** The order findings are grouped in, and what each kind's badge says when asked. */
+export const KIND_ORDER: FindingKind[] = ["conflict", "fact", "vendor_claim", "inference", "unknown"];
+export const KINDS_INFO: Record<FindingKind, KindInfo> = {
+  conflict: { label: "Conflict", tip: "Conflict: two sources disagree. Both values are shown, and neither is picked for you." },
+  fact: { label: "Fact", tip: "Fact: read from a source the tools returned, with the excerpt it came from." },
+  vendor_claim: { label: "Vendor claim", tip: "Vendor claim: stated by the vendor on its own page; not checked independently." },
+  inference: { label: "Inference", tip: "Inference: drawn from the evidence, not stated in it. Treat it as a lead to check." },
+  unknown: { label: "Unknown", tip: "Unknown: the evidence does not say, or a source could not be checked. Nothing is filled in." },
+};
+
+export const NO_EXCERPT = "No excerpt was recorded for this source.";
+export const UNVERIFIED_LABEL = "Unverified: no excerpt";
+export const SHOWN_PER_KIND = 4;
+
+export interface FindingGroup { kind: FindingKind; info: KindInfo; shown: Finding[]; hidden: number }
+
+/** Findings grouped by kind in a fixed order. Each group shows the first few until `all` is set. */
+export function groupFindings(findings: Finding[], all: ReadonlySet<FindingKind> = new Set()): FindingGroup[] {
+  return KIND_ORDER.flatMap((kind) => {
+    const of = findings.filter((f) => f.kind === kind);
+    if (of.length === 0) return [];
+    const shown = all.has(kind) ? of : of.slice(0, SHOWN_PER_KIND);
+    return [{ kind, info: KINDS_INFO[kind], shown, hidden: of.length - shown.length }];
+  });
+}
+
+/** A finding with nothing to show for it says so; an unknown with an excerpt keeps the excerpt. */
+export const isUnverified = (f: Finding): boolean => f.kind === "unknown" || !f.sources.some((s) => s.excerpt !== null);
+
+export interface StatItem { key: keyof ReportStats; label: string; value: number }
+export function statItems(s: ReportStats): StatItem[] {
+  return [
+    { key: "steps", label: "Steps", value: s.steps },
+    { key: "tool_calls", label: "Tool calls", value: s.tool_calls },
+    { key: "outputs", label: "Outputs", value: s.outputs },
+    { key: "unverified", label: "Unverified", value: s.unverified },
+  ];
+}
+
+export interface SourceTip { title: string; lines: string[]; excerpt: string; hasExcerpt: boolean }
+/** What a source chip's tooltip shows: the excerpt (or that there is none), the id, the date and the URL when known. */
+export function sourceTip(s: ReportSource): SourceTip {
+  const lines = [`Source ${s.id}`];
+  if (s.date !== null) lines.push(`Date ${s.date}`);
+  if (s.url !== null) lines.push(s.url);
+  return { title: s.label, lines, excerpt: s.excerpt ?? NO_EXCERPT, hasExcerpt: s.excerpt !== null };
+}
+
+export type SourceAction = { kind: "artifact"; id: string; version: number } | { kind: "why"; ids: string[] };
+/** A click opens the saved artifact the excerpt came from; a source with none opens the Why panel on its id. */
+export function sourceAction(s: ReportSource): SourceAction {
+  const at = s.artifact === null ? -1 : s.artifact.lastIndexOf("@");
+  const version = at >= 0 && s.artifact !== null && /^\d+$/.test(s.artifact.slice(at + 1)) ? Number(s.artifact.slice(at + 1)) : null;
+  if (s.artifact === null || version === null) return { kind: "why", ids: [s.id] };
+  return { kind: "artifact", id: s.artifact.slice(0, at), version };
+}
+
+/** A follow-up or an example chip sends this text as the next message. */
+export const promptOf = (c: FollowUp | string): string => (typeof c === "string" ? c : c.prompt);

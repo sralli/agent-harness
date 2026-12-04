@@ -112,9 +112,26 @@ function selection(d: Obj): ArtifactBody | null {
   return Array.isArray(d.selected) ? { type: "sections", banner: null, sections: [{ title: "Selected", fields: d.selected.map((s): FieldRow => ({ name: show(s), value: null, status: null })) }] } : null;
 }
 
+const KIND_TITLES: Record<string, string> = { conflict: "Conflicts", fact: "Facts", vendor_claim: "Vendor claims", inference: "Inferences", unknown: "Unknown" };
+
+function runReport(d: Obj): ArtifactBody | null {
+  const findings = arr(d.findings).filter(isObj);
+  if (typeof d.overview !== "string") return null;
+  const sections: Section[] = [{ title: "Overview", fields: [{ name: "Summary", value: d.overview, status: null }] }];
+  for (const [kind, title] of Object.entries(KIND_TITLES)) {
+    const of = findings.filter((f) => f.kind === kind);
+    if (of.length === 0) continue;
+    sections.push({ title, fields: of.map((f): FieldRow => ({ name: show(f.id), value: `${show(f.text)}${arr(f.sources).filter(isObj).map((s) => `\n- ${show(s.label)} (${show(s.id)}): ${s.excerpt ? show(s.excerpt) : "no excerpt recorded"}`).join("")}`, status: null })) });
+  }
+  const follow = arr(d.follow_ups).filter(isObj).map((f): FieldRow => ({ name: show(f.label), value: show(f.prompt), status: null }));
+  if (follow.length > 0) sections.push({ title: "Follow-ups", fields: follow });
+  const caveats = arr(d.caveats).map((c) => show(c));
+  return { type: "sections", banner: caveats.length > 0 ? caveats.join(" ") : null, sections };
+}
+
 const BY_KIND: Record<string, (d: Obj) => ArtifactBody | null> = {
   "company-list": companies, "competitor-matrix": competitorMatrix, recommendations, "feature-matrix": claimChart, form, counsel_packet: packet,
-  "field-validation": fieldValidation, experiment, "gap-questions": gapQuestions, selection,
+  "field-validation": fieldValidation, "run-report": runReport, experiment, "gap-questions": gapQuestions, selection,
 };
 
 /** The readable body for one artifact version. `content` is the stored text. */

@@ -7,6 +7,7 @@ from typing import Any, Protocol
 from harness.adapters.models.fake_rules.extract import extract_invention_rule
 from harness.adapters.models.fake_rules.findings import type_finding_rule, verify_results_rule
 from harness.adapters.models.fake_rules.next_action import MAX_SUBAGENTS, next_action_rule
+from harness.adapters.models.fake_rules.report import report_rule
 from harness.adapters.models.fake_rules.route import route_rule
 from harness.adapters.models.fake_rules.summarize import summarize_rule
 from harness.adapters.models.fake_rules.tool_call import tool_call_rule
@@ -33,6 +34,7 @@ RULES: Mapping[Purpose, Rule] = MappingProxyType(
         Purpose.TYPE_FINDING: type_finding_rule,
         Purpose.VERIFY_RESULTS: verify_results_rule,
         Purpose.SUMMARIZE: summarize_rule,
+        Purpose.REPORT: report_rule,
         Purpose.WRITE_CODE: write_code_rule,
         Purpose.TOOL_CALL: tool_call_rule(),
     }

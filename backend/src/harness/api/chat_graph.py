@@ -19,6 +19,7 @@ from harness.api.agui.seams import (
     TextReply,
 )
 from harness.api.approval_flow import ApprovalFlow, BadAnswer
+from harness.api.capabilities import Capabilities
 from harness.api.change_command import ChangeCommand
 from harness.api.change_summary import CommandReply
 from harness.api.chat_cards import question_card
@@ -28,6 +29,8 @@ from harness.api.open_questions import OpenQuestions
 from harness.api.patent_handoff import AGENT, SELECT_GATE, PatentHandoff
 from harness.api.readiness_command import ReadinessCommand
 from harness.api.recheck_command import RecheckCommand
+from harness.api.report_text import AWAITING
+from harness.api.run_report import RunReport
 from harness.core.loop import LoopResult, Outcome, ParentLoop
 from harness.ports import ArtifactStore, IdFactory, RunStore
 
@@ -68,7 +71,11 @@ class ChatGraph:
         questions: OpenQuestions,
         gaps: GapQuestions,
         readiness: ReadinessCommand,
+        reports: RunReport,
+        capabilities: Capabilities,
     ) -> None:
+        self._reports = reports
+        self._capabilities = capabilities
         self._readiness = readiness
         self._open = questions
         self._gaps = gaps
@@ -234,6 +241,7 @@ class ChatGraph:
     ) -> AsyncIterator[GraphSignal]:
         if result.status == Outcome.CLARIFY.value:  # the router's question is the whole reply
             yield self._say(result.reason)
+            yield CustomSignal(name="capabilities", value=self._capabilities.value())
             return
         if result.status == "paused" and result.question is not None:
             stored = await self._open.find(user_id, thread_id)
@@ -252,19 +260,35 @@ class ChatGraph:
                 table = await recommendation_table(self._artifacts, user_id, result.refs)
                 if table is not None:
                     yield CustomSignal(name="table.recommendations", value=table)
+                for signal in await self._report(user_id, thread_id, run_id, result, AWAITING):
+                    yield signal
                 yield AskInterrupt(interrupt=card)
                 return
         if result.agent == "research":
             table = await competitor_table(self._artifacts, user_id, result.refs)
             if table is not None:
                 yield CustomSignal(name="table.competitors", value=table)
+        who = result.agent.capitalize() if result.agent else "The run"
+        verb = ENDED.get(result.status, f"ended {result.status}")
+        report = await self._report(user_id, thread_id, run_id, result)
+        for signal in report:
+            yield signal
+        if report:  # the report card carries the detail: one sentence is enough
+            yield self._say(f"{who} {verb}. The report is below.")
+            return
         head = result.reason.strip().splitlines()[0][:160] if result.reason.strip() else ""
         n = len(result.refs)
         saved = f"{n} output{'' if n == 1 else 's'} saved."
-        who = result.agent.capitalize() if result.agent else "The run"
-        verb = ENDED.get(result.status, f"ended {result.status}")
         note = f" ({head})" if head else ""
         yield self._say(f"{who} {verb}{note}. {saved}")
+
+    async def _report(
+        self, user_id: UUID, thread_id: str, run_id: str, result: LoopResult, status: str = ""
+    ) -> list[GraphSignal]:
+        signals = await self._reports.signals(
+            user_id, thread_id, run_id, result.agent, status or result.status, result.refs
+        )
+        return [*signals]
 
     def _say(self, text: str) -> TextReply:
         return TextReply(message_id=self._ids.new_id("msg"), text=text.strip())

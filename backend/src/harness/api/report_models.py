@@ -1,0 +1,51 @@
+"""The run report as the chat and the artifact viewer receive it (event `report.ready`)."""
+
+from __future__ import annotations
+
+from typing import Literal
+
+from pydantic import BaseModel
+
+FindingKind = Literal["fact", "vendor_claim", "inference", "unknown", "conflict"]
+
+
+class ReportSource(BaseModel):
+    id: str
+    label: str
+    excerpt: str | None  # None: no excerpt was recorded, and the card says so
+    url: str | None = None
+    date: str | None = None
+    artifact: str | None = None  # "id@version" of the saved artifact the excerpt came from
+
+
+class ReportFinding(BaseModel):
+    id: str  # F1, F2 ...: the handle the follow-up model call may mention
+    text: str
+    kind: FindingKind
+    sources: list[ReportSource]
+
+    @property
+    def unverified(self) -> bool:
+        return self.kind == "unknown" or not any(s.excerpt for s in self.sources)
+
+
+class ReportStats(BaseModel):
+    steps: int
+    tool_calls: int
+    outputs: int
+    unverified: int
+
+
+class FollowUp(BaseModel):
+    label: str
+    prompt: str
+
+
+class RunReportBody(BaseModel):
+    title: str
+    agent: str
+    overview: str
+    findings: list[ReportFinding]
+    stats: ReportStats
+    follow_ups: list[FollowUp]
+    caveats: list[str]

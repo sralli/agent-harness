@@ -28,6 +28,17 @@ try {
   await page.getByRole("button", { name: "Sign in" }).click();
   await page.waitForURL("**/chat");
 
+  const welcome = page.getByRole("region", { name: "What I can do" }); // the empty chat shows what the agents can do
+  await welcome.waitFor({ timeout: 30000 });
+  await page.waitForTimeout(500);
+  await shot("11b-empty-chat-welcome");
+  await send("hi"); // a greeting is answered with the same card, under the reply
+  await page.getByText("Do you want market and competitor research").waitFor({ timeout: 60000 });
+  await welcome.waitFor({ timeout: 30000 });
+  await page.waitForTimeout(800);
+  await center(welcome);
+  await shot("11-welcome-capabilities");
+
   await send("Research who already solves room occupancy sensing and what customers say is missing.");
   const table = page.getByRole("table", { name: "Competitors" });
   await table.waitFor({ timeout: 90000 });
@@ -35,6 +46,16 @@ try {
   await page.waitForTimeout(1500);
   await center(table);
   await shot("02-research-competitor-table");
+
+  const researchReport = page.getByRole("region", { name: "Run report" }).first();
+  await researchReport.waitFor({ timeout: 30000 });
+  await researchReport.scrollIntoViewIfNeeded();
+  await researchReport.evaluate((el) => el.scrollIntoView({ block: "start" }));
+  await page.waitForTimeout(400);
+  await researchReport.getByRole("button", { name: /NimbleRoom Analytics page/ }).first().hover(); // the excerpt tooltip
+  await page.waitForTimeout(400);
+  await shot("12-research-report");
+  await page.mouse.move(0, 0);
 
   await page.getByText(/^Worked for/).first().click(); // open the run timeline
   await page.getByRole("tab", { name: "Outputs" }).click();
@@ -48,6 +69,13 @@ try {
   await page.getByRole("tab", { name: "Plan" }).click();
   await center(card);
   await shot("04-patent-selection-form");
+  const patentReport = page.getByRole("region", { name: "Run report" }).last();
+  await patentReport.evaluate((el) => el.scrollIntoView({ block: "start" }));
+  await page.waitForTimeout(400);
+  await patentReport.getByRole("button", { name: /status record/ }).first().hover(); // one of the two conflicting status records
+  await page.waitForTimeout(400);
+  await shot("13-patent-report");
+  await page.mouse.move(0, 0);
   const selects = card.locator("select");
   await selects.nth(0).selectOption("INV-1");
   await selects.nth(1).selectOption("INV-4");
@@ -107,6 +135,12 @@ try {
   await page.waitForTimeout(500);
   await center(page.getByRole("region", { name: "Why" }));
   await shot("10-narrow-why-panel");
+
+  const narrow = page.getByRole("region", { name: "Run report" }).first(); // tooltips at 950 px
+  await narrow.evaluate((el) => el.scrollIntoView({ block: "start" }));
+  await narrow.getByRole("button", { name: /Veltrix Sensing page/ }).first().hover();
+  await page.waitForTimeout(400);
+  await shot("14-narrow-report-tooltip");
 } catch (e) {
   await shot("error").catch(() => {});
   console.error(String(e));

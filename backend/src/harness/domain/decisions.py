@@ -43,6 +43,20 @@ class SummarizeOut(BaseModel):
     text: str
 
 
+class FollowUpOut(BaseModel):
+    label: str
+    prompt: str
+    mentions: list[str] = []  # noqa: RUF012  # finding and source ids the question builds on
+
+
+class ReportOut(BaseModel):
+    """The two model-written parts of a run report. Everything else is built from records."""
+
+    overview: str
+    mentions: list[str] = []  # noqa: RUF012  # finding and source ids the overview restates
+    follow_ups: list[FollowUpOut] = []  # noqa: RUF012
+
+
 class WriteCodeOut(BaseModel):
     code: str
     sdk_modules: list[str]
@@ -73,6 +87,7 @@ OUTPUT_SCHEMAS: dict[Purpose, type[BaseModel]] = {
     Purpose.TYPE_FINDING: TypeFindingOut,
     Purpose.VERIFY_RESULTS: VerifyResultsOut,
     Purpose.SUMMARIZE: SummarizeOut,
+    Purpose.REPORT: ReportOut,
     Purpose.WRITE_CODE: WriteCodeOut,
     Purpose.TOOL_CALL: ToolCallDecision,
 }

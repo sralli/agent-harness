@@ -7,7 +7,7 @@ import json
 from uuid import UUID
 
 from harness.core.changes.models import StaleWork
-from harness.core.changes.tracker import QUESTIONS_KIND
+from harness.core.changes.tracker import QUESTIONS_KIND, SNAPSHOT_KINDS
 from harness.domain.labels import artifact_label
 from harness.domain.records import ArtifactRecord
 from harness.domain.types import ArtifactStatus, VersionRef
@@ -26,7 +26,11 @@ class CommandReply:
 
 
 type Ref = dict[str, str | int]  # {id, version, kind, name}: the shape the UI reads
-BOOKKEEPING = {QUESTIONS_KIND, "selection"}  # saved for the system, not worth showing as kept
+BOOKKEEPING = {
+    QUESTIONS_KIND,
+    "selection",
+    *SNAPSHOT_KINDS,
+}  # saved for the system, not worth showing as kept
 
 
 def ref_of(row: ArtifactRecord) -> Ref:
