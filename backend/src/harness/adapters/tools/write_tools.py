@@ -41,6 +41,7 @@ async def save_version(
     A stale latest version is not current, so the same content saved again after a recheck is
     version n+1: the work was checked again and is valid, and the stale mark does not carry over.
     """
+    inputs = list(dict.fromkeys([*inputs, *ctx.lineage]))  # explicit first, then what was read
     content_hash = hashlib.sha256(content.encode()).hexdigest()
     latest = await store.get(ctx.user_id, artifact_id)
     if (

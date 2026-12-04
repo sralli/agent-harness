@@ -152,8 +152,11 @@ class CodeStep:
             bound = bind_params(source_code, params)
             await emit(self._d, ctx, EventKind.CODE_STARTED, {"skill": ref})
             run_tools = tools if attempt.source is CodeSource.FALLBACK else model_tools
+            # the tested script keeps its own lineage; code the model wrote gets the door's
+            written = attempt.source is CodeSource.MODEL and source_code != code
+            run_ctx = ctx.model_copy(update={"auto_lineage": written})
             out = await self._runner.run(
-                ctx, bound, modules, allowed, run_tools, skill, params, request
+                run_ctx, bound, modules, allowed, run_tools, skill, params, request
             )
             record = CodeRunRecord(
                 code_hash=out.code_hash,

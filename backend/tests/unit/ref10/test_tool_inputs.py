@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import importlib.util
-import io
 import json
 import sys
 from datetime import UTC, datetime
@@ -16,7 +15,6 @@ from pydantic import BaseModel
 from tests.support import ALICE, make_ctx
 
 from harness.adapters.memory import MemoryArtifactStore
-from harness.core.loop import tool_turns
 from harness.core.loop.input_summary import input_artifacts, required_inputs
 from harness.core.loop.tool_turns import ToolTurnRunner
 from harness.domain.decisions import FinishSkill, ToolCallDecision
@@ -174,33 +172,6 @@ def _base() -> Any:
         status=StepStatus.RUNNING, mode=ExecutionMode.TOOLS, attempt=1,
         started_at=datetime(2026, 1, 1, tzinfo=UTC),
     )  # fmt: skip
-
-
-async def test_the_demos_direct_skill_calls_use_the_tool_mode_budget_in_tool_mode(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    demo = _load("demo_ref10", ROOT / "scripts" / "demo.py")
-    seen: list[tuple[Limits, Any]] = []
-
-    async def spy(
-        self: Any, ctx: Any, code: Any, mods: Any, limits: Limits, tools: Any,
-        skill: Any = None, params: Any = None, request: Any = None,
-    ) -> CodeRunResult:  # fmt: skip
-        seen.append((limits, request))
-        return CodeRunResult(code_hash="h", status=CodeRunStatus.OK, calls=[], result="{}")
-
-    monkeypatch.setattr(tool_turns.ToolTurnRunner, "run", spy)
-    for mode in (ExecutionMode.TOOLS, ExecutionMode.CODE):
-        world = demo.World(tmp_path / mode.value, io.StringIO(), mode)
-        process = demo.Process(world, None)
-        if mode is ExecutionMode.TOOLS:
-            await process.skill("validate-fields", {"forms": {}})
-    manifest = process.registry.get("patent")
-    limits, request = seen[0]
-    assert limits == manifest.limits_for(True) != manifest.limits
-    assert limits.wall_seconds > demo.SKILL_LIMITS.wall_seconds
-    assert "input_artifacts" in request
-    assert len(seen) == 1  # code mode never reached the tool-turn runner
 
 
 def test_compare_modes_live_without_a_key_says_so_and_exits_2(

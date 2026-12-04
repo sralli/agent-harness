@@ -58,6 +58,7 @@ from harness.adapters.subprocess_sandbox import SubprocessSandbox
 from harness.adapters.tools.registry import build_toolbox
 from harness.api.code_summary import CodeRow, code_rows, render
 from harness.api.legal_boundary import LegalBoundary
+from harness.api.patent_handoff import PatentHandoff
 from harness.core.approvals import (
     ApprovalService,
     Decision,
@@ -80,10 +81,8 @@ from harness.core.loop import (
     ModuleGates,
     ParentLoop,
 )
-from harness.core.loop.input_summary import input_artifacts
 from harness.core.loop.step_checks import ContractChecker
 from harness.core.loop.thread_outputs import ThreadOutputs
-from harness.core.loop.tool_turns import ToolTurnRunner
 from harness.core.models import FakeEngine, ModelSwitch, RuleRegistry
 from harness.core.recovery import BootRecovery
 from harness.core.router import Router
@@ -95,12 +94,9 @@ from harness.domain.records import (
     ArtifactRecord,
     CollectionMember,
     RunRecord,
-    StepRecord,
 )
-from harness.domain.results import Limits
 from harness.domain.types import (
     ArtifactStatus,
-    CodeRunStatus,
     ExecutionMode,
     StepStatus,
     ToolOutcome,
@@ -114,22 +110,8 @@ USER = UUID("00000000-0000-4000-8000-0000000000d1")
 RESEARCH_ASK = "Research who already solves room occupancy sensing and what customers say is missing."
 PATENT_ASK = "Review our patent disclosures: which inventions deserve counsel review?"
 SELECTED = ["INV-1", "INV-4"]
-SDK = ["harness_sdk"]
-SKILL_TOOLS = (
-    "docs.list",
-    "docs.read",
-    "patents.search",
-    "patents.fetch",
-    "patents.family",
-    "evidence.excerpt",
-    "artifacts.save",
-    "artifacts.get",
-    "forms.fill",
-    "forms.validate",
-    "packets.build",
-    "packets.request_send",
-)
-SKILL_LIMITS = Limits(max_sdk_calls=80, wall_seconds=30, cpu_seconds=20)
+THREAD = "t-patent"
+RUN = "patent-run"
 LOOP_SDK_CALLS = (
     200  # the shipped agents allow 60 per run; the demo allows the full story
 )
@@ -320,102 +302,60 @@ class Process:
             InMemorySaver(),
             w.clock,
         )
+        self.handoff = PatentHandoff(
+            deps,
+            self.registry.get("patent"),
+            self.approvals,
+            w.artifacts,
+            w.steps,
+            w.runs,
+        )
 
     async def request_handoff(
-        self, built: Json, recipient: str, run_id: str, candidate: str = "INV-1"
+        self, built: Json, recipient: str, name: str, candidate: str = "INV-1"
     ) -> ApprovalRecord:
-        """Run request-handoff: the tool door creates the approval; return the pending one."""
-        await self.skill(
-            "request-handoff",
-            {"packets": built["packets"], "recipient": recipient},
-            run_id,
-        )
+        """Run request-handoff as a step of the patent run: the tool door creates the approval;
+        return the pending one."""
+        await self.handoff.request(USER, THREAD, RUN, name, built["packets"], recipient)
         ref = self.world.packets[candidate]
-        for row in await self.world.approvals.list_pending(USER, "t-patent"):
+        for row in await self.world.approvals.list_pending(USER, THREAD):
             if row.recipient == recipient and row.packet_id == ref.id:
                 return row
-        rows = await self.tool_log.list_for_run(USER, run_id)
+        rows = await self.tool_log.list_for_run(USER, RUN)
         log = "; ".join(f"{r.tool} {r.outcome.value} {r.args_summary}" for r in rows)
         raise RuntimeError(
-            f"the door raised no approval for {recipient}; tool calls of run {run_id}: "
+            f"the door raised no approval for {recipient}; tool calls of run {RUN}: "
             f"{log or 'none'}"
         )
 
-    async def skill(
-        self, name: str, params: Json | None = None, run_id: str = "prep"
-    ) -> Json:
-        """Run one skill's script in the sandbox, as the loop does, and return its result."""
-        scripts = BACKEND / "skills" / name / "scripts"
-        code = f"PARAMS = {params or {}!r}\n" + (scripts / "run.py").read_text()
-        ctx = StepContext(
-            user_id=USER,
-            run_id=run_id,
-            thread_id="t-patent",
-            step_id=f"{run_id}-{name}",
-            agent="patent",
-            phase="prepare",
-        )
-        if (
-            self.world.mode is ExecutionMode.TOOLS
-        ):  # same skill, one tool call per model turn
-            turns = ToolTurnRunner(self.model, self.door)
-            skill = self.skills.load(name)
-            rows = await self.world.artifacts.list_for_user(USER)
-            refs = [
-                f"{r.artifact_id}@{r.version}"
-                for r in rows
-                if r.status.value == "current"
-            ]
-            request = {
-                "input_artifacts": await input_artifacts(
-                    self.world.artifacts, USER, refs
-                )
-            }
-            # tool mode makes one model call per tool call: the agent's tool-mode budget
-            budget = self.registry.get("patent").limits_for(True)
-            out = await turns.run(
-                ctx, code, SDK, budget, SKILL_TOOLS, skill, params, request
-            )
-        else:
-            out = await self.sandbox.run(
-                ctx, code, SDK, SKILL_LIMITS, SKILL_TOOLS, scripts
-            )
-        if out.status is not CodeRunStatus.OK or out.result is None:
-            raise RuntimeError(f"skill {name} ended {out.status.value}: {out.error}")
-        result: Json = json.loads(out.result)
-        return result
-
-    async def prepare(self, selected: list[str], run_id: str) -> Json:
-        """Selection, forms, field checks and counsel packets for the chosen candidates."""
+    async def prepare(self, selected: list[str], prefix: str = "") -> Json:
+        """Selection, forms, field checks and counsel packets for the chosen candidates: the
+        handoff service the app uses, so the steps are recorded and the model writes the code.
+        A rerun (`prefix` set) leaves the person's selection as it is."""
         w = self.world
-        filled = await self.skill(
-            "fill-disclosure-forms", {"selected": selected}, run_id
-        )
-        forms = {f["candidate"]: f["form_ids"] for f in filled["forms"]}
-        await self.skill("validate-fields", {"forms": forms}, run_id)
+        h = self.handoff
+        if not prefix:
+            await h.record_selection(USER, THREAD, RUN, selected)
         # claim chart and recommendation: skills record their own inputs (lineage)
-        await self.skill("feature-matrix", None, run_id)
-        await self.skill("recommend-next-action", None, run_id)
-        built = await self.skill("build-counsel-packet", {"selected": selected}, run_id)
-        for p in built["packets"]:
-            ref = VersionRef(id=p["packet_id"], version=p["version"])
-            w.packets[p["candidate"]] = ref
-            await w.steps.append(
-                StepRecord(
-                    step_id=f"{run_id}-packet-{p['candidate']}",
-                    run_id="patent-run",
-                    thread_id="t-patent",
-                    user_id=USER,
-                    agent="patent",
-                    phase="packet",
-                    mode=w.mode,
-                    status=StepStatus.DONE,
-                    outputs=[ref],
-                    started_at=w.clock.now(),
-                    finished_at=w.clock.now(),
-                )
+        await h.redo(
+            USER,
+            THREAD,
+            RUN,
+            {
+                prefix + "feature-matrix": "feature-matrix",
+                prefix + "recommend-next-action": "recommend-next-action",
+            },
+        )
+        built = await h.build(
+            USER, THREAD, RUN, selected, prefix, save_selection=not prefix
+        )
+        if built.notes:
+            raise RuntimeError("; ".join(built.notes))
+        for p in built.packets:
+            w.packets[p["candidate"]] = VersionRef(
+                id=p["packet_id"], version=p["version"]
             )
-        return built
+        return {"packets": built.packets}
 
 
 def build_model(world: World) -> ModelPort:
@@ -460,13 +400,13 @@ async def run_agents(p: Process) -> dict[str, str]:
 async def approve_and_send(p: Process) -> None:
     w = p.world
     w.say("\n== 2. Selection, packets, approval (reject once, approve v1, send once)")
-    built = await p.prepare(SELECTED, "prep")
+    built = await p.prepare(SELECTED)
     for pk in built["packets"]:
         w.say(
             f"selected {pk['candidate']}: packet {pk['packet_id']} v{pk['version']} ({pk['readiness']})"
         )
     packet = w.packets["INV-1"]
-    first = await p.request_handoff(built, "counsel", "ask1")
+    first = await p.request_handoff(built, "counsel", "ask-1")
     w.approval_ids.append(first.approval_id)
     w.say(
         f"the tool door raised approval {first.approval_id} for {packet}: {first.action}"
@@ -475,14 +415,14 @@ async def approve_and_send(p: Process) -> None:
         USER, first.approval_id, first.fingerprint, Decision.REJECT
     )
     w.say(f"person REJECTED it -> sent: {await w.firm.query(str(packet)) is not None}")
-    again = await p.request_handoff(built, "counsel", "ask2")
+    again = await p.request_handoff(built, "counsel", "ask-2")
     w.approval_ids.append(again.approval_id)
     await p.approvals.decide(
         USER, again.approval_id, again.fingerprint, Decision.APPROVE
     )
     w.say(f"person APPROVED v{packet.version} ({again.approval_id})")
     # a second recipient is asked for and left unanswered: the change below must cancel it
-    pending = await p.request_handoff(built, "second-counsel", "ask3")
+    pending = await p.request_handoff(built, "second-counsel", "ask-3")
     w.approval_ids.append(pending.approval_id)
     w.say(f"also pending, unanswered: {pending.approval_id} -> second-counsel")
     one = await p.sender.send(USER, again.approval_id)
@@ -555,7 +495,7 @@ class Rechecker:
         for thread_id, reason, stale in self.queued:
             w = p.world
             candidates = [c for c, ref in w.packets.items() if ref in stale]
-            await p.prepare(candidates, f"recheck-{thread_id}")
+            await p.prepare(candidates, f"rc-{thread_id}-")
             w.recheck_log.append(
                 f"recheck-{thread_id}: rebuilt {', '.join(candidates)}; reason: {reason}"
             )

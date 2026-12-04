@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from uuid import UUID
 
-from harness.domain.types import Frozen, Profile
+from harness.domain.types import EntityRef, Frozen, Profile, VersionRef
 
 
 class CallSite(Frozen):
@@ -36,3 +36,8 @@ class StepContext(Frozen):
     # allowed_tools narrows the agent's tools for this step; None means the agent's full set.
     read_only: bool = False
     allowed_tools: tuple[str, ...] | None = None
+    # Lineage recorded at the door for model-written code. The step runner sets `auto_lineage`;
+    # the door then fills `lineage` on a save with what that code run read, so a save without
+    # `inputs` is still traceable. Both stay at their defaults for scripts and tool turns.
+    auto_lineage: bool = False
+    lineage: tuple[VersionRef | EntityRef, ...] = ()
