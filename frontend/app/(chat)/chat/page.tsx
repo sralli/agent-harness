@@ -139,7 +139,7 @@ export default function ChatPage() {
                 <ol aria-label="Messages" className="space-y-8">
                   {list.map((x, i) => (
                     <ExchangeView key={x.user?.id ?? i} x={x} state={state} last={i === list.length - 1} runId={state.runId} onOpen={openOutput} onRecheck={recheck} onPick={openWhy} onArtifact={viewer.open} nameOf={nameOf}
-                      locked={blocked} onSend={send} onFill={fill} onSource={openSource} onOpenDoc={openDoc} onDownloadDoc={downloadDoc} stale={needsRecheck(inspector)} rechecked={rechecked}>
+                      locked={blocked} onSend={send} onFill={fill} onSource={openSource} onOpenDoc={openDoc} onDownloadDoc={downloadDoc} stale={needsRecheck(inspector)} staleRefs={inspector.staleRefs} rechecked={rechecked}>
                       {i === owner ? card : null}
                     </ExchangeView>
                   ))}
@@ -167,12 +167,12 @@ export default function ChatPage() {
 }
 
 interface ExchangeProps {
-  x: Exchange; state: ChatState; last: boolean; locked: boolean; stale: boolean; rechecked: boolean; runId: string | null; children?: ReactNode;
+  x: Exchange; state: ChatState; last: boolean; locked: boolean; stale: boolean; staleRefs: Readonly<Record<string, string>>; rechecked: boolean; runId: string | null; children?: ReactNode;
   onSend: (prompt: string) => void; onFill: (prompt: string) => void; onSource: (a: SourceAction, s: ReportSource) => void; onOpenDoc: (d: DocCard) => void; onDownloadDoc: (d: DocCard) => void; onOpen: (id: string | null) => void;
   onRecheck: () => void; onPick: (p: WhyPick) => void; onArtifact: (t: ArtifactTarget) => void; nameOf: (id: string, version: number) => string | null;
 }
 
-function ExchangeView({ x, state, last, locked, stale, rechecked, runId, children, onSend, onFill, onSource, onOpenDoc, onDownloadDoc, onOpen, onRecheck, onPick, onArtifact, nameOf }: ExchangeProps) {
+function ExchangeView({ x, state, last, locked, stale, staleRefs, rechecked, runId, children, onSend, onFill, onSource, onOpenDoc, onDownloadDoc, onOpen, onRecheck, onPick, onArtifact, nameOf }: ExchangeProps) {
   const running = state.running;
   const live = running && (x.turn === null ? last : x.turn.runId === runId);
   const cards = x.turn ? turnCards(x.turn.tracker) : [];
@@ -190,7 +190,7 @@ function ExchangeView({ x, state, last, locked, stale, rechecked, runId, childre
       {x.turn?.competitors && <CompetitorTable data={x.turn.competitors} />}
       {x.turn?.recommendations && <RecommendationTable data={x.turn.recommendations} onPick={onPick} onArtifact={onArtifact} nameOf={nameOf} />}
       {shownReplies.map((m) => <AssistantMessage key={m.id} text={m.content} streamingNow={state.streamingId === m.id} cites={cites} urls={urls} onRetry={m === shownReplies[shownReplies.length - 1] ? retry : null} />)}
-      {x.turn && !live && <DocumentCards docs={x.turn.documents} onOpen={onOpenDoc} onDownload={onDownloadDoc} />}
+      {x.turn && !live && <DocumentCards docs={x.turn.documents} staleRefs={staleRefs} onOpen={onOpenDoc} onDownload={onDownloadDoc} />}
       {x.turn?.stopped && <p className="text-[13px] text-ink-3">Stopped. What was written stays; ask again any time.</p>}
       {report && <ReportCard report={report} showOverview={!answering && !live} onSource={onSource} />}
       {x.turn?.capabilities && <CapabilitiesCard data={x.turn.capabilities} disabled={locked} onSend={onSend} />}

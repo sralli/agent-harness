@@ -4,9 +4,15 @@
 
 The research run recorded 19 findings from saved evidence: 1 conflict, 3 facts, 7 vendor claims, 5 inferences, 3 unknowns. NimbleRoom Analytics shows two different prices: $4 per sensor per month on the product page versus $6 per sensor per month, minimum 20 sensors [3] [4]. Veltrix Sensing price: $5 per sensor per month, billed annually [1]. Veltrix Sensing claim: counts within 5 percent in open offices [1].
 
+## Scope
+
+- Segment: office buildings
+- Geography: US, UK
+- Research boundary: know how many people use a room without cameras, badges or manual counts.
+
 ## What this means
 
-4 of the 19 findings are conflicts or unknowns, so those are the places to look first before relying on the rest.
+4 of the 19 findings are conflicts or unknowns, so those are the places to look first before relying on the rest. Prices come from vendor pages and are quoted as those pages state them, so they are not comparable across units, regions or dates. Customer themes rest on a small review sample and say nothing about how common they are.
 
 ## Competitors
 
@@ -16,7 +22,7 @@ The research run recorded 19 findings from saved evidence: 1 conflict, 3 facts, 
 | Orbiq Spaces Inc | Orbiq Spot | US | $7 per sensor per month | Unknown (the page states no date) | works with no install visit | verified | [2] |
 | NimbleRoom Analytics | NimbleRoom Count | US, UK | Conflict, see below | Not applicable | privacy by design, no personal data | verified | [3] [4] |
 | Harrowgate Occupancy Ltd | Harrowgate Presence | UK | GBP 6 per sensor per month | Unknown (the page states no date) | battery lasts 3 years | verified | [5] |
-| Quillon Presence | Unverified (failed: fetch failed for https://quillonpresence.example/product: HTTP 503: service unavailable) | Unverified (failed: fetch failed for https://quillonpresence.example/product: HTTP 503: service unavailable) | Unverified (failed: fetch failed for https://quillonpresence.example/product: HTTP 503: service unavailable) | Not applicable | Unverified (failed: fetch failed for https://quillonpresence.example/product: HTTP 503: service unavailable) | unverified | None |
+| Quillon Presence | Unverified, see Unknowns | Unverified, see Unknowns | Unverified, see Unknowns | Not applicable | Unverified, see Unknowns | unverified | None |
 
 ## Conflicts kept side by side
 
@@ -60,7 +66,7 @@ Sample: 19 unique reviews read (20 collected, duplicates removed). It shows what
 
 ### Price rise after renewal
 
-1 of 19 unique reviews. R-13 repeats r-04 and is counted once.
+1 of 19 unique reviews. R-13 repeats R-04 and is counted once.
 
 > “Price crept up from $5 to $7 per sensor after renewal.”
 >
@@ -95,19 +101,23 @@ Sample: 19 unique reviews read (20 collected, duplicates removed). It shows what
 
 Note: search interest does not prove demand.
 
-## Gaps nobody fills (inference)
+## Vendor claims a review disputes (inference)
 
 These are inferences from the findings above. Check them before relying on them.
 
 - A customer review points the other way on Harrowgate Occupancy Ltd's claim (one review, not a measurement; not market prevalence). [5] [11]
-- No page states it: Quillon Presence: claim is unknown (not stated on the pages reviewed).
-- No page states it: Search volume for "mmwave occupancy sensor" (US) is unknown (volume not reported for this term).
 
 ## Proposed customer test
 
-Design: Ask 10 facility managers to rank install time against price.
+Everything here is a proposal; nothing was measured.
 
-- proposed min responses: 10 (a proposal; nothing was measured)
+- Design: Ask 10 facility managers to rank install time against price.
+- Hypothesis: Facility managers weigh install time above price when they pick a sensor.
+- What is measured: The rank each facility manager gives install time and price (1 is highest).
+- Counts as support: More than half of the responses rank install time above price.
+- Counts as evidence against: More than half of the responses rank price above install time.
+- Any other result: Any other split is inconclusive; it does not support either reading.
+- Threshold, min responses: 10 (a proposal)
 
 ## Unknowns
 
@@ -142,4 +152,4 @@ Design: Ask 10 facility managers to rank install time against price.
 
 ## Built from
 
-art_124ec1c8c822700c@1, art_ca3c370eca61bf70@1, art_3596d48ad236d93f@1, art_2ac75d8ca6ec71f2@1, art_e8e36018bf680ed2@1, art_cb55ec6d51abbe1b@1, art_338697199cac4f26@1
+Research scope (art_124ec1c8c822700c@1), Companies (art_ca3c370eca61bf70@1), Page checks (art_3596d48ad236d93f@1), Customer voice (art_2ac75d8ca6ec71f2@1), Typed findings (art_e8e36018bf680ed2@1), Competitor matrix (art_cb55ec6d51abbe1b@1), Proposed customer test (art_338697199cac4f26@1)

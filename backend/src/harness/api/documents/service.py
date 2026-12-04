@@ -15,7 +15,7 @@ from harness.api.documents.files import OutputWriter
 from harness.api.documents.landscape import NEEDED as LANDSCAPE_NEEDED
 from harness.api.documents.landscape import Built, LandscapeBuilder
 from harness.api.documents.memo import NEEDED as MEMO_NEEDED
-from harness.api.documents.memo import MemoBuilder, research_names
+from harness.api.documents.memo import MemoBuilder, PacketLink, research_names
 from harness.api.documents.models import (
     KIND,
     DocumentBody,
@@ -24,7 +24,7 @@ from harness.api.documents.models import (
 )
 from harness.api.documents.narrative import Narrative
 from harness.api.documents.packet_doc import PacketDocBuilder
-from harness.api.documents.records import AdviceDoc, CounselQuestion, FormDoc
+from harness.api.documents.records import AdviceDoc, CounselQuestion, FormDoc, Selection
 from harness.api.report_records import RunRecords
 from harness.core.evidence.versioning import ArtifactVersioner
 from harness.domain.keys import stable_hash
@@ -111,22 +111,27 @@ class DocumentService:
     ) -> list[DocumentCard]:
         cards: list[DocumentCard] = []
         inventions = [rec.invention_id for _, rec in records.inventions()]
-        entities: list[VersionRef | EntityRef] = [EntityRef(id=i) for i in inventions]
-        if all(k in latest for k in MEMO_NEEDED) and inventions:
-            advice = records.get("recommendations", AdviceDoc) or AdviceDoc()
-            names = await self.research_outputs(user_id, advice)
-            built = MemoBuilder(records, names, narrative).build()
-            cards.append(await self.save(user_id, thread_id, built, entities, stale_only))
-        questions = await self.counsel_questions(user_id)
+        chosen = records.get("selection", Selection) or Selection()
+        questions = await self.counsel_questions(user_id, set(chosen.candidates))
+        packets: dict[str, DocumentCard] = {}
         for packet in (r for r in rows if r.kind == PACKET_KIND):
             if packet.status is not ArtifactStatus.CURRENT:
                 continue
             card = await self.packet_card(
                 user_id, thread_id, packet, records, questions, stale_only
             )
-            if card is not None:
-                cards.append(card)
-        return cards
+            if card is not None and card.subject is not None:
+                packets[card.subject] = card
+        entities: list[VersionRef | EntityRef] = [EntityRef(id=i) for i in inventions]
+        if all(k in latest for k in MEMO_NEEDED) and inventions:
+            advice = records.get("recommendations", AdviceDoc) or AdviceDoc()
+            names = await self.research_outputs(user_id, advice)
+            links = {
+                k: PacketLink(c.artifact_id, c.version, c.filename) for k, c in packets.items()
+            }
+            built = MemoBuilder(records, names, narrative, links).build()
+            cards.append(await self.save(user_id, thread_id, built, entities, stale_only))
+        return [*cards, *packets.values()]
 
     async def packet_card(
         self,
@@ -134,7 +139,7 @@ class DocumentService:
         thread_id: str,
         packet: ArtifactRecord,
         records: RunRecords,
-        questions: list[CounselQuestion],
+        questions: list[tuple[str, CounselQuestion]],
         stale_only: bool,
     ) -> DocumentCard | None:
         who = next((i.id for i in packet.inputs if isinstance(i, EntityRef)), "")
@@ -144,7 +149,7 @@ class DocumentService:
             if row is None or row.status is not ArtifactStatus.CURRENT:
                 return None
             forms[str(ref)] = FormDoc.model_validate_json(row.content)
-        asked = [q.question for q in questions if q.subject == who]
+        asked = [(ref, q.question) for ref, q in questions if q.subject == who]
         built = PacketDocBuilder(records, packet, forms, asked).build()
         return await self.save(user_id, thread_id, built, [EntityRef(id=who)], stale_only)
 
@@ -161,13 +166,18 @@ class DocumentService:
                 found.append((ref, row.kind, row.content))
         return research_names(found)
 
-    async def counsel_questions(self, user_id: UUID) -> list[CounselQuestion]:
-        rows = [
-            r
-            for r in await self._artifacts.list_for_user(user_id)
-            if r.kind == QUESTIONS and r.status is ArtifactStatus.CURRENT
-        ]
-        return [CounselQuestion.model_validate_json(r.content) for r in rows]
+    async def counsel_questions(
+        self, user_id: UUID, selected: set[str]
+    ) -> list[tuple[str, CounselQuestion]]:
+        """The current counsel questions about the inventions this thread selected, by ref."""
+        found: list[tuple[str, CounselQuestion]] = []
+        for row in await self._artifacts.list_for_user(user_id):
+            if row.kind != QUESTIONS or row.status is not ArtifactStatus.CURRENT:
+                continue
+            question = CounselQuestion.model_validate_json(row.content)
+            if question.subject in selected:
+                found.append((ref_of(row), question))
+        return found
 
     async def save(
         self,
@@ -190,7 +200,7 @@ class DocumentService:
             return self.card(before, built, False)  # not stale: a recheck leaves it as it is
         row = await self._versioner.save(user_id, ident, KIND, content, inputs)
         changed = before is None or before.version != row.version
-        self._writer.write(user_id, filename(built.header.slug, row.version), built.markdown)
+        self._writer.write(user_id, ident, filename(built.header.slug, row.version), built.markdown)
         return self.card(row, built, changed)
 
     @staticmethod

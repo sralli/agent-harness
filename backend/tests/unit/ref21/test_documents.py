@@ -100,9 +100,7 @@ async def test_the_landscape_keeps_the_conflict_and_marks_what_it_does_not_know(
     assert "searches per month" in section(md, "Search interest")
     assert "small sample" in section(md, "What customers complain about").lower()
     assert "19 unique reviews" in section(md, "What customers complain about")
-    assert "(inference)" in md and "a proposal; nothing was measured" in section(
-        md, "Proposed customer test"
-    )
+    assert "nothing was measured" in section(md, "Proposed customer test")
 
 
 @pytest.mark.asyncio
@@ -139,7 +137,7 @@ async def test_the_packet_lists_every_field_with_its_status_and_the_open_questio
     assert re.search(r"\| Contributors \| Tobias Quenby .* \| Needs counsel \|", packet)
     assert "Packet version 1. Readiness: Draft" in packet
     assert "D-3 | 2026-05-20" in packet  # the disclosure history as recorded
-    assert "interval step rule is not written down" in section(packet, "Open questions for counsel")
+    assert "Interval step rule is not written down" in section(packet, "Open questions for counsel")
 
 
 @pytest.mark.asyncio
@@ -191,7 +189,7 @@ async def test_each_document_is_written_as_a_file_in_the_users_folder(tmp_path: 
     chat = Chat()
     await chat.say("t-r", RESEARCH)
     row = (await documents(chat))["competitor-landscape"][-1]
-    folder = tmp_path / "outputs" / str(ALICE)
+    folder = tmp_path / "outputs" / str(ALICE) / row.artifact_id
     assert (folder / "competitor-landscape-v1.md").read_text(encoding="utf-8") == text_of(row)
     assert not (tmp_path / "outputs" / str(BOB)).exists()
 
@@ -311,3 +309,15 @@ async def test_code_mode_and_tool_mode_write_the_same_documents(
         "counsel-packet-INV-1", "counsel-packet-INV-4",
     }  # fmt: skip
     assert code == tools  # the documents come from stored records, whichever mode made them
+
+
+@pytest.mark.asyncio
+async def test_a_change_tells_the_tracker_which_documents_went_stale() -> None:
+    chat = Chat()
+    await started(chat)
+    changed = await chat.say(THREAD, "apply the change files")
+    told = {e["value"]["artifact_id"] for e in named(changed, "artifact.stale")}
+    docs = await documents(chat)
+    for slug in ("invention-review-memo", "counsel-packet-INV-1"):
+        assert docs[slug][-1].artifact_id in told  # the card's chip can follow the status
+    assert docs["counsel-packet-INV-4"][-1].artifact_id not in told  # the change did not touch it

@@ -160,6 +160,11 @@
     "thresholds": {
       "proposed_min_responses": 10
     },
-    "thresholds_are": "proposed, not measured"
+    "thresholds_are": "proposed, not measured",
+    "hypothesis": "Facility managers weigh install time above price when they pick a sensor.",
+    "measure": "The rank each facility manager gives install time and price (1 is highest).",
+    "support_if": "More than half of the responses rank install time above price.",
+    "against_if": "More than half of the responses rank price above install time.",
+    "otherwise": "Any other split is inconclusive; it does not support either reading."
   }
 }

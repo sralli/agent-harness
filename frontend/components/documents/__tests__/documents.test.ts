@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { reduce, initialState, type ChatState } from "../../../app/(chat)/lib/chatState";
 import type { AgUiEvent } from "../../../app/(chat)/lib/contract";
-import { documentText, linkMarkers, parseDocCard, sourceTarget, splitDocument, upsertDoc } from "../model";
+import { cardStatus, documentTarget, documentText, linkMarkers, parseDocCard, sourceTarget, splitDocument, upsertDoc } from "../model";
 
 const card = (over: Record<string, unknown> = {}) => ({
   artifact_id: "doc_1", version: 1, title: "Competitor landscape", description: "5 competitors", doc_kind: "competitor-landscape", subject: null,
@@ -63,4 +63,19 @@ test("the viewer reads the Markdown out of a saved document", () => {
   assert.equal(documentText(JSON.stringify({ header: { title: "T" }, markdown: "# T" })), "# T");
   assert.equal(documentText("not json"), null);
   assert.equal(documentText(JSON.stringify({ header: {} })), null);
+});
+
+test("a card shows stale once the tracker has marked its version stale", () => {
+  const a = parseDocCard(card())!;
+  assert.equal(cardStatus(a, {}), "current");
+  assert.equal(cardStatus(a, { "doc_1@1": "a closer reference arrived" }), "stale");
+  assert.equal(cardStatus(a, { "doc_1@2": "other version" }), "current");
+  assert.equal(cardStatus(a, { "doc_2@1": "other document" }), "current");
+});
+
+test("a link to another document names its id and version; nothing else is one", () => {
+  assert.deepEqual(documentTarget("#document-doc_ab12@2"), { id: "doc_ab12", version: 2 });
+  assert.equal(documentTarget("#document-doc_ab12"), null);
+  assert.equal(documentTarget("#source-2"), null);
+  assert.equal(documentTarget("https://evil.example/#document-doc_1@1"), null);
 });

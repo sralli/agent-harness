@@ -15,6 +15,35 @@ def one_line(text: str | None) -> str:
     return _SPACES.sub(" ", text or "").strip()
 
 
+def upper_first(text: str) -> str:
+    """The first character in capitals and the rest as written, so ids such as R-04 survive."""
+    return text[:1].upper() + text[1:]
+
+
+_LEADING_MARK = re.compile(r"^(#|>|[-*+]|\d+[.)])")
+
+
+def inert(text: str) -> str:
+    """Words from outside as one paragraph line that cannot open a heading, list or quote."""
+    line = one_line(text)
+    return _LEADING_MARK.sub(lambda m: "\\" + m.group(1), line)
+
+
+def phrase(text: str | None) -> str:
+    """A sentence fragment as a table phrase: one line, a capital, no trailing ; or ."""
+    return upper_first(one_line(text).rstrip(";. "))
+
+
+_SENTENCE_END = re.compile(r"(?<=[.!?])\s+(?=[A-Z])")
+
+
+def as_recorded(text: str | None) -> str:
+    """A disclosure's detail as the record states it, without a sentence that counts years from
+    the date: the documents record events and pick no deadline."""
+    parts = _SENTENCE_END.split(one_line(text))
+    return " ".join(p for p in parts if "year after" not in p.lower())
+
+
 def cell(text: str | None) -> str:
     """A table cell: one line, pipes escaped, a stand-in word for a missing value."""
     return one_line(text).replace("|", "\\|") or UNKNOWN

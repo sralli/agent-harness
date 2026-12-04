@@ -7,6 +7,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, TypeAdapter, ValidationError
 
+from harness.domain.labels import artifact_label
 from harness.domain.records import ArtifactRecord
 from harness.domain.types import VersionRef
 from harness.ports import ArtifactStore
@@ -161,6 +162,14 @@ class RunRecords:
     def ref(self, kind: str) -> str | None:
         row = self._rows.get(kind)
         return str(VersionRef(id=row.artifact_id, version=row.version)) if row else None
+
+    def named_ref(self, kind: str) -> str | None:
+        """A plain name with the version, e.g. `Competitor matrix (art_x@1)`."""
+        row = self._rows.get(kind)
+        ref = self.ref(kind)
+        if row is None or ref is None:
+            return None
+        return f"{artifact_label(row.kind, row.content).name} ({ref})"
 
     def get[T: BaseModel](self, kind: str, model: type[T]) -> T | None:
         """The parsed content, or None when the run saved none or it does not match the shape."""

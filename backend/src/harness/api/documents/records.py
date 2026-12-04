@@ -44,6 +44,11 @@ class Experiment(Loose):
     label: str = ""
     thresholds: dict[str, float | int | str] = {}  # noqa: RUF012
     thresholds_are: str = ""
+    hypothesis: str = ""
+    measure: str = ""
+    support_if: str = ""
+    against_if: str = ""
+    otherwise: str = ""
 
 
 class Volume(Loose):
@@ -90,6 +95,14 @@ class Contributor(Loose):
     kind: str = ""
 
 
+class BusinessPriority(Loose):
+    """The venture's own rank and reason; an unknown one carries `kind` and `reason` only."""
+
+    rank: int | None = None
+    of: int | None = None
+    reason: str = ""
+
+
 class Invention(Loose):
     invention_id: str
     title: str = ""
@@ -100,6 +113,7 @@ class Invention(Loose):
     note_version: int | None = None
     note_date: str | None = None
     contributors: list[Contributor] = []  # noqa: RUF012
+    business_priority: BusinessPriority = BusinessPriority()
     disclosures: list[Disclosure] = []  # noqa: RUF012
     unknowns: list[object] = []  # noqa: RUF012  # strings or small records; only counted
 
@@ -129,6 +143,7 @@ class FeatureCell(Loose):
     overlap: float | None = None
     excerpt: str | None = None
     excerpt_source: str | None = None
+    reason: str = ""
 
 
 class FeatureRow(Loose):

@@ -27,6 +27,7 @@ from harness.ports import (
 )
 
 QUESTIONS_KIND = "counsel-questions"
+DOCUMENT_KIND = "document"  # written by harness.api.documents
 # A run report records what a run found when it ran. A later change does not make it stale: the
 # next run saves a new version of it, and its `inputs` still show what it was made from.
 SNAPSHOT_KINDS = frozenset({"run-report"})
@@ -134,6 +135,7 @@ class ChangeTracker:
         start one recheck run per affected thread."""
         threads: dict[str, list[VersionRef]] = {}
         reasons: dict[str, str] = {}
+        latest: dict[str, RunRecord] = {}
         runs: list[RunRecord] = await self._index.runs_for_user(user_id)
         for run in runs:
             for step in await self._steps.list_for_run(user_id, run.run_id):
@@ -145,6 +147,8 @@ class ChangeTracker:
                 await self._emit(run, touched, marked)
                 threads.setdefault(run.thread_id, []).extend(touched)
                 reasons.setdefault(run.thread_id, reason)
+                latest[run.thread_id] = run
+        await self._emit_documents(user_id, marked, threads, latest)
         started: dict[str, str] = {}
         failures: dict[str, str] = {}
         for thread_id, refs in threads.items():
@@ -156,6 +160,24 @@ class ChangeTracker:
             except Exception as err:  # one thread failing must not stop the others; it is reported
                 failures[thread_id] = f"{type(err).__name__}: {err}"
         return started, failures
+
+    async def _emit_documents(
+        self,
+        user_id: UUID,
+        marked: dict[VersionRef, tuple[str, bool]],
+        threads: dict[str, list[VersionRef]],
+        latest: dict[str, RunRecord],
+    ) -> None:
+        """A document is no step's output, so no step event says it went stale. It is told to
+        each thread whose steps made what the document was built from."""
+        for ref in marked:
+            row = await self._artifacts.get(user_id, ref.id, ref.version)
+            if row is None or row.kind != DOCUMENT_KIND:
+                continue
+            built_from = {str(i) for i in row.inputs if isinstance(i, VersionRef)}
+            for thread_id, touched in threads.items():
+                if built_from & {str(t) for t in touched}:
+                    await self._emit(latest[thread_id], [ref], marked)
 
     async def _append_event(self, step: StepRecord, reason: str, blocked: bool) -> None:
         now = self._clock.now()

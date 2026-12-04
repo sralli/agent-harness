@@ -4,7 +4,15 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from harness.api.documents.md import SourceList, cell, one_line, quote, table, with_markers
+from harness.api.documents.md import (
+    SourceList,
+    cell,
+    one_line,
+    quote,
+    table,
+    upper_first,
+    with_markers,
+)
 from harness.api.documents.models import LANDSCAPE, DocumentHeader
 from harness.api.documents.narrative import Narrative
 from harness.api.documents.records import Cell, Experiment, Matrix, Scope, VoiceDoc
@@ -20,6 +28,11 @@ SOURCE_KINDS = (
     "typed-findings",
     "competitor-matrix",
     "experiment",
+)
+CAVEATS = (
+    "Prices come from vendor pages and are quoted as those pages state them, so they are not "
+    "comparable across units, regions or dates. Customer themes rest on a small review sample "
+    "and say nothing about how common they are."
 )
 EXCERPT_MAX = 240
 NO_DATE = "Unknown (the page states no date)"
@@ -41,8 +54,9 @@ def said(c: Cell) -> str:
         return "Conflict, see below"
     if c.state == "excerpt":
         return cell(c.value)
-    kind = "Unverified" if c.state == "unverified" else "Unknown"
-    return f"{kind} ({cell(c.reason or 'no reason recorded')})"
+    if c.state == "unverified":
+        return "Unverified, see Unknowns"  # the failure itself is written once, under Unknowns
+    return f"Unknown ({cell(c.reason or 'no reason recorded')})"
 
 
 def shorten(text: str) -> str:
@@ -89,14 +103,11 @@ class LandscapeBuilder:
         return text
 
     def meaning(self) -> str:
+        """The rule-based reading of the findings."""
         gaps = sum(1 for r in self._matrix.rows if r.price.state in ("unknown", "unverified"))
-        gap = f" {gaps} price is not known, so the table has a gap there." if gaps == 1 else ""
-        gap = f" {gaps} prices are not known, so the table has gaps there." if gaps > 1 else gap
-        return (
-            "Prices come from vendor pages and are quoted as those pages state them, so they "
-            "are not directly comparable until units and dates line up." + gap + " Customer "
-            "themes rest on a small review sample and say nothing about how common they are."
-        )
+        if gaps == 1:
+            return "1 price is not known, so the table has a gap there."
+        return f"{gaps} prices are not known, so the table has gaps there." if gaps > 1 else ""
 
     def competitors(self) -> list[str]:
         rows: list[list[str]] = []
@@ -137,9 +148,9 @@ class LandscapeBuilder:
                 "",
             ]
         for t in voice.review_findings:
-            note = f" {one_line(t.note).capitalize()}." if t.note else ""
+            note = f" {upper_first(one_line(t.note))}." if t.note else ""
             out += [
-                f"### {one_line(t.theme).capitalize()}",
+                f"### {upper_first(one_line(t.theme))}",
                 "",
                 f"{one_line(t.summary)}.{note}",
                 "",
@@ -175,24 +186,22 @@ class LandscapeBuilder:
             "",
         ]
 
-    def gaps(self) -> list[str]:
-        out = ["## Gaps nobody fills (inference)", ""]
+    def disputed(self) -> list[str]:
+        out = ["## Vendor claims a review disputes (inference)", ""]
+        found = [
+            f for f in self._findings if f.kind == "inference" and "points the other way" in f.text
+        ]
+        if not found:
+            return []
         out += [
             "These are inferences from the findings above. Check them before relying on them.",
             "",
-        ]
-        found = [
-            f for f in self._findings if f.kind == "inference" and "points the other way" in f.text
         ]
         for f in found:
             marks = " ".join(
                 self._sources.mark(s.id, s.label, s.url, s.date) for s in f.sources if s.excerpt
             )
             out.append(f"- {f.text} {marks}".rstrip())
-        silent = [f.text for f in self._findings if f.kind == "unknown" and "is unknown" in f.text]
-        out += [f"- No page states it: {t}" for t in silent]
-        if not found and not silent:
-            out.append("- None recorded.")
         return [*out, ""]
 
     def experiment(self) -> list[str]:
@@ -200,10 +209,33 @@ class LandscapeBuilder:
         exp = self._records.get("experiment", Experiment)
         if exp is None:
             return [*out, "No test was proposed.", ""]
-        out += [f"Design: {one_line(exp.design)}", ""]
+        out += ["Everything here is a proposal; nothing was measured.", ""]
+        rows = [
+            ("Design", exp.design),
+            ("Hypothesis", exp.hypothesis),
+            ("What is measured", exp.measure),
+            ("Counts as support", exp.support_if),
+            ("Counts as evidence against", exp.against_if),
+            ("Any other result", exp.otherwise),
+        ]
+        out += [f"- {name}: {one_line(text)}" for name, text in rows if text]
         for name, value in exp.thresholds.items():
-            out.append(f"- {name.replace('_', ' ')}: {value} (a proposal; nothing was measured)")
+            label = name.removeprefix("proposed_").replace("_", " ")
+            out.append(f"- Threshold, {label}: {value} (a proposal)")
         return [*out, ""]
+
+    def scope(self) -> list[str]:
+        out = ["## Scope", ""]
+        scope = self._records.get("research-scope", Scope)
+        if scope is None:
+            return [*out, "No research scope was saved.", ""]
+        rows = [
+            ("Segment", scope.segment),
+            ("Geography", scope.geography),
+            ("Research boundary", scope.boundary),
+        ]
+        shown = [(n, cell(c.value) if c.value else said(c)) for n, c in rows]
+        return [*out, *[f"- {name}: {text}" for name, text in shown], ""]
 
     def unknowns(self) -> list[str]:
         out = ["## Unknowns", ""]
@@ -213,15 +245,17 @@ class LandscapeBuilder:
     def build(self) -> Built:
         sections = [
             *self.competitors(), *self.conflicts(), *self.complaints(), *self.keywords(),
-            *self.gaps(), *self.experiment(), *self.unknowns(),
+            *self.disputed(), *self.experiment(), *self.unknowns(),
         ]  # fmt: skip
         summary = self.said_text(self._narrative.summary, self.summary())
-        meaning = self.said_text(self._narrative.meaning, self.meaning())
+        reading = self.said_text(self._narrative.meaning, self.meaning())
+        meaning = f"{reading} {CAVEATS}".strip()  # the caveats follow whatever words came first
         body = ["# Competitor landscape", "", "## Summary", "", summary, ""]
-        body += ["## What this means", "", meaning, "", *sections]
+        body += [*self.scope(), "## What this means", "", meaning, "", *sections]
         refs = [r for k in SOURCE_KINDS if (r := self._records.ref(k))]
+        named = [r for k in SOURCE_KINDS if (r := self._records.named_ref(k))]
         body += self._sources.render()
-        body += ["## Built from", "", ", ".join(refs), ""]
+        body += ["## Built from", "", ", ".join(named), ""]
         header = DocumentHeader(
             title="Competitor landscape",
             agent="research",

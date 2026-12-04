@@ -17,6 +17,11 @@ export function parseDocCard(v: unknown): DocCard | null {
   return { artifactId, version: v.version, title, description: typeof v.description === "string" ? v.description : "", docKind, subject: text(v.subject), agent, status, filename, changed: v.changed === true };
 }
 
+/** The status a card shows: a change after the card was written marks that version stale, and the tracker already knows it. */
+export function cardStatus(d: DocCard, staleRefs: Readonly<Record<string, string>>): string {
+  return `${d.artifactId}@${d.version}` in staleRefs ? "stale" : d.status;
+}
+
 /** A new version of a document replaces its card; a new document is added in order. */
 export function upsertDoc(list: DocCard[], card: DocCard): DocCard[] {
   const at = list.findIndex((d) => d.artifactId === card.artifactId);
@@ -47,6 +52,12 @@ export function splitDocument(markdown: string): SplitDocument {
 /** Each [n] that names a listed source becomes a link to `#source-n`; any other bracket stays as written. */
 export function linkMarkers(body: string, known: ReadonlySet<number>): string {
   return body.replace(/\[(\d{1,3})\](?!\()/g, (all, n: string) => (known.has(Number(n)) ? `[\\[${n}\\]](#source-${n})` : all));
+}
+
+/** `#document-<id>@<version>`: a link from one document to another. */
+export function documentTarget(href: string | undefined): { id: string; version: number } | null {
+  const m = href === undefined ? null : /^#document-([\w-]+)@(\d{1,4})$/.exec(href);
+  return m === null ? null : { id: m[1], version: Number(m[2]) };
 }
 
 export const sourceTarget = (href: string | undefined): number | null => {

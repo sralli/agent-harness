@@ -27,5 +27,5 @@ export function saveText(name: string, text: string): void {
   document.body.append(link);
   link.click();
   link.remove();
-  URL.revokeObjectURL(url);
+  setTimeout(() => URL.revokeObjectURL(url), 10_000); // some browsers read the Blob after click() returns
 }

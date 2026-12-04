@@ -7,8 +7,16 @@ complete packet is not filing approval, and the document says so.
 from __future__ import annotations
 
 from harness.api.documents.landscape import Built
-from harness.api.documents.md import SourceList, cell, one_line, table
-from harness.api.documents.memo import CLOSE, STATES, action_words
+from harness.api.documents.md import (
+    SourceList,
+    as_recorded,
+    cell,
+    one_line,
+    phrase,
+    table,
+    upper_first,
+)
+from harness.api.documents.memo import CLOSE, STATES, action_words, unwritten
 from harness.api.documents.models import PACKET, DocumentHeader
 from harness.api.documents.records import (
     AdviceDoc,
@@ -48,7 +56,7 @@ FIELD_NAMES = {
 
 
 def label(name: str) -> str:
-    return FIELD_NAMES.get(name, name.replace("_", " ").capitalize())
+    return FIELD_NAMES.get(name, upper_first(name.replace("_", " ")))
 
 
 class PacketDocBuilder:
@@ -57,13 +65,13 @@ class PacketDocBuilder:
         records: RunRecords,
         packet: ArtifactRecord,
         forms: dict[str, FormDoc],
-        questions: list[str],
+        questions: list[tuple[str, str]],
     ) -> None:
         self._records = records
         self._packet_row = packet
         self._packet = PacketDoc.model_validate_json(packet.content)
         self._forms = forms  # form ref -> its saved values
-        self._questions = questions  # counsel questions that name this invention
+        self._questions = questions  # (ref, text) of the counsel questions that name this invention
         self._sources = SourceList()
         self._name = self._packet.candidate
         self._inv = records.get(f"invention-record-{self._name.lower()}", Invention)
@@ -76,7 +84,7 @@ class PacketDocBuilder:
         self._families = {f.family_id: f for f in art.families}
         self._matrix = [
             r for r in (records.get("feature-matrix", FeatureMatrix) or FeatureMatrix()).rows
-            if r.invention_id == self._name
+            if r.invention_id == self._name and not unwritten(r)
         ]  # fmt: skip
         self._gaps = [
             g for g in (records.get("gap-questions", GapDoc) or GapDoc()).questions
@@ -94,7 +102,7 @@ class PacketDocBuilder:
         out: list[str] = []
         for entry in self._packet.forms:
             doc = self._forms.get(entry.ref)
-            kind = entry.form.partition(":")[0].replace("_", " ").capitalize()
+            kind = upper_first(entry.form.partition(":")[0].replace("_", " "))
             rows: list[list[str]] = []
             for name, status in entry.fields.items():
                 value = doc.fields.get(name) if doc is not None else None
@@ -141,7 +149,13 @@ class PacketDocBuilder:
         if not history:
             return [*out, "No public disclosure is recorded.", ""]
         rows = [
-            [cell(d.disclosure_id), cell(d.date), cell(d.kind), cell(d.venue), cell(d.detail)]
+            [
+                cell(d.disclosure_id),
+                cell(d.date),
+                cell(d.kind),
+                cell(d.venue),
+                cell(as_recorded(d.detail)),
+            ]
             for d in history
         ]
         return [*out, *table(["Id", "Date", "Kind", "Venue", "Detail as recorded"], rows)]
@@ -173,19 +187,19 @@ class PacketDocBuilder:
                 continue
             close = c.state == "disclosed" or (c.overlap is not None and c.overlap >= CLOSE)
             reading = "Overlaps" if close else STATES.get(c.state, cell(c.state))
-            rows.append([cell(r.feature), reading])
+            rows.append([cell(phrase(r.feature)), reading])
         return [*out, *table(["Feature", f"Against {family.family_id}"], rows)]
 
     def open_questions(self) -> list[str]:
         out = ["## Open questions for counsel", ""]
-        items = [f"- {one_line(q)}" for q in self._questions]
+        items = [f"- {one_line(q)}" for _, q in self._questions]
         for entry in self._packet.forms:
             for name, status in entry.fields.items():
                 if status in ("needs_counsel", "missing"):
                     word = "Confirm" if status == "needs_counsel" else "Supply, it is missing:"
                     items.append(f"- {word} {label(name).lower()}.")
         items += [
-            f"- {g.field} is not written down. Ask {g.ask_of or 'the inventor'}."
+            f"- {upper_first(g.field)} is not written down. Ask {g.ask_of or 'the inventor'}."
             for g in self._gaps
         ]
         unresolved = self.value("unresolved_questions")
@@ -206,10 +220,16 @@ class PacketDocBuilder:
             *self.prior_art(), *self.open_questions(),
         ]  # fmt: skip
         body += self._sources.render()
-        refs = [f"{self._packet_row.artifact_id}@{version}", *(e.ref for e in self._packet.forms)]
-        if record := self._records.ref(f"invention-record-{self._name.lower()}"):
+        packet = f"{self._packet_row.artifact_id}@{version}"
+        refs = [packet, *(e.ref for e in self._packet.forms)]
+        named = [f"Counsel packet ({packet})", *(f"Form ({e.ref})" for e in self._packet.forms)]
+        kind = f"invention-record-{self._name.lower()}"
+        if (record := self._records.ref(kind)) and (said := self._records.named_ref(kind)):
             refs.append(record)
-        body += ["## Built from", "", ", ".join(refs), ""]
+            named.append(said)
+        refs += [ref for ref, _ in self._questions]
+        named += [f"Counsel question ({ref})" for ref, _ in self._questions]
+        body += ["## Built from", "", ", ".join(named), ""]
         title = self._inv.title if self._inv else ""
         header = DocumentHeader(
             title=f"Counsel packet {self._name}",

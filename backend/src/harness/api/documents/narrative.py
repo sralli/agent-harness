@@ -11,6 +11,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 
+from harness.api.documents.md import inert
 from harness.api.report_models import ReportFinding
 from harness.api.report_text import ID_LIKE, LEGAL_WORDS, plain
 from harness.domain.decisions import ReportOut
@@ -27,7 +28,7 @@ class Narrative:
 
 
 def checked(text: str, mentions: list[str], known: set[str], agent: str) -> str | None:
-    body = TYPED_MARK.sub("", plain(text)).strip()
+    body = inert(TYPED_MARK.sub("", plain(text)))
     ids = set(ID_LIKE.findall(body)) | set(mentions)
     bad = bool(ids - known) or (agent == "patent" and LEGAL_WORDS.search(body) is not None)
     return body if body and len(body) <= MAX_PARAGRAPH and not bad else None

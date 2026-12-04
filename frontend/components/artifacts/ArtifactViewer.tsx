@@ -103,7 +103,7 @@ export function ArtifactViewer({ detail, error, loading, onClose, onOpen }: { de
             )}
             {detail.detail && <p className="text-sm text-ink-2">{detail.detail}</p>}
             {detail.kind === "document" && documentText(detail.content) !== null
-              ? <DocumentView markdown={documentText(detail.content) ?? ""} />
+              ? <DocumentView markdown={documentText(detail.content) ?? ""} onOpenDocument={(id, version) => onOpen({ id, version })} />
               : <Body body={renderBody(detail.kind, detail.content)} />}
           </>
         )}
