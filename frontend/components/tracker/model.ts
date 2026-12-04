@@ -21,6 +21,7 @@ export interface StepView {
   parent_step_id: string | null;
   subtask_id: string | null;
   label: string | null; // the human verb for the skill, from the backend label map
+  present: string | null; // the same in the present tense, shown while the step runs
   started_at: string | null;
   finished_at: string | null;
 }
@@ -34,7 +35,16 @@ export interface SavedInfo {
   content: Record<string, string> | null; claims: Claim[];
 }
 export type CallOutcome = "ok" | "denied" | "failed" | "limit";
-export interface CallView { callId: string; tool: string; stepId: string | null; argsSummary: string; outcome: CallOutcome }
+export interface CallView { callId: string; tool: string; stepId: string | null; argsSummary: string; argsHash: string; outcome: CallOutcome }
+
+/** The same ask: the same tool with the same whole arguments (their hash, never the shortened summary). A call with no hash is its own ask. */
+export const askKey = (c: CallView): string => (c.argsHash === "" ? c.callId : `${c.tool} ${c.argsHash}`);
+
+/** The asks that some call answered: a failed call whose retry worked is recovered, not failed. */
+export const answeredAsks = (calls: CallView[]): Set<string> => new Set(calls.filter((c) => c.outcome === "ok").map(askKey));
+
+/** How many different asks the calls made. */
+export const distinctAsks = (calls: CallView[]): number => new Set(calls.map(askKey)).size;
 export interface Ref { id: string; version: number; kind: string; name: string | null } // name: from the backend label map
 export interface ChangeSummary {
   changes: { id: string; title: string }[]; rerun: Ref[]; blocked: Ref[]; kept: Ref[]; approvalsCancelled: Ref[];
@@ -94,7 +104,7 @@ export function parseStep(v: unknown): StepView | null {
     step_id: o.step_id, seq: o.seq, status: o.status, phase: str(o.phase) ?? "Unknown", agent: str(o.agent) ?? "Unknown",
     skill: str(o.skill), blocker: str(o.blocker), input_versions: refs(o.input_versions), outputs: refs(o.outputs),
     next_action: str(o.next_action), code_hash: str(o.code_hash), parent_step_id: str(o.parent_step_id), subtask_id: str(o.subtask_id),
-    label: str(o.label), started_at: str(o.started_at), finished_at: str(o.finished_at),
+    label: str(o.label), present: str(o.present), started_at: str(o.started_at), finished_at: str(o.finished_at),
   };
 }
 
@@ -132,7 +142,7 @@ const OUTCOMES = new Set(["ok", "denied", "failed", "limit"]);
 function parseCall(o: Record<string, unknown>): CallView | null {
   const callId = str(o.call_key ?? o.call_id), tool = str(o.tool), outcome = str(o.outcome);
   if (callId === null || tool === null || outcome === null || !OUTCOMES.has(outcome)) return null; // an unknown outcome is not shown as ok
-  return { callId, tool, stepId: str(o.step_id), argsSummary: str(o.args_summary) ?? "", outcome: outcome as CallOutcome };
+  return { callId, tool, stepId: str(o.step_id), argsSummary: str(o.args_summary) ?? "", argsHash: str(o.args_hash) ?? "", outcome: outcome as CallOutcome };
 }
 
 function parseChange(p: Record<string, unknown>): ChangeSummary | null {
@@ -265,7 +275,7 @@ export function reduceTracker(s: TrackerState, e: TrackerEvent): TrackerState {
  * is optional; an absent part shows as Unknown, never as empty-and-fine. */
 export interface RunHistoryView {
   steps: Record<string, unknown>;
-  tool_calls?: unknown[]; // [{ call_key, tool, step_id, args_summary, outcome }]
+  tool_calls?: unknown[]; // [{ call_key, tool, step_id, args_summary, args_hash, outcome }]
   artifacts?: unknown[]; // [{ artifact_id, version, kind, name, detail, made_from, content, status, stale_reason }]
   mode?: string | null;
   execution_mode?: string | null;

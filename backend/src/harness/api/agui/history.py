@@ -14,6 +14,7 @@ from harness.domain.types import Unknown, VersionRef
 from harness.ports import ArtifactStore, RunStore, StepStore, ToolCallLog
 
 MODE_UNKNOWN = Unknown(reason="the model mode is not recorded per run")
+RUN_STATUS_UNKNOWN = Unknown(reason="the run record is not stored")
 EXECUTION_MODE_UNKNOWN = Unknown(reason="the run record has no execution mode")
 
 
@@ -22,6 +23,7 @@ class ToolCallView(BaseModel):
     tool: str
     step_id: str
     args_summary: str
+    args_hash: str  # the whole arguments, hashed: the same hash and tool is the same ask
     outcome: str  # ok, denied, failed or limit
 
 
@@ -40,6 +42,7 @@ class RunHistory(BaseModel):
     artifacts: list[ArtifactView]
     mode: str | Unknown
     execution_mode: str | Unknown  # code or tools: how this run did its work
+    run_status: str | Unknown = RUN_STATUS_UNKNOWN  # "stopped" when the person ended the run
     # There is no `recovery` field: boot recovery runs at app startup (`api/boot.py`) and its
     # effects are in the stores (the send ledger, the status of a run), which this view reads.
 
@@ -107,6 +110,7 @@ class RunHistoryReader:
                     tool=c.tool,
                     step_id=c.step_id,
                     args_summary=c.args_summary,
+                    args_hash=c.args_hash,
                     outcome=call_outcome(c.outcome),
                 )
                 for c in calls
@@ -114,6 +118,7 @@ class RunHistoryReader:
             artifacts=artifacts,
             mode=self._mode,
             execution_mode=run.mode.value if run is not None else EXECUTION_MODE_UNKNOWN,
+            run_status=run.status.value if run is not None else RUN_STATUS_UNKNOWN,
         )
 
 

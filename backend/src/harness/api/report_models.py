@@ -32,6 +32,7 @@ class ReportFinding(BaseModel):
 class ReportStats(BaseModel):
     steps: int
     tool_calls: int
+    distinct_tool_calls: int  # later steps ask for earlier results again, so this is lower
     outputs: int
     unverified: int
 
@@ -39,6 +40,11 @@ class ReportStats(BaseModel):
 class FollowUp(BaseModel):
     label: str
     prompt: str
+
+
+class ReportCitation(BaseModel):
+    n: int  # the number shown in the answer as [n]
+    finding_id: str  # the finding (and so the sources) that [n] points at
 
 
 class RunReportBody(BaseModel):
@@ -49,3 +55,4 @@ class RunReportBody(BaseModel):
     stats: ReportStats
     follow_ups: list[FollowUp]
     caveats: list[str]
+    citations: list[ReportCitation] = []  # noqa: RUF012  # [n] markers in the overview

@@ -13,6 +13,7 @@ export interface Turn {
   recommendations: TableData | null; // the recommendation table this run produced
   report: Report | null; // the run report this run produced
   capabilities: Capabilities | null; // what the agents can do, sent with a clarifying reply
+  stopped: boolean; // the person pressed Stop: the text so far stays and the run can be asked about again
 }
 
 export interface ChatState {
@@ -25,11 +26,13 @@ export interface ChatState {
   pending: Interrupt | null; // the paused question or approval, if any
   error: string | null;
   turns: Turn[];
+  streamingId: string | null; // the message whose words are still arriving
+  answering: boolean; // an approval or question answer is being processed: it must finish, so Stop is hidden
 }
 
 export const initialState: ChatState = {
   threadId: null, runId: null, running: false, agent: null,
-  messages: [], steps: {}, pending: null, error: null, turns: [],
+  messages: [], steps: {}, pending: null, error: null, turns: [], streamingId: null, answering: false,
 };
 
 /** Pure reducer: every AG-UI event maps to the next chat state. */
@@ -41,7 +44,7 @@ export function reduce(state: ChatState, event: AgUiEvent): ChatState {
 function withTurn(state: ChatState, event: AgUiEvent): ChatState {
   if (event.type === "RUN_STARTED" && !state.turns.some((t) => t.runId === event.runId)) {
     const lastUser = [...state.messages].reverse().find((m) => m.role === "user");
-    const turn: Turn = { runId: event.runId, userMessageId: lastUser?.id ?? null, tracker: emptyTracker, messageIds: [], competitors: null, recommendations: null, report: null, capabilities: null };
+    const turn: Turn = { runId: event.runId, userMessageId: lastUser?.id ?? null, tracker: emptyTracker, messageIds: [], competitors: null, recommendations: null, report: null, capabilities: null, stopped: false };
     return { ...state, turns: [...state.turns, turn] };
   }
   const current = state.turns.find((t) => t.runId === state.runId);
@@ -59,6 +62,7 @@ function customOf(turn: Turn, name: string, value: unknown): Turn {
     case "table.recommendations": return { ...turn, recommendations: parseTable(value) };
     case "report.ready": return { ...turn, report: parseReport(value) };
     case "capabilities": return { ...turn, capabilities: parseCapabilities(value) };
+    case "run.stopped": return { ...turn, stopped: true };
     default: return turn;
   }
 }
@@ -68,18 +72,18 @@ function reduceChat(state: ChatState, event: AgUiEvent): ChatState {
     case "RUN_STARTED":
       return { ...state, threadId: event.threadId, runId: event.runId, running: true, pending: null, error: null };
     case "RUN_FINISHED":
-      return finishRun(state, event.outcome);
+      return { ...finishRun(state, event.outcome), streamingId: null, answering: false };
     case "RUN_ERROR":
-      return { ...state, running: false, error: event.message };
+      return { ...state, running: false, error: event.message, streamingId: null, answering: false };
     case "TEXT_MESSAGE_START":
-      return { ...state, messages: [...state.messages, { id: event.messageId, role: event.role, content: "" }] };
+      return { ...state, streamingId: event.messageId, messages: [...state.messages, { id: event.messageId, role: event.role, content: "" }] };
     case "TEXT_MESSAGE_CONTENT":
       return {
         ...state,
         messages: state.messages.map((m) => (m.id === event.messageId ? { ...m, content: m.content + event.delta } : m)),
       };
     case "TEXT_MESSAGE_END":
-      return state;
+      return state.streamingId === event.messageId ? { ...state, streamingId: null } : state;
     case "MESSAGES_SNAPSHOT":
       return { ...state, messages: event.messages };
     case "STATE_SNAPSHOT":

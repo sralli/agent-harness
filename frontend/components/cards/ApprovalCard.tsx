@@ -1,7 +1,6 @@
 "use client";
 import { useId, useState, type FormEvent } from "react";
 import type { ApprovalInterrupt } from "../../app/(chat)/lib/contract";
-import { CopyChip } from "../CopyChip";
 import { btnGhost, btnPrimary, input } from "../ui";
 import { fieldLabel } from "./approvalEdit";
 
@@ -24,20 +23,20 @@ export function ApprovalCard(props: {
   const submit = (e: FormEvent) => { e.preventDefault(); props.onEdit(recipient, args); };
   const shown = Object.entries(args).filter(([, v]) => editing || !v.startsWith(a.packetId));
   return (
-    <section aria-label="Approval required" className="space-y-3 rounded-lg border-2 border-slate-900 bg-white p-4 shadow-sm">
-      <h3 className="text-sm font-semibold text-slate-900">Approve this action?</h3>
-      {props.note && <p role="status" className="rounded-md bg-slate-100 px-3 py-1.5 text-sm text-slate-800">{props.note}</p>}
+    <section aria-label="Approval required" className="space-y-3 rounded-card border border-line-strong bg-canvas p-4">
+      <h3 className="text-sm font-medium text-ink">Approve this action?</h3>
+      {props.note && <p role="status" className="rounded-lg bg-surface px-3 py-1.5 text-sm text-ink">{props.note}</p>}
       <form onSubmit={submit} className="space-y-3">
         <dl className="grid grid-cols-[7rem_1fr] gap-x-3 gap-y-1.5 text-sm">
-          <dt className="text-slate-500">Action</dt><dd className="text-slate-900">Send {props.document} v{a.packetVersion} to {a.recipient}</dd>
-          <dt className="text-slate-500">Tool</dt><dd className="font-mono text-slate-900">{a.tool}</dd>
-          <dt className="text-slate-500">{editing ? <label htmlFor={`${id}-recipient`}>Recipient</label> : "Recipient"}</dt>
+          <dt className="text-ink-3">Action</dt><dd className="text-ink">Send {props.document} v{a.packetVersion} to {a.recipient}</dd>
+          <dt className="text-ink-3">Tool</dt><dd className="font-mono text-[13px] text-ink-2">{a.tool}</dd>
+          <dt className="text-ink-3">{editing ? <label htmlFor={`${id}-recipient`}>Recipient</label> : "Recipient"}</dt>
           <dd>{editing ? <input id={`${id}-recipient`} className={input} value={recipient} onChange={(e) => setRecipient(e.target.value)} /> : a.recipient}</dd>
-          <dt className="text-slate-500">Document</dt><dd>{props.document} version {a.packetVersion} <CopyChip value={a.packetId} /></dd>
-          {props.builtFrom.length > 0 && <><dt className="text-slate-500">Built from</dt><dd>{props.builtFrom.join(", ")}</dd></>}
+          <dt className="text-ink-3">Document</dt><dd>{props.document} version {a.packetVersion}</dd>
+          {props.builtFrom.length > 0 && <><dt className="text-ink-3">Built from</dt><dd>{props.builtFrom.join(", ")}</dd></>}
           {shown.map(([k, v]) => (
             <div key={k} className="contents">
-              <dt className="text-slate-500">{editing ? <label htmlFor={`${id}-${k}`}>{fieldLabel(k)}</label> : k}</dt>
+              <dt className="text-ink-3">{editing ? <label htmlFor={`${id}-${k}`}>{fieldLabel(k)}</label> : k}</dt>
               <dd>{editing ? <input id={`${id}-${k}`} className={input} value={v} onChange={(e) => setArgs({ ...args, [k]: e.target.value })} /> : v}</dd>
             </div>
           ))}

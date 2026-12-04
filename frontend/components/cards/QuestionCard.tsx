@@ -11,7 +11,7 @@ export function QuestionCard({ q, onAnswer }: { q: QuestionInterrupt; onAnswer: 
   return (
     <form
       aria-label="Question"
-      className="space-y-3 rounded-lg border border-slate-200 bg-white p-4 shadow-sm"
+      className="space-y-3 rounded-card border border-line bg-canvas p-4"
       onSubmit={(e) => {
         e.preventDefault();
         const r = buildAnswer(fields, raw);
@@ -19,10 +19,10 @@ export function QuestionCard({ q, onAnswer }: { q: QuestionInterrupt; onAnswer: 
         else setMissing(r.missing);
       }}
     >
-      <p className="text-sm font-semibold text-slate-900">{q.question}</p>
+      <p className="text-sm font-medium text-ink">{q.question}</p>
       {fields.map((f) => (
-        <label key={f.name} className="block text-sm text-slate-700">
-          <span className="mb-1 block font-medium">{f.label}</span>
+        <label key={f.name} className="block text-sm text-ink">
+          <span className="mb-1 block text-[13px] font-medium text-ink-2">{f.label}</span>
           {f.kind === "choice" ? (
             <select className={input} value={raw[f.name] ?? ""} onChange={(e) => setRaw({ ...raw, [f.name]: e.target.value })}>
               <option value="">Choose…</option>
@@ -33,7 +33,7 @@ export function QuestionCard({ q, onAnswer }: { q: QuestionInterrupt; onAnswer: 
           ) : (
             <input className={input} type={f.kind === "number" ? "number" : "text"} value={raw[f.name] ?? ""} onChange={(e) => setRaw({ ...raw, [f.name]: e.target.value })} />
           )}
-          {missing.includes(f.name) && <span role="alert" className="text-xs text-red-700">required</span>}
+          {missing.includes(f.name) && <span role="alert" className="text-xs text-bad">required</span>}
         </label>
       ))}
       <button type="submit" className={btnPrimary}>Answer</button>

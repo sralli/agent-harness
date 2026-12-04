@@ -48,6 +48,31 @@ KIND_NAMES: Mapping[str, str] = {
     "form": "Form",
     "demo-note": "Demo note",
 }
+SKILL_PRESENT: Mapping[str, str] = {  # what the step is doing now, for the live trace header
+    "scope-research": "Setting the research scope",
+    "find-competitors": "Finding competitors",
+    "resolve-companies": "Merging leads into companies",
+    "check-pages": "Checking product pages",
+    "voice-of-customer": "Reading customer voice",
+    "type-findings": "Typing the findings",
+    "build-competitor-matrix": "Building the competitor matrix",
+    "propose-experiment": "Proposing a customer test",
+    "invention-intake": "Reading the invention notes",
+    "gap-questions": "Listing open questions",
+    "prior-art-search": "Searching prior art",
+    "feature-matrix": "Comparing features with prior art",
+    "recommend-next-action": "Recommending next actions",
+    "fill-disclosure-forms": "Filling the disclosure forms",
+    "validate-fields": "Checking the form fields",
+    "build-counsel-packet": "Building the counsel packet",
+    "request-handoff": "Requesting the handoff",
+    "legal-boundary-check": "Checking the legal boundary",
+    "partial-result-report": "Writing a partial result report",
+    "cite-excerpt": "Citing an excerpt",
+    "merge-and-verify": "Merging and verifying results",
+    "write-subagent-brief": "Writing a sub-agent brief",
+    "explain-change": "Explaining the change",
+}
 FORM_NAMES: Mapping[str, str] = {
     "disclosure_form": "Disclosure form",
     "filing_worksheet": "Filing worksheet",
@@ -107,6 +132,14 @@ def skill_label(skill: str | None) -> str | None:
         return None
     name = skill.partition("@")[0]
     return SKILL_LABELS.get(name, humanize(name))
+
+
+def skill_present(skill: str | None) -> str | None:
+    """The same label in the present tense, for a step that is running; None when no skill ran."""
+    if skill is None:
+        return None
+    name = skill.partition("@")[0]
+    return SKILL_PRESENT.get(name) or skill_label(skill)
 
 
 def call_outcome(outcome: ToolOutcome) -> str:

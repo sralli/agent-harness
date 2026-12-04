@@ -81,8 +81,8 @@ async def test_research_run_streams_steps_and_a_competitor_table() -> None:
     saved = {a.kind for a in await chat.stack.artifacts.list_for_user(ALICE)}
     assert {"company-list", "page-check"} <= saved
     text = "".join(e["delta"] for e in events if e["type"] == "TEXT_MESSAGE_CONTENT")
-    assert text == "Research finished. The report is below."
-    assert any(e.get("name") == "report.ready" for e in events)
+    ready = next(e for e in events if e.get("name") == "report.ready")
+    assert text == ready["value"]["overview"]
 
 
 @pytest.mark.asyncio

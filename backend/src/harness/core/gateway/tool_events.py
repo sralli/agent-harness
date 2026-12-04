@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from harness.domain.context import StepContext
+from harness.domain.keys import stable_hash
 from harness.domain.labels import args_summary, call_outcome
 from harness.domain.results import HarnessEvent, ToolResult
 from harness.domain.types import EventKind
@@ -39,6 +40,7 @@ class EventingGateway:
                     "step_id": ctx.step_id,
                     "tool": tool,
                     "args_summary": args_summary(args),
+                    "args_hash": stable_hash(args),
                     "outcome": call_outcome(result.outcome),
                 },
             )

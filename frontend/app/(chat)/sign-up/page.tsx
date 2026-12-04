@@ -24,12 +24,12 @@ export default function SignUpPage() {
           }
         }}
       >
-        <label className="block text-sm font-medium text-slate-700">Email <input className={input} name="email" type="email" required /></label>
-        <label className="block text-sm font-medium text-slate-700">Password <input className={input} name="password" type="password" minLength={8} required /></label>
+        <label className="block text-sm font-medium text-ink-2">Email <input className={input} name="email" type="email" required /></label>
+        <label className="block text-sm font-medium text-ink-2">Password <input className={input} name="password" type="password" minLength={8} required /></label>
         <button type="submit" className={btnPrimary}>Create account</button>
-        {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
+        {error && <p role="alert" className="text-sm text-bad">{error}</p>}
       </form>
-      <a className="text-sm text-slate-600 underline" href="/sign-in">I already have an account</a>
+      <a className="text-sm text-ink-2 underline" href="/sign-in">I already have an account</a>
     </main>
   );
 }

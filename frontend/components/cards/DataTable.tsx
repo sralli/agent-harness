@@ -14,14 +14,14 @@ function Chips({ chips, onPick, onArtifact, nameOf }: { chips: SourceChip[] } & 
         const open = v.action.kind === "artifact" && onArtifact !== undefined;
         return (
           <li key={c.id}>
-            <button type="button" title={open ? `Open ${v.label}` : `Show the excerpt for ${c.sourceId}`}
+            <button type="button" title={open ? `Open ${v.label}` : `Show the excerpt for ${v.label}`}
               onClick={() => {
                 const a = v.action;
                 if (a.kind === "artifact" && onArtifact) onArtifact({ id: a.id, version: a.version });
-                else onPick?.({ title: `Source ${c.sourceId}`, ids: [c.sourceId] });
+                else onPick?.({ title: `Source: ${v.label}`, ids: [c.sourceId] });
               }}
-              className="rounded-full border border-slate-300 bg-slate-50 px-2 py-0.5 text-xs text-slate-800 hover:bg-slate-100">
-              {c.research && <span className="mr-1 text-slate-500">research</span>}{v.label}
+              className="rounded-full bg-surface px-2.5 py-0.5 text-[13px] font-medium text-ink hover:bg-pressed focus:outline-none focus-visible:ring-2 focus-visible:ring-accent">
+              {c.research && <span className="mr-1 text-ink-3">Research</span>}{v.label}
             </button>
           </li>
         );
@@ -36,47 +36,46 @@ function CellView({ c, ...actions }: { c: Cell } & Actions) {
   return (
     <>
       {cellText(c)}
-      {c.state === "known" && c.sourceId ? <span className="ml-1 text-xs text-slate-500">[{c.sourceId}]</span> : null}
     </>
   );
 }
 
-const tone = (c: Cell) => (c.state === "known" ? "text-slate-800" : "italic text-slate-500");
+const tone = (c: Cell) => (c.state === "known" ? "text-ink" : "italic text-ink-3");
 
 /** Columns from `detailFrom` on go in a details row under each candidate, so the table stays readable in a narrow pane. */
 function DataTable({ title, data, detailFrom, ...actions }: Props) {
   const { onPick } = actions;
   const split = detailFrom ?? data.columns.length;
   return (
-    <section className="rounded-lg border border-slate-200 bg-white shadow-sm">
+    <section className="overflow-hidden rounded-card border border-line bg-canvas">
       <div className="overflow-x-auto">
-        <table aria-label={title} className="w-full border-collapse text-left text-sm">
-          <caption className="px-4 pt-3 pb-2 text-left text-sm font-semibold text-slate-900">{title}</caption>
+        <table aria-label={title} className="w-full border-collapse text-left text-[13px] leading-5 tabular-nums">
+          <caption className="px-4 pt-3.5 pb-3 text-left text-sm font-medium text-ink">{title}</caption>
           <thead>
-            <tr className="border-y border-slate-200 bg-slate-50 text-xs uppercase tracking-wide text-slate-600">
-              <th className="px-4 py-2" />
-              {data.columns.slice(0, split).map((c) => <th key={c} className="px-4 py-2 font-medium">{c}</th>)}
+            <tr className="bg-surface text-ink-2">
+              <th className="px-3 py-2" />
+              {data.columns.slice(0, split).map((c) => <th key={c} className="px-3 py-2 text-[13px] font-medium">{c}</th>)}
             </tr>
           </thead>
           {data.rows.map((r) => {
             const chips = rowChips(r);
             return (
-              <tbody key={r.key} className="border-b border-slate-100 last:border-b-0">
+              <tbody key={r.key} className="border-t border-line">
                 <tr>
-                  <th scope="row" className="whitespace-nowrap px-4 py-2 align-top font-medium text-slate-900">
+                  <th scope="row" className="whitespace-nowrap px-3 py-3 align-top font-medium text-ink">
                     {onPick && chips.length > 0
-                      ? <button type="button" className="underline decoration-slate-300 hover:decoration-slate-700" onClick={() => onPick({ title: `Recommendation ${r.label}`, ids: chips.map((c) => c.sourceId) })}>{r.label}</button>
+                      ? <button type="button" className="underline decoration-line-strong hover:decoration-ink" onClick={() => onPick({ title: `Why ${r.label}`, ids: chips.map((c) => c.sourceId) })}>{r.label}</button>
                       : r.label}
                   </th>
-                  {r.cells.slice(0, split).map((c, i) => <td key={i} className={`px-4 py-2 align-top ${tone(c)}`}><CellView c={c} {...actions} /></td>)}
+                  {r.cells.slice(0, split).map((c, i) => <td key={i} className={`px-3 py-3 align-top ${tone(c)}`}><CellView c={c} {...actions} /></td>)}
                 </tr>
                 {split < data.columns.length && (
                   <tr>
-                    <td colSpan={split + 1} className="px-4 pb-3">
+                    <td colSpan={split + 1} className="px-3 pb-3">
                       <dl className="grid gap-x-4 gap-y-2 text-sm sm:grid-cols-3">
                         {r.cells.slice(split).map((c, i) => (
                           <div key={i} className="min-w-0">
-                            <dt className="text-xs font-medium uppercase tracking-wide text-slate-500">{data.columns[split + i]}</dt>
+                            <dt className="text-[13px] font-medium text-ink-3">{data.columns[split + i]}</dt>
                             <dd className={tone(c)}><CellView c={c} {...actions} /></dd>
                           </div>
                         ))}

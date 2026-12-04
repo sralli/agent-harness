@@ -17,6 +17,7 @@ from harness.api.agui.history import (
     RunHistoryReader,
 )
 from harness.api.agui.service import AguiService
+from harness.api.agui.sse import HEARTBEAT_SECONDS, STREAM_HEADERS, with_heartbeat
 from harness.api.capabilities import Capabilities, CapabilitiesCard
 from harness.api.change_command import CHANGES_AGENT
 from harness.domain.errors import NotFound
@@ -89,7 +90,21 @@ def build_router(
             async for event in service.stream(user_id, body):
                 yield encoder.encode(event)
 
-        return StreamingResponse(body_stream(), media_type=encoder.get_content_type())
+        return StreamingResponse(
+            with_heartbeat(body_stream(), HEARTBEAT_SECONDS),
+            media_type=encoder.get_content_type(),
+            headers=STREAM_HEADERS,
+        )
+
+    @router.post("/agui/runs/{run_id}/stop", status_code=204)
+    async def stop(  # pyright: ignore[reportUnusedFunction]
+        run_id: str, user_id: Annotated[UUID, user_dep]
+    ) -> None:
+        """Stop a run this process is working on. Its text so far stays and it can be resumed."""
+        try:
+            service.stop(user_id, run_id)
+        except NotFound as error:
+            raise HTTPException(status_code=404, detail="run not found") from error
 
     router.include_router(
         build_history_router(steps, runs, tool_calls, artifacts, current_user, mode)

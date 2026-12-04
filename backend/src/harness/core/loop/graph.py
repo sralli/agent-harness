@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from typing import Any, Literal
 from uuid import UUID
 
@@ -161,6 +162,12 @@ class ParentLoop:
             )  # Any: state dict
         except NodeCancelledError:
             raise  # a cancelled turn is not a failure: the run stays resumable for recovery
+        except asyncio.CancelledError:
+            # Stop, or the client went away: the checkpoint is kept, so the run is not failed.
+            await asyncio.shield(
+                self._runs.set_status(user_id, run_id, RunStatus.STOPPED, self._clock.now())
+            )
+            raise
         except Exception:
             await self._runs.set_status(user_id, run_id, RunStatus.FAILED, self._clock.now())
             raise
