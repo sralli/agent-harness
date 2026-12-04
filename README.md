@@ -62,7 +62,7 @@ All make targets, environment variables and troubleshooting are in [docs/running
 
 * **Router.** A cheap model picks the agent or asks one clarifying question as a normal reply.
 * **Parent loop.** Each agent has fixed phases. The model picks one action per turn, and a gate (a plain function) decides when a phase is done.
-* **Skills as code.** A skill is a folder with `SKILL.md` and a tested script. It runs in a sandbox and imports only a typed SDK generated from the tool catalog.
+* **Skills.** A skill is a folder with `SKILL.md` (instructions and an output contract) and a tested reference script. In code mode the model writes the step's code from the instructions; the reference script is what the offline fake model returns and the fallback after three failed attempts. Code imports only a typed SDK generated from the tool catalog.
 * **Tool door.** Every call is checked against the agent's tool list, given a stable call key, reused if already made in the run, and bounded by budget, timeout and retries (only for safe reads).
 * **Approvals and send once.** A send only creates an approval bound to an exact fingerprint of the action. The ledger writes the intent before the send, so a repeat never delivers twice.
 * **Artifacts and lineage.** Outputs are saved as `id@version` with the versions they were built from. Nothing is overwritten.
@@ -87,7 +87,7 @@ Each agent is a list of phases. A phase has skills, a gate, and sometimes a poin
 | Phase | What it does | Gate (required outputs exist) | Person asked | Output |
 |---|---|---|---|---|
 | scope | States segment, geography and boundary | All three are saved | Asks the missing one, one question at a time | research scope |
-| discover | Finds and resolves competitors | 1 to 5 unique companies | none | company list |
+| discover | Finds and resolves competitors | the leads and company list are saved and current; the contract requires at least one company | none | company list |
 | check | Fetches each company page | Each fetched or marked unverified | none | page checks |
 | voice | Reads customer reviews | Findings carry source, date, geography | none | voice of customer |
 | synthesize | Types findings, builds the matrix | Every cell has an excerpt or is Unknown | none | matrix, run report |
@@ -114,7 +114,7 @@ Each agent is a list of phases. A phase has skills, a gate, and sometimes a poin
 4. A person presses Recheck. Only the stale work reruns, through the same skills.
 5. The packet becomes version 2. A late request to send version 1 is refused. No new send is requested until counsel answers the open question.
 
-**Why this design.** Code mode keeps the model's job small: choose a skill, write glue. The tested skill code produces the evidence, so a replay or a restart repeats nothing. Gates live in code because a model cannot be trusted to judge its own completion. Approvals sit at the tool door because that is the only place a side effect can happen, so no skill can skip them. Per-agent phase graphs make the states, dependencies and checks readable in one file ([decision rules](docs/decision-rules.md), [tool schemas](docs/tool-schemas.md)).
+**Why this design.** In code mode the model writes one short program per step instead of one model call per tool call, so a step costs one or two model calls. Every call it makes still passes the tool door, and every answer is recorded under a call key, so a replay or a restart repeats nothing. Content is checked in code against each skill's contract, and gates live in code, because a model cannot be trusted to judge its own completion. Approvals sit at the tool door because that is the only place a side effect can happen, so no skill can skip them. Per-agent phase graphs make the states, dependencies and checks readable in one file ([decision rules](docs/decision-rules.md), [tool schemas](docs/tool-schemas.md)).
 
 ## How to add an agent
 

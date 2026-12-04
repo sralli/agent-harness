@@ -132,8 +132,8 @@ A gate that fails because evidence is missing ends the phase as `partial` or `bl
 
 ## 6. Code mode
 
-* Code mode is the default for every tool-using step. The model picks a skill, or writes short glue code, and the sandbox runs it.
-* The sandbox is a Docker container: no network, read-only file system except `/tmp`, CPU, memory, wall-clock and SDK-call limits. One container per run, reused across steps, removed at run end and on boot.
+* Code mode is the default for every tool-using step. The model picks the next skill, writes that step's code from the skill's instructions and the SDK (D40), and the sandbox runs it; the result is checked against the skill's output contract, with feedback for up to three attempts and the tested script as a visible fallback.
+* The app, the demo and the recordings run code in the subprocess sandbox: a fresh interpreter with an empty environment, a temp working directory and a static import check. It is not a security boundary (a review probe reached a local socket and files). A Docker sandbox exists (no network, read-only file system except `/tmp`, CPU, memory, wall-clock and SDK-call limits) and passes its contract tests, but running model code in it is out of scope for this submission (D31, D40).
 * Before running, the code is checked: only `harness_sdk`, the skill's own scripts and an allow-listed standard library may be imported. No threads, subprocesses, sockets or async.
 * `harness_sdk` is generated from the tool definitions. Each method is a stub that sends the call over a local socket to the tool door with the current `StepContext`. The SDK only exposes tools the agent is allowed to use.
 * Sends are requests only: `harness_sdk.packets.request_send(...)` returns `approval_required`. The code run ends; the loop pauses on the approval; the actual send happens later in the tool door, outside the sandbox.
@@ -204,7 +204,7 @@ All model calls go through `ModelPort.decide(purpose, ...)`. Purposes: `route`, 
 
 | Mode | Behaviour |
 |---|---|
-| fake (default, offline) | deterministic rules per purpose that read the facts given; `write_code` fills fixed templates |
+| fake (default, offline) | deterministic rules per purpose that read the facts given; `write_code` returns the skill's tested reference script, so offline runs exercise the agentic path with known code |
 | replay | returns a recorded answer by call key; a missing key raises `ReplayMismatch` |
 | live | Claude (Sonnet 5.5 for decisions, Haiku 5.5 for route and cheap checks); records if `--record` |
 
