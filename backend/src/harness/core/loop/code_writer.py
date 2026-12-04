@@ -13,6 +13,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Any
 
+from harness.core.loop.run_checks import search_failures, swallowed_errors
 from harness.core.loop.run_results import asks_person, question_of
 from harness.core.loop.state import MAX_CODE_ATTEMPTS
 from harness.core.loop.step_brief import write_facts, write_instructions
@@ -140,6 +141,8 @@ class StepCodeWriter:
             out = await execute(written.code, allowed, Attempt(n, CodeSource.MODEL, written.plan))
             used += len(out.calls)
             failures = await self.verdict(job, out, n)
+            if n == 1 and out.status is CodeRunStatus.OK:  # said once; it is not a failed run later
+                failures += swallowed_errors(written.code)
             # a limit that earlier attempts or the step's time caused fails the attempt and the
             # step goes on to the script; the run's own limit on a first attempt ends the step
             stopped = out.status is CodeRunStatus.LIMIT_EXCEEDED and not self._squeezed(
@@ -179,10 +182,15 @@ class StepCodeWriter:
         read its inputs before the last attempt."""
         if out.status is not CodeRunStatus.OK:
             return failures_of(out)
+        empty = search_failures(out)
         if not asks_person(out, job.answered):
-            return await self._checker.check(job.ctx, job.skill, out)
+            return [*empty, *await self._checker.check(job.ctx, job.skill, out)]
         if n >= MAX_CODE_ATTEMPTS:
             return []
+        return [*empty, *await self.asked_problems(job, out, n)]
+
+    async def asked_problems(self, job: WriteJob, out: CodeRunResult, n: int) -> list[CheckFailure]:
+        """Why a run that stopped to ask the person is sent back."""
         question = question_of(out.result)
         if question is None:  # an approval: what the run already saved still has to pass
             return await self._checker.check(job.ctx, job.skill, out, asked=True)

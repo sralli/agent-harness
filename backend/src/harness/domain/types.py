@@ -85,6 +85,8 @@ class RunStatus(StrEnum):
     CRASHED = "crashed"  # found unfinished at boot; recovery resumes it
     STOPPED = "stopped"  # the person pressed Stop or closed the page; recovery leaves it alone
     DONE = "done"
+    PARTIAL = "partial"  # the run ended with a partial result (a limit, or a gate that stopped it)
+    BLOCKED = "blocked"  # the run ended at a gate that needs a person's decision
     FAILED = "failed"
 
 

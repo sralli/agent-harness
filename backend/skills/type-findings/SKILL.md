@@ -22,6 +22,7 @@ outputs:
         state_key: kind
         states: {fact: [value, excerpt, excerpt_id, source_id, result_id], vendor_claim: [value, excerpt, excerpt_id, source_id, result_id]}
     rules:
+      - {name: min_items, at: [findings]}
       - {name: no_legal_words, at: ["findings[].note"]}
 ---
 

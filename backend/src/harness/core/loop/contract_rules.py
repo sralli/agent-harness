@@ -57,7 +57,25 @@ async def min_items(_: RuleEnv, content: object, spec: RuleSpec) -> list[str]:
     hits, out = _hits(content, spec)
     for h in hits:
         if not as_list(h.value):
-            out.append(f"{h.loc} must list at least one item; add one or say why none applies")
+            out.append(
+                f"{h.loc} must list at least one item; an empty result is a failed step, so "
+                "search again with fewer, more general words, or say why none applies"
+            )
+    return out
+
+
+async def min_items_if_read(_: RuleEnv, content: object, spec: RuleSpec) -> list[str]:
+    """The list at `at` has an item when the count at `values[0]` says the step read something."""
+    hits, out = _hits(content, spec)
+    read = dotted(content, spec.values[0])
+    if isinstance(read, bool) or not isinstance(read, int | float) or read <= 0:
+        return out
+    for h in hits:
+        if not as_list(h.value):
+            out.append(
+                f"{h.loc} is empty although {spec.values[0]} is {read:g}; "
+                "the step read its inputs, so list what they say or mark each item unverified"
+            )
     return out
 
 
@@ -255,6 +273,10 @@ async def experiment_reading_rules(_: RuleEnv, content: object, spec: RuleSpec) 
 RULES: dict[str, tuple[RuleFn, str]] = {
     "enum": (enum, "{at} is one of {values}"),
     "min_items": (min_items, "{at} lists at least one item"),
+    "min_items_if_read": (
+        min_items_if_read,
+        "{at} lists an item when {values} says something was read",
+    ),
     "no_empty_strings": (no_empty_strings, "{at} is never an empty string"),
     "contains": (contains, "{at} says {values}"),
     "pattern": (pattern, "{at} is written as {format}"),

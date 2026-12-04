@@ -23,6 +23,8 @@ STATUS_OF = {
     RunStatus.RUNNING: "running",
     RunStatus.PAUSED: "waiting",
     RunStatus.DONE: "done",
+    RunStatus.PARTIAL: "partial",
+    RunStatus.BLOCKED: "blocked",
     RunStatus.STOPPED: "stopped",
     RunStatus.FAILED: "failed",
     RunStatus.CRASHED: "failed",
@@ -35,7 +37,7 @@ class ThreadView(BaseModel):
     created_at: datetime
     updated_at: datetime
     agent: str | Unknown  # the agent of the newest run
-    status: str  # new, running, waiting, done, stopped or failed
+    status: str  # new, running, waiting, done, partial, blocked, stopped or failed
 
 
 class ThreadList:

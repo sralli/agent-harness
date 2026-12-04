@@ -224,8 +224,8 @@ async def test_stop_during_the_report_call_keeps_the_selection_card_answerable()
     assert card["id"].startswith("select-")
     run = await chat.stack.runs.get(ALICE, run_id)
     assert (
-        run is not None and run.status is RunStatus.DONE
-    )  # the loop had finished: nothing to stop
+        run is not None and run.status is RunStatus.BLOCKED
+    )  # the loop had finished at the selection gate: nothing to stop
 
     # typed text is not the selection answer: the card stays open and nothing is recorded
     typed = await collect(service_for(chat), request_with("t-sel", "INV-1"))

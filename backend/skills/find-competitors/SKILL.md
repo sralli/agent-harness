@@ -10,6 +10,7 @@ outputs:
     grounded:
       - {at: "[]", require: [result_id, title, url, kind, search_hint, evidence]}
     rules:
+      - {name: min_items, at: ["$"]}
       - {name: enum, at: ["[].evidence"], values: [none]}
       - {name: enum, at: ["[].kind"], values: [competitor, manual_alternative]}
 ---

@@ -20,6 +20,7 @@ outputs:
         state_key: status
         states: {fetched: [source_id], unverified: [reason]}
     rules:
+      - {name: min_items, at: [rows]}
       - {name: unique, at: ["rows[].company"]}
       - {name: unverified_cells_have_source, at: ["rows[].product|region|price|claim|sensing"]}
 ---

@@ -11,6 +11,7 @@ outputs:
       - {at: "companies[]", require: [name, domains, urls, result_ids]}
       - {at: "manual_alternatives[]", require: [name, url, result_ids]}
     rules:
+      - {name: min_items, at: [companies]}
       - {name: unique, at: ["companies[].name"]}
 ---
 

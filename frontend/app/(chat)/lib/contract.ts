@@ -174,7 +174,7 @@ export interface RunHistory {
 
 // ---- Threads (GET /threads, GET /threads/{id}/messages) ----------------------------
 
-export type ThreadStatus = "new" | "running" | "waiting" | "done" | "stopped" | "failed";
+export type ThreadStatus = "new" | "running" | "waiting" | "done" | "partial" | "blocked" | "stopped" | "failed";
 
 /** One chat in the list, as the server sends it (`agent` is a string, or an Unknown object before any run). */
 export interface RawThread {
