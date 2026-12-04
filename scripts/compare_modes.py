@@ -287,7 +287,11 @@ def differences(a: Measured, b: Measured) -> list[str]:
         )
     for step in sorted(set(a.step_calls) | set(b.step_calls)):
         left, right = a.step_calls.get(step, []), b.step_calls.get(step, [])
-        if left != right:
+        # code mode with a model writer may list the documents once, to show the model the real
+        # ids; that read is part of the brief, not of the skill's own work
+        extra = Counter(left) - Counter(right)
+        extra.pop("docs.list", None)
+        if extra or Counter(right) - Counter(left):
             out.append(
                 f"step {step}: tool calls differ (code {len(left)}, tools {len(right)})"
             )

@@ -86,6 +86,10 @@ class ScriptedModel:
     ) -> T:
         if purpose is Purpose.ROUTE:
             return schema.model_validate(RouteDecision(agent="research", reason="r").model_dump())
+        if (
+            purpose is Purpose.WRITE_CODE
+        ):  # code mode: the skill's own script, as the fake model does
+            return schema.model_validate({"plan": "run the script", "code": inputs.reference})
         if purpose is Purpose.TOOL_CALL:  # tool mode: the skill's script, one call per turn
             facts = inputs.facts
             answer = plan_next(self._script, "run.py", facts["params"], facts["history"])
@@ -124,6 +128,8 @@ class Rig:
         steps: MemoryStepStore | None = None,
         artifacts: MemoryArtifactStore | None = None,
         inputs: str = "",
+        model: ScriptedModel | None = None,
+        **deps_extra: Any,  # Any: more LoopDeps fields (checker, code_writer)
     ) -> None:
         agents, skills = tmp / "agents", tmp / "skills"
         (skills / skill / "scripts").mkdir(parents=True)
@@ -141,12 +147,13 @@ class Rig:
         (agents / "research" / "phases.py").write_text(GATES)
         registry = YamlAgentRegistry(agents, skills)
         clock, events = SystemClock(), MemoryEventSink()
+        self.events, self.code_runs = events, MemoryCodeRunStore()
         self.artifacts, self.steps, self.runs = (
             artifacts or MemoryArtifactStore(),
             steps or MemoryStepStore(),
             runs or MemoryRunStore(),
         )
-        self.model = ScriptedModel(policy, script)
+        self.model = model or ScriptedModel(policy, script)
         door = StubGateway(self.artifacts, MemoryToolCallLog(), clock, events)
         sandbox = SubprocessSandbox(door)
         deps = LoopDeps(
@@ -154,7 +161,7 @@ class Rig:
             sandbox=sandbox,
             resolver=SkillResolver(registry, PluginSkills(skills, registry)),
             steps=self.steps,
-            code_runs=MemoryCodeRunStore(),
+            code_runs=self.code_runs,
             artifacts=self.artifacts,
             events=events,
             clock=clock,
@@ -162,6 +169,7 @@ class Rig:
             phase_skills={"research": {"p1": (skill,), "p2": ()}},
             mode=MODE,
             tools=door,
+            **deps_extra,
         )
         self.loop = ParentLoop(
             deps, registry, Router(self.model, registry), self.runs, saver or InMemorySaver(), clock

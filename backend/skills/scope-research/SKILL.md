@@ -5,6 +5,11 @@ metadata:
 description: Establish customer segment, geography and research boundary from the venture overview. Asks only material questions.
 tools: [docs.read, artifacts.save]
 inputs: [request, answers]
+outputs:
+  - kind: research-scope
+    fields: [segment, geography, boundary, questions]
+    grounded:
+      - {at: "segment|geography|boundary", state_key: state, states: {known: [value], unknown: []}}
 ---
 
 Reads `venture/overview` and saves a `research-scope` artifact with `segment`, `geography` and `boundary`.

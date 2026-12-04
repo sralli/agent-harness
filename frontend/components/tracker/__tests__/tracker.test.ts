@@ -5,7 +5,7 @@ import { emptyTracker, activity, allClaims, compareVersions, fromHistory, output
 
 const step = (id: string, seq: number, status: string, extra: Record<string, unknown> = {}) => ({
   step_id: id, seq, status, phase: "synthesize", agent: "research", skill: "build-matrix@1", blocker: null,
-  input_versions: [], outputs: [], next_action: null, code_hash: null, parent_step_id: null, subtask_id: null, ...extra,
+  input_versions: [], outputs: [], next_action: null, code_hash: null, code_source: null, fallback_reason: null, parent_step_id: null, subtask_id: null, ...extra,
 });
 const call = (id: string, tool: string, extra: Record<string, unknown> = {}): TrackerEvent => ({
   type: "CUSTOM", name: "tool.call", value: { call_key: id, tool, step_id: id === "k1" ? "s1" : "a", args_summary: "url=https://a.example", outcome: "ok", ...extra },

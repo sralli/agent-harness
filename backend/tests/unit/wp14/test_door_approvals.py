@@ -86,6 +86,8 @@ class Model:
             facts = inputs.facts
             answer = plan_next(SCRIPT, "run.py", facts["params"], facts["history"])
             return schema.model_validate(answer)
+        if purpose is Purpose.WRITE_CODE:  # code mode: the skill's own script
+            return schema.model_validate({"plan": "run the script", "code": inputs.reference})
         todo = [s for s in inputs.facts["skills"] if s not in inputs.facts["done_skills"]]
         action: dict[str, Any] = (
             {"kind": "run_skill", "skill": todo[0]}

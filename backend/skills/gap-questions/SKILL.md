@@ -4,6 +4,13 @@ description: Turn every missing technical detail in the notes into a question th
 metadata:
   version: "1"
 tools: [docs.list, docs.read, artifacts.save]
+outputs:
+  - kind: gap-questions
+    fields: [questions]
+    grounded:
+      - {at: "questions[]", require: [candidate, field, question, ask_of, source_line, answer]}
+    rules:
+      - {name: enum, at: ["questions[].answer.kind"], values: [unknown]}
 ---
 
 Reads the engineering notes and saves one `gap-questions` artifact.

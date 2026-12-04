@@ -6,9 +6,10 @@ from pathlib import Path
 from typing import cast
 
 import yaml
+from pydantic import ValidationError
 
 from harness.domain.errors import ManifestInvalid, NotFound
-from harness.domain.results import Skill, SkillSummary
+from harness.domain.results import OutputContract, Skill, SkillSummary
 
 
 class FilesystemSkills:
@@ -64,4 +65,14 @@ class FilesystemSkills:
             script=(scripts_dir / "run.py").read_text(),
             scripts=sorted(str(p.relative_to(scripts_dir)) for p in scripts_dir.rglob("*.py")),
             tools=[str(t) for t in cast(list[object], tools)] if isinstance(tools, list) else [],
+            outputs=self._outputs(name, meta),
         )
+
+    def _outputs(self, name: str, meta: dict[str, object]) -> list[OutputContract]:
+        raw = meta.get("outputs", [])
+        if not isinstance(raw, list):
+            raise ManifestInvalid(f"skill {name}: outputs must be a list")
+        try:
+            return [OutputContract.model_validate(item) for item in cast(list[object], raw)]
+        except ValidationError as exc:
+            raise ManifestInvalid(f"skill {name}: outputs: {exc}") from exc

@@ -56,7 +56,13 @@ class MockStructured:
 
         purpose = Purpose(BACKEND_RULES[self._schema])
         facts = json.loads(messages[1].content)
-        answer = RULES[purpose](ModelInputs(facts=facts, instructions=""), CTX)
+        reference = ""
+        if purpose is Purpose.WRITE_CODE:  # a stand-in model that "writes" the skill's script
+            system = json.dumps(messages[0].content)
+            name = re.search(r"## Skill `([a-z-]+)`", system)
+            assert name is not None, "the brief names the skill"
+            reference = (ROOT / "backend" / "skills" / name[1] / "scripts" / "run.py").read_text()
+        answer = RULES[purpose](ModelInputs(facts=facts, instructions="", reference=reference), CTX)
         if self._leak and "reason" in answer:
             answer["reason"] = self._leak
         return self._schema.model_validate(answer)

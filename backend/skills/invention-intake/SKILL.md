@@ -4,6 +4,15 @@ description: Extract each invention's problem, mechanism, alternatives, contribu
 metadata:
   version: "1"
 tools: [docs.list, docs.read, artifacts.save]
+outputs:
+  - kind: "invention-record-*"
+    fields: [invention_id, title, source, author, note_date, note_version, contributors, business_priority, disclosures, unknowns, problem, mechanism, alternatives]
+    grounded:
+      - {at: "unknowns[]", require: [field, reason]}
+      - {at: "disclosures[]", require: [disclosure_id, invention_id, date, kind]}
+      - at: business_priority
+        state_key: kind
+        states: {unknown: [reason], _default: [rank, reason, source]}
 ---
 
 Reads every engineering note (`notes/...`), the contributor records and the disclosure history,

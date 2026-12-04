@@ -4,6 +4,24 @@ metadata:
   version: "1"
 description: Build the competitor table and linked source list. Every cell carries an excerpt or says Unknown.
 tools: [products.search, pages.fetch, companies.resolve, evidence.excerpt, artifacts.save]
+outputs:
+  - kind: competitor-matrix
+    fields: [columns, rows, sources]
+    grounded:
+      - {at: "rows[]", require: [company, result_ids]}
+      - at: "rows[].product|region|price|claim|sensing"
+        state_key: state
+        states: {excerpt: [value, excerpt, excerpt_id, source_id, result_id], conflict: [values], unverified: [reason], unknown: [reason]}
+      - at: "rows[].product|region|price|claim|sensing.values[]"
+        state_key: state
+        states: {excerpt: [value, excerpt, excerpt_id, source_id, result_id]}
+      - at: "sources[]"
+        require: [url, result_id]
+        state_key: status
+        states: {fetched: [source_id], unverified: [reason]}
+    rules:
+      - {name: unique, at: ["rows[].company"]}
+      - {name: unverified_cells_have_source, at: ["rows[].product|region|price|claim|sensing"]}
 ---
 
 Saves one `competitor-matrix` artifact with a row per unique company and the columns product, region,

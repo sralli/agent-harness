@@ -60,8 +60,10 @@ class ReportOut(BaseModel):
 
 
 class WriteCodeOut(BaseModel):
+    """Code mode: the code for one skill step, with a one-line plan."""
+
+    plan: str
     code: str
-    sdk_modules: list[str]
 
 
 class CallTool(BaseModel):

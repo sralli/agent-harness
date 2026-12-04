@@ -221,7 +221,13 @@ async def test_the_comparison_runs_both_modes_with_identical_results() -> None:
     assert compare.differences(code, tools) == []  # same artifacts, calls, approvals, sends
     assert code.run_modes == {"code"} and tools.run_modes == {"tools"}
     assert code.step_modes == {"code"} and tools.step_modes == {"tools"}
-    assert code.tool_calls == tools.tool_calls > 0
+
+    # code mode with a model writer lists the documents once per agent, for the model's brief
+    def lists(m: Any) -> int:  # Any: a Measured
+        return sum(c == "docs.list" for calls in m.step_calls.values() for c in calls)
+
+    assert code.tool_calls - tools.tool_calls == lists(code) - lists(tools) >= 0
+    assert tools.tool_calls > 0
     assert code.model_by_purpose["tool_call"] == 0 and tools.model_by_purpose["tool_call"] > 0
     assert len(tools.story.deliveries) == len(code.story.deliveries) >= 1
     text = compare.report(code, tools)

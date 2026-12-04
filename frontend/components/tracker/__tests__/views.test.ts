@@ -158,3 +158,13 @@ test("a step that Stop ended shows as stopped", () => {
   assert.equal(phases(s)[0].status, "stopped");
   assert.equal(stepRows(s)[0].status, "stopped");
 });
+
+test("each step row says how its code was written", () => {
+  const rows = stepRows(run([
+    delta(step("m", 1, "done", { code_source: "model" })),
+    delta(step("s", 2, "done", { code_source: "script" })),
+    delta(step("f", 3, "done", { code_source: "fallback", fallback_reason: "model code failed the contract 3 times; ran the tested script" })),
+    delta(step("n", 4, "done", { skill: "x@1", label: "No code" })),
+  ]));
+  assert.deepEqual(rows.map((r) => r.codeLabel), ["model code", "script", "fallback (model code failed the contract 3 times; ran the tested script)", null]);
+});

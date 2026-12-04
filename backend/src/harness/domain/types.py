@@ -37,6 +37,22 @@ class ExecutionMode(StrEnum):
     TOOLS = "tools"
 
 
+class CodeWriter(StrEnum):
+    """Who writes the code of a skill step in code mode: the model, or the tested script."""
+
+    MODEL = "model"
+    SCRIPT = "script"
+
+
+class CodeSource(StrEnum):
+    """Where the code a step ran came from. `fallback` is the tested script after the model's
+    code failed its checks."""
+
+    MODEL = "model"
+    SCRIPT = "script"
+    FALLBACK = "fallback"
+
+
 class Profile(StrEnum):
     OFFLINE = "offline"
     REPLAY = "replay"
@@ -120,6 +136,7 @@ class EventKind(StrEnum):
     ARTIFACT_STALE = "artifact.stale"
     CODE_STARTED = "code.started"
     CODE_FINISHED = "code.finished"
+    CODE_FALLBACK = "code.fallback"
     SUBAGENT_STARTED = "subagent.started"
     SUBAGENT_FINISHED = "subagent.finished"
     RECOVERY_STARTED = "recovery.started"
