@@ -3,7 +3,7 @@ SHELL := /bin/bash
 UV := uv --project backend
 ADMIN_URL = $(shell scripts/ensure_postgres.sh)
 
-.PHONY: app walkthrough compare-modes compare-modes-live screenshots setup check test test-fast coverage demo record demo-crash lint types imports secrets frontend-check eval-routing
+.PHONY: examples app walkthrough compare-modes compare-modes-live screenshots setup check test test-fast coverage demo record demo-crash lint types imports secrets frontend-check eval-routing
 
 setup:
 	$(UV) sync
@@ -50,6 +50,9 @@ record:  # the same story on live Claude; needs ANTHROPIC_API_KEY in your shell;
 
 walkthrough:  # records the demo as two videos in recordings/walkthrough/ with an API restart between; WALKTHROUGH_HEADED=1 shows the browser
 	cd backend && PYTHONPATH=src:. uv run python ../scripts/walkthrough.py
+
+examples:  # docs/examples/*.md from a fake-model chat (no database, no key)
+	cd backend && PYTHONPATH=src:. uv run python ../scripts/examples.py
 
 screenshots:  # real API + Next.js + Playwright; writes docs/screenshots/*.png (needs Postgres)
 	cd backend && PYTHONPATH=src:. uv run python ../scripts/screenshots.py
