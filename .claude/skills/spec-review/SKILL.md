@@ -5,7 +5,7 @@ description: Review a package PR against its package file, the client brief and 
 
 # Spec review
 
-1. Open the PR's package file `docs/packages/WPnn-*.md`. List its acceptance tests and brief asks.
+1. Open the PR's package file `docs/process/packages/WPnn-*.md`. List its acceptance tests and brief asks.
 2. For each acceptance test: find the test in the diff, read it, run it (`uv run pytest -k <name>`). A test that does not test the stated behaviour counts as missing.
 3. For each brief ask the package claims: open `backend/tests/asks/test_rNN_*.py`. It must be real (no xfail) and must exercise this package's behaviour. Check the ask text in `docs/brief.md` and confirm the behaviour matches the brief's words, not a weaker version.
 4. Read the diff for anything that contradicts the brief, in particular:

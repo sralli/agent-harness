@@ -1,0 +1,36 @@
+# Agent harness
+
+> One runtime that runs two plug-in agents (Research and Patent) for the Share Ventures assignment. Built end to end with Claude Code agents. Start with README.md, then docs/coverage.md.
+
+## Read first
+- [README.md](README.md): what it is, how to run it, workflows, limitations, what comes next
+- [docs/brief.md](docs/brief.md): the client's brief
+- [docs/coverage.md](docs/coverage.md): every brief criterion with status, what meets it and proof
+- [docs/decisions.md](docs/decisions.md): product, design, runtime and safety decisions (D1 to D41) with reasons
+- [docs/architecture.md](docs/architecture.md): layers, ports, tables, tool door, loop
+
+## How it was built
+- [docs/process/README.md](docs/process/README.md): the build story, owner decisions, timeline with PR links
+- [docs/process/build-decisions.md](docs/process/build-decisions.md): team shape, review and merge rules
+- [docs/process/packages/](docs/process/packages/): the 26 work package specs
+- [docs/process/team/process.md](docs/process/team/process.md): roles and waves; prompts in docs/process/team/prompts/
+- [AGENTS.md](AGENTS.md) and [CLAUDE.md](CLAUDE.md): instructions the coding agents ran on
+
+## Evidence
+- [docs/asks.md](docs/asks.md): the 59 asks mapped to tests (`make coverage` prints pass or fail per ask)
+- [docs/quality.md](docs/quality.md): tests, routing eval, live code and tool runs, tool calls over time
+- [docs/evals/routing.md](docs/evals/routing.md): routing eval against Opus labels
+- [docs/evals/mode-comparison-live.md](docs/evals/mode-comparison-live.md): code mode against tool mode on live Claude
+- [docs/evals/mode-comparison.md](docs/evals/mode-comparison.md): the same on the fake model
+- [docs/examples/](docs/examples/): the documents a run produces (landscape, review memo, counsel packet)
+- [recordings/README.md](recordings/README.md): the recorded live Claude run and the walkthrough videos
+- [docs/screenshots/README.md](docs/screenshots/README.md): every screen
+
+## Contracts
+- [docs/tool-schemas.md](docs/tool-schemas.md): tool schemas
+- [docs/decision-rules.md](docs/decision-rules.md): rules for recommendations and readiness
+- [docs/running.md](docs/running.md): make targets, environment variables, troubleshooting
+- [docs/demo.md](docs/demo.md): what `make demo` prints
+
+## Project page
+- https://claude.ai/artifact/DBqy6RuLLrDAswbf1DS7TT (interactive, private, needs JavaScript; the same content is in docs/ as Markdown)

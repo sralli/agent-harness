@@ -10,7 +10,7 @@ git add recordings/claude_run.json  # after you have looked at it
 
 What `make record` does: it runs the same story as `make demo` with `ClaudeModel` (Sonnet 5.5 `claude-sonnet-5-5` for decisions, Haiku 5.5 `claude-haiku-5-5` for routing and cheap checks) behind the usual model switch. Each answer is written through the recording guard, which refuses anything that looks like a key. The finished file is checked again, and for the exact key value, before it is kept. If a check fails nothing is written. With no key set the command prints a message and exits 2.
 
-The file has `mode`, `models`, `completed`, the printed `story` lines and `calls` (answers by call key, with input hashes, never the raw inputs). `harness.adapters.models.ReplayModel` replays it offline: `demo.load_recording(path, dir)` unpacks it into a replay store. The replay test in `backend/tests/e2e/test_replay_of_the_recorded_claude_run.py` skips until the file exists and then checks it is present and non-empty.
+The file has `mode`, `models`, `completed`, the printed `story` lines and `calls` (answers by call key, with input hashes, never the raw inputs). `harness.adapters.models.ReplayModel` replays it offline: `demo.load_recording(path, dir)` unpacks it into a replay store. The replay test (`backend/tests/e2e/test_replay_of_the_recorded_claude_run.py`) runs the whole story through `ReplayModel` with no network and checks its outcomes: Research done, Patent stopped at selection, sent once, INV-1's packet rebuilt as v2, and who wrote each step's code.
 
 Costs and safety:
 * About one model call per loop turn (a few dozen), mostly Sonnet. Read the printed story before committing the file.

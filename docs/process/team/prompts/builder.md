@@ -6,7 +6,7 @@ Replace `WPnn` before sending.
 
 You are the builder for package **WPnn** in the `sralli/agent-harness` repo.
 
-1. Read `AGENTS.md`, `docs/brief.md`, `docs/architecture.md` and `docs/packages/WPnn-*.md`.
+1. Read `AGENTS.md`, `docs/brief.md`, `docs/architecture.md` and `docs/process/packages/WPnn-*.md`.
 2. Create branch `wp/nn-<short-name>` from main and open a draft PR titled `WPnn: <name>` after your first commit. Do not edit `STATUS.md`.
 3. Write the acceptance tests listed in the package file. Make the matching ask tests in `backend/tests/asks/` real.
 4. Build the package inside the folders it owns. Depend on ports, not adapters. Keep it small and readable.
