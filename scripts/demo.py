@@ -81,6 +81,7 @@ from harness.core.loop import (
     ModuleGates,
     ParentLoop,
 )
+from harness.core.loop.attempt_cleanup import SUPERSEDED
 from harness.core.loop.step_checks import ContractChecker
 from harness.core.loop.thread_outputs import ThreadOutputs
 from harness.core.models import FakeEngine, ModelSwitch, RuleRegistry
@@ -524,10 +525,17 @@ async def restart_and_recover(
     return p
 
 
+def changed(r: ArtifactRecord) -> bool:
+    """Made stale by the change; versions a rejected attempt wrote were never outputs."""
+    return r.status is ArtifactStatus.STALE and not (r.stale_reason or "").startswith(
+        SUPERSEDED
+    )
+
+
 async def show_consequences(w: World, old: dict[str, VersionRef]) -> None:
     w.say("\n== 5. What the change did")
     rows = await w.artifacts.list_for_user(USER)
-    stale = [r for r in rows if r.status is ArtifactStatus.STALE]
+    stale = [r for r in rows if changed(r)]
     w.say("STALE:")
     for r in stale:
         w.say(f"  {r.kind} {r.artifact_id} v{r.version}: {r.stale_reason}")
@@ -660,12 +668,10 @@ async def collect(
     assert packet is not None
     return StoryResult(
         stale=[
-            VersionRef(id=r.artifact_id, version=r.version)
-            for r in rows
-            if r.status is ArtifactStatus.STALE
+            VersionRef(id=r.artifact_id, version=r.version) for r in rows if changed(r)
         ],
         by_invention=_status_by_invention(rows),
-        stale_kinds=sorted({r.kind for r in rows if r.status is ArtifactStatus.STALE}),
+        stale_kinds=sorted({r.kind for r in rows if changed(r)}),
         cancelled=[a.approval_id for a in approvals if a.status.value == "cancelled"],
         blocked=[
             s.step_id

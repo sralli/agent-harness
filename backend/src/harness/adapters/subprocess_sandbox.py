@@ -152,7 +152,9 @@ class SubprocessSandbox:
                 proc.stdin.write((_reply(tool_result) + "\n").encode())
                 await proc.stdin.drain()
         code = await proc.wait()
-        stderr = (await proc.stderr.read()).decode()[-500:]
+        # the folder the repo sits in never reaches the model: the same run gives the same inputs
+        # wherever it is checked out, and a replay matches
+        stderr = (await proc.stderr.read()).decode().replace(f"{_SDK_DIR}/", "backend/")[-500:]
         if code == 0:
             return CodeRunResult(
                 code_hash=code_hash, status=CodeRunStatus.OK, calls=calls, result=result
