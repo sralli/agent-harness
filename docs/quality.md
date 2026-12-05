@@ -51,7 +51,8 @@ These two final rows were measured before the model wrote each step's code (D40)
 | 4 Dec, first agentic run | not kept | not kept | 13 | 11 | 2 | 0 | Research outputs empty, run still said done (fixed in REF28) |
 | 5 Dec, after REF28 | not kept | 48 | 13 | 6 | 7 | 0 | Research outputs real; Patent stopped at selection |
 | 5 Dec, after REF29 | 554 s | not kept | not kept | not kept | not kept | not kept | Failed: the model's form code left INV-1's packet a draft (fixed by D41) |
-| 5 Dec, final ([recording](../recordings/claude_run.json)) | 610 s | 55 | 17 | 7 | 9 | 1 | Whole story finished; sent once; only INV-1 stale after the change |
+| 5 Dec, after REF31 | 610 s | 55 | 17 | 7 | 9 | 1 | Whole story finished; the replay only matched in the original folder (fixed in REF34) |
+| 5 Dec, final ([recording](../recordings/claude_run.json)) | 609 s | 55 | 17 | 7 | 8 | 2 | Whole story finished; sent once; only INV-1's Patent work stale after the change |
 
 ## Tool calls per story
 

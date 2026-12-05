@@ -16,12 +16,14 @@ The demo prints stored records only. The test `test_the_story_runs_offline_on_th
 
 ## Output (captured from `make demo`)
 
-```
+On the fake model, the code "written" for each step is the skill's tested script, so every step passes on the first attempt. The live run's numbers are in [quality.md](quality.md).
+
+```text
 first boot: fixture collections recorded as version 1
 == 1. Two agents, one runtime
 [research] routed to 'research': done; 8 saved artifacts
     phases: scope=done, discover=done, check=done, voice=done, synthesize=done, publish=done
-[patent] routed to 'patent': blocked (missing: selection); 10 saved artifacts
+[patent] routed to 'patent': blocked (missing: selection); 8 saved artifacts
     phases: intake=done, prior_art=done, compare=done, recommend=done, select=blocked
 Research runs every phase, voice of customer included, and saves its outputs.
 The Patent agent stopped at 'select': only a person may choose the candidates.
@@ -59,7 +61,10 @@ BLOCKED steps (a person must decide):
   patent-run-s7: outside contributor P-5 on INV-1; agreement unknown; SYN-US-5100001 is closer prior art to INV-1
   patent-run-s8: outside contributor P-5 on INV-1; agreement unknown; SYN-US-5100001 is closer prior art to INV-1
   patent-run-s9: outside contributor P-5 on INV-1; agreement unknown; SYN-US-5100001 is closer prior art to INV-1
-  prep-packet-INV-1: outside contributor P-5 on INV-1; agreement unknown; SYN-US-5100001 is closer prior art to INV-1
+  patent-run-feature-matrix: outside contributor P-5 on INV-1; agreement unknown; SYN-US-5100001 is closer prior art to INV-1
+  patent-run-recommend-next-action: outside contributor P-5 on INV-1; agreement unknown; SYN-US-5100001 is closer prior art to INV-1
+  patent-run-fill: outside contributor P-5 on INV-1; agreement unknown; SYN-US-5100001 is closer prior art to INV-1
+  patent-run-packet: outside contributor P-5 on INV-1; agreement unknown; SYN-US-5100001 is closer prior art to INV-1
   question for counsel: Counsel: confirm P-5's contribution and ownership of INV-1
 lineage marked stale: counsel_packet, feature-matrix, form, recommendations
 UNTOUCHED: art_8402321180cce262 v1 current
@@ -69,6 +74,36 @@ v2 after the recheck:
 a late request to send the superseded v1 again -> blocked: packet art_bc837c4ca87cb21e@1 is stale; request the current version
 
 Done. Every number above comes from stored records, not from model prose.
+
+Who wrote the code
+agent / phase / skill | source | attempts | last failed check
+research / scope / scope-research@1 | model | 1 | -
+research / discover / find-competitors@1 | model | 1 | -
+research / discover / resolve-companies@1 | model | 1 | -
+research / check / check-pages@1 | model | 1 | -
+research / voice / voice-of-customer@1 | model | 1 | -
+research / synthesize / type-findings@1 | model | 1 | -
+research / synthesize / build-competitor-matrix@1 | model | 1 | -
+research / publish / propose-experiment@1 | model | 1 | -
+patent / intake / invention-intake@1 | model | 1 | -
+patent / intake / gap-questions@1 | model | 1 | -
+patent / prior_art / prior-art-search@1 | model | 1 | -
+patent / compare / feature-matrix@1 | model | 1 | -
+patent / recommend / recommend-next-action@1 | model | 1 | -
+patent / compare / feature-matrix@1 | model | 1 | -
+patent / recommend / recommend-next-action@1 | model | 1 | -
+patent / prepare / fill-disclosure-forms@1 | script | 0 | -
+patent / prepare / validate-fields@1 | script | 0 | -
+patent / packet / build-counsel-packet@1 | script | 0 | -
+patent / handoff / request-handoff@1 | script | 0 | -
+patent / handoff / request-handoff@1 | script | 0 | -
+patent / handoff / request-handoff@1 | script | 0 | -
+patent / compare / feature-matrix@1 | model | 1 | -
+patent / recommend / recommend-next-action@1 | model | 1 | -
+patent / prepare / fill-disclosure-forms@1 | script | 0 | -
+patent / prepare / validate-fields@1 | script | 0 | -
+patent / packet / build-counsel-packet@1 | script | 0 | -
+17 of 17 skill steps ran model-written code on the first attempt, 0 after feedback, 0 fell back
 ```
 
 Ids differ per machine only where they are content hashes; they are stable across runs.
