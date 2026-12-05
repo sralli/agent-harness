@@ -11,7 +11,7 @@ The quality story as data: what was measured, when, and what changed. Plain Mark
 | Third | 912 | |
 | Fourth | 990 | |
 | Fifth | 1,024 | 158 |
-| Now (submission branch) | 1,027 collected, 970 run without Postgres | 158 |
+| Now (submission) | 1,154 collected, 1,148 pass | 160 |
 
 The 59 files in `backend/tests/asks/` give each brief ask a test under its id. 54 of them re-import and re-run existing tests, so the collected count includes those re-runs. R7, R13, R14, R41 and R56 hold their own tests. See [asks.md](asks.md).
 

@@ -16,7 +16,7 @@ Each row gives the status, what meets the criterion in the repo, and the proof. 
 
 Caveats, stated plainly:
 
-* The ask test files in `backend/tests/asks/` give each ask a test under its id. 54 of the 59 files re-import and re-run existing unit or end-to-end tests (R7, R13, R14, R41 and R56 hold their own short tests). The count of collected tests (1,027) therefore includes those re-runs.
+* The ask test files in `backend/tests/asks/` give each ask a test under its id. 54 of the 59 files re-import and re-run existing unit or end-to-end tests (R7, R13, R14, R41 and R56 hold their own short tests). The count of collected tests (1,154) therefore includes those re-runs.
 * "Tests" rows are tests of the harness on the offline fake model. The fake model follows rules and shows no judgement. One live Claude run is recorded and replays offline ([recordings](../recordings/README.md)).
 * An Opus coverage audit ([#64](https://github.com/sralli/agent-harness/pull/64)) and a final verification ([#80](https://github.com/sralli/agent-harness/pull/80)) walked the asks in the wired app. Nine asks passed their tests and failed in the app. The table at the end lists what they found. It shows that tests alone were not enough, and that rows marked "Tests" have had less checking than rows marked "Verified in the running app".
 * The Docker sandbox is out of scope for this submission: every run in the app, the demo and the recordings uses the subprocess sandbox. See [README](../README.md#known-limitations).
